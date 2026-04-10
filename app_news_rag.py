@@ -36,6 +36,7 @@ from rss_rag_agent import (
     run_agent,
     split_documents,
 )
+from ai_guardrails import guard_user_question
 
 
 def _monthly_digest_prompt() -> str:
@@ -255,9 +256,13 @@ def main() -> None:
         elif not os.getenv("GROQ_API_KEY"):
             st.error("Set **GROQ_API_KEY** in `.env`.")
         else:
+            gr = guard_user_question(q)
+            if not gr.allowed:
+                st.error(gr.reason or "Requête refusée par sécurité.")
+                st.stop()
             with st.spinner("Querying the index and generating a response…"):
                 try:
-                    rep = run_agent(q, st.session_state.vs, k=k)
+                    rep = run_agent(gr.sanitized_input, st.session_state.vs, k=k)
                 except Exception as e:
                     st.error(f"Agent error: {e}")
                 else:
