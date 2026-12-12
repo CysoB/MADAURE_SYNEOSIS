@@ -88,3 +88,7 @@ def fix_entities() -> None:
             reembed_stale(session, embedder, batch_size=len(fixed))
         drain_outbox(settings)
     console.print(f"{len(fixed)} chunk(s) decoded and re-indexed")
+
+
+if __name__ == "__main__":
+    app()

@@ -39,6 +39,9 @@ class SourceConfig(BaseModel):
     status: SourceStatus = SourceStatus.probation
     terms_verified_at: date | None = None
     enabled: bool = True
+    # Why a source does not run (shown in the UI): disabled_by_decision,
+    # disabled_missing_credentials, blocked_by_publisher.
+    disabled_reason: str | None = None
 
     # Channel parameters (validated per connector).
     url: HttpUrl | None = None

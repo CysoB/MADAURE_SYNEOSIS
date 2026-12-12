@@ -44,8 +44,10 @@
   license: "Données NASA ouvertes"
   commercial_use: true
 - id: reliefweb-reports
-  name: ReliefWeb - derniers rapports
+  name: "ReliefWeb - derniers rapports (API abandonnée, appname non obtenable)"
   kind: reliefweb
+  enabled: false
+  disabled_reason: disabled_by_decision
   max_items: 50
   language: en
   categories: [humanitarian]

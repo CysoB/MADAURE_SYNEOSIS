@@ -22,6 +22,7 @@ def settings() -> Settings:
         prompt_guard_enabled=False,
         embedding_backend="hashing",
         llm_provider="fake",
+        env="test",
     )
 
 

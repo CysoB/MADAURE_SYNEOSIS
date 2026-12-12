@@ -15,6 +15,7 @@ Epistemic = Literal["verified_fact", "reported_claim", "inference", "hypothesis"
 class Tier(StrEnum):
     T0 = "T0"
     T1 = "T1"
+    T2 = "T2"
     UNAVAILABLE = "unavailable"
     REJECTED = "rejected"
 

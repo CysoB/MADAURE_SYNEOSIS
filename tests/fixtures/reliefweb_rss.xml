@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel>
+    <title>ReliefWeb - Updates</title>
+    <link>https://reliefweb.int/updates</link>
+    <description>ReliefWeb updates</description>
+    <item>
+      <title>Algeria: Floods - Dec 2026</title>
+      <link>https://reliefweb.int/disaster/fl-2026-000123-dza</link>
+      <description>&lt;p&gt;Heavy rainfall caused flash floods in Tamanrasset province; 4 people died.&lt;/p&gt;</description>
+      <pubDate>Fri, 11 Dec 2026 14:20:00 +0000</pubDate>
+      <guid isPermaLink="true">https://reliefweb.int/disaster/fl-2026-000123-dza</guid>
+      <category>Algeria</category>
+      <category>Flood</category>
+      <dc:creator>OCHA</dc:creator>
+    </item>
+    <item>
+      <title>Mali: Humanitarian Situation Report - 10 December 2026</title>
+      <link>https://reliefweb.int/report/mali/mali-situation-report-10-december-2026</link>
+      <description>&lt;p&gt;Access constraints persist in the Ménaka region.&lt;/p&gt;</description>
+      <pubDate>Thu, 10 Dec 2026 09:00:00 +0000</pubDate>
+      <guid isPermaLink="true">https://reliefweb.int/report/mali/mali-situation-report-10-december-2026</guid>
+      <category>Mali</category>
+    </item>
+  </channel>
+</rss>

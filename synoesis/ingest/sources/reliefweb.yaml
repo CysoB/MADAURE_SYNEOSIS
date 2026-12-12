@@ -1,0 +1,433 @@
+# ReliefWeb (OCHA) : l'API exige un appname approuvé (abandonnée, D38). Les flux RSS publics
+# renvoient « 406 Blocked due to bot activity » à tout client automatisé : ils restent déclarés
+# mais désactivés (aucun contournement). Le contenu arrive par Google News `site:reliefweb.int`.
+
+- id: reliefweb-rss-updates
+  name: ReliefWeb RSS - mises à jour
+  kind: rss
+  url: https://reliefweb.int/updates/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  categories: [humanitarian]
+  reliability: B
+  schedule: "30 */2 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-headlines
+  name: ReliefWeb RSS - à la une
+  kind: rss
+  url: https://reliefweb.int/headlines/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  categories: [humanitarian]
+  reliability: B
+  schedule: "30 */2 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-disasters
+  name: ReliefWeb RSS - catastrophes
+  kind: rss
+  url: https://reliefweb.int/disasters/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  categories: [humanitarian]
+  reliability: B
+  schedule: "30 */2 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-dza
+  name: ReliefWeb RSS - Algérie
+  kind: rss
+  url: https://reliefweb.int/country/dza/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: DZ
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-mar
+  name: ReliefWeb RSS - Maroc
+  kind: rss
+  url: https://reliefweb.int/country/mar/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: MA
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-tun
+  name: ReliefWeb RSS - Tunisie
+  kind: rss
+  url: https://reliefweb.int/country/tun/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: TN
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-lby
+  name: ReliefWeb RSS - Libye
+  kind: rss
+  url: https://reliefweb.int/country/lby/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: LY
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-mrt
+  name: ReliefWeb RSS - Mauritanie
+  kind: rss
+  url: https://reliefweb.int/country/mrt/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: MR
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-mli
+  name: ReliefWeb RSS - Mali
+  kind: rss
+  url: https://reliefweb.int/country/mli/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: ML
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-ner
+  name: ReliefWeb RSS - Niger
+  kind: rss
+  url: https://reliefweb.int/country/ner/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: NE
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-bfa
+  name: ReliefWeb RSS - Burkina Faso
+  kind: rss
+  url: https://reliefweb.int/country/bfa/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: BF
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-tcd
+  name: ReliefWeb RSS - Tchad
+  kind: rss
+  url: https://reliefweb.int/country/tcd/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: TD
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-yem
+  name: ReliefWeb RSS - Yémen
+  kind: rss
+  url: https://reliefweb.int/country/yem/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: YE
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-egy
+  name: ReliefWeb RSS - Égypte
+  kind: rss
+  url: https://reliefweb.int/country/egy/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: EG
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-dji
+  name: ReliefWeb RSS - Djibouti
+  kind: rss
+  url: https://reliefweb.int/country/dji/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: DJ
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-rss-irn
+  name: ReliefWeb RSS - Iran
+  kind: rss
+  url: https://reliefweb.int/country/irn/rss.xml
+  enabled: false
+  disabled_reason: blocked_by_publisher
+  language: en
+  country: IR
+  categories: [humanitarian]
+  reliability: B
+  schedule: "40 */3 * * *"
+  license: "ReliefWeb - conditions du site ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews
+  name: ReliefWeb via Google News (site:reliefweb.int)
+  kind: google_news
+  query: "site:reliefweb.int when:2d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  categories: [humanitarian]
+  reliability: B   # contenu ReliefWeb (OCHA) ; l'agrégateur ne fait que l'indexer
+  schedule: "20 */2 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-dza
+  name: ReliefWeb via Google News - Algérie
+  kind: google_news
+  query: "site:reliefweb.int Algeria when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: DZ
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-mar
+  name: ReliefWeb via Google News - Maroc
+  kind: google_news
+  query: "site:reliefweb.int Morocco when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: MA
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-tun
+  name: ReliefWeb via Google News - Tunisie
+  kind: google_news
+  query: "site:reliefweb.int Tunisia when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: TN
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-lby
+  name: ReliefWeb via Google News - Libye
+  kind: google_news
+  query: "site:reliefweb.int Libya when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: LY
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-mrt
+  name: ReliefWeb via Google News - Mauritanie
+  kind: google_news
+  query: "site:reliefweb.int Mauritania when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: MR
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-mli
+  name: ReliefWeb via Google News - Mali
+  kind: google_news
+  query: "site:reliefweb.int Mali when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: ML
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-ner
+  name: ReliefWeb via Google News - Niger
+  kind: google_news
+  query: "site:reliefweb.int Niger when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: NE
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-bfa
+  name: ReliefWeb via Google News - Burkina Faso
+  kind: google_news
+  query: "site:reliefweb.int Burkina Faso when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: BF
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-tcd
+  name: ReliefWeb via Google News - Tchad
+  kind: google_news
+  query: "site:reliefweb.int Chad when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: TD
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-yem
+  name: ReliefWeb via Google News - Yémen
+  kind: google_news
+  query: "site:reliefweb.int Yemen when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: YE
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-egy
+  name: ReliefWeb via Google News - Égypte
+  kind: google_news
+  query: "site:reliefweb.int Egypt when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: EG
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-dji
+  name: ReliefWeb via Google News - Djibouti
+  kind: google_news
+  query: "site:reliefweb.int Djibouti when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: DJ
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12
+
+- id: reliefweb-gnews-irn
+  name: ReliefWeb via Google News - Iran
+  kind: google_news
+  query: "site:reliefweb.int Iran when:7d"
+  hl: en-US
+  gl: US
+  ceid: "US:en"
+  language: en
+  country: IR
+  categories: [humanitarian]
+  reliability: B
+  schedule: "50 */6 * * *"
+  license: "Google News RSS - usage prototype, non commercial"
+  terms_verified_at: 2026-12-12

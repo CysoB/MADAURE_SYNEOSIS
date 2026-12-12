@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>SYNOESIS — Example Brief</title>
+  <id>urn:kill-the-newsletter:abc123</id>
+  <updated>2026-12-12T09:00:00Z</updated>
+  <entry>
+    <id>urn:kill-the-newsletter:abc123:created</id>
+    <title>“SYNOESIS — Example Brief” inbox created</title>
+    <author><name>Kill the Newsletter!</name></author>
+    <updated>2026-12-10T08:00:00Z</updated>
+    <content type="html">&lt;p&gt;Sign up for the newsletter with the address below.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <id>urn:kill-the-newsletter:abc123:confirm</id>
+    <title>Please confirm your subscription to Example Brief</title>
+    <author><name>Example Brief</name><email>brief@news.example.org</email></author>
+    <updated>2026-12-10T08:05:00Z</updated>
+    <content type="html">&lt;p&gt;One more step.&lt;/p&gt;&lt;a href="https://news.example.org/subscribe/confirm?token=t0k"&gt;Confirm my subscription&lt;/a&gt; &lt;a href="https://news.example.org/privacy"&gt;Privacy&lt;/a&gt;</content>
+  </entry>
+  <entry>
+    <id>urn:kill-the-newsletter:abc123:issue-1</id>
+    <title>Example Brief: three things to know today</title>
+    <author><name>Example Brief</name><email>brief@news.example.org</email></author>
+    <published>2026-12-12T07:00:00Z</published>
+    <updated>2026-12-12T07:00:00Z</updated>
+    <content type="html">&lt;h2&gt;&lt;a href="https://news.example.org/2026/12/12/algeria-gas"&gt;Algeria signs new gas deal with Italy&lt;/a&gt;&lt;/h2&gt;&lt;p&gt;Sonatrach and Eni agreed on additional volumes for the winter, officials said in Algiers on Friday.&lt;/p&gt;&lt;h2&gt;&lt;a href="https://news.example.org/2026/12/12/sahel-summit"&gt;Sahel leaders meet in Niamey&lt;/a&gt;&lt;/h2&gt;&lt;p&gt;Heads of state of the Alliance of Sahel States discussed a joint force and border security.&lt;/p&gt;&lt;h2&gt;&lt;a href="https://news.example.org/2026/12/12/suez-traffic"&gt;Suez Canal transits edge up&lt;/a&gt;&lt;/h2&gt;&lt;p&gt;Daily transits rose for the third week as some carriers returned to the Red Sea route.&lt;/p&gt;&lt;p&gt;&lt;a href="https://click.example-tracker.com/ls/click?upn=abc"&gt;Unsubscribe&lt;/a&gt;&lt;/p&gt;</content>
+  </entry>
+</feed>

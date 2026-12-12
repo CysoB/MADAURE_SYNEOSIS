@@ -14,6 +14,12 @@ class NliModel(Protocol):
     def contradiction(self, premise: str, hypothesis: str) -> float: ...
 
 
+class EntailmentModel(Protocol):
+    def scores(self, premise: str, hypothesis: str) -> dict[str, float]:
+        """Probabilities of entailment, neutral and contradiction."""
+        ...
+
+
 class TransformersNli:
     def __init__(self, model_name: str, dtype: str = "float32") -> None:
         self.model_name = model_name
@@ -36,10 +42,13 @@ class TransformersNli:
                 )
             return self._pipe
 
+    def scores(self, premise: str, hypothesis: str) -> dict[str, float]:
+        out = self._load()({"text": premise[:1000], "text_pair": hypothesis[:1000]})
+        rows = out[0] if out and isinstance(out[0], list) else out
+        return {r["label"].lower(): float(r["score"]) for r in rows}
+
     def contradiction(self, premise: str, hypothesis: str) -> float:
-        scores = self._load()({"text": premise[:1000], "text_pair": hypothesis[:1000]})
-        rows = scores[0] if scores and isinstance(scores[0], list) else scores
-        return float(next((r["score"] for r in rows if r["label"].lower() == "contradiction"), 0))
+        return self.scores(premise, hypothesis).get("contradiction", 0.0)
 
 
 def contradiction_score(model: NliModel, a: str, b: str) -> float:

@@ -1,9 +1,10 @@
-# Newsletters lues sur la boîte Gmail dédiée (IMAP). Un filtre Gmail par expéditeur pose le
-# libellé `synoesis/<source>`. Expéditeurs à confirmer après chaque inscription.
-# Sans IMAP_USER / IMAP_PASSWORD, ces sources sont ignorées (avertissement au démarrage).
+# Canal IMAP Gmail : abandonné en session 3 au profit de Kill the Newsletter et des flux RSS
+# natifs (D38). Les entrées restent déclarées, désactivées ; le connecteur reste dans le code.
 - id: nl-lemonde-international
   name: Le Monde - International (newsletter)
   kind: imap_newsletter
+  enabled: false
+  disabled_reason: disabled_by_decision
   mailbox_label: synoesis/lemonde-international
   allowed_senders: ["@info.lemonde.fr", "@lemonde.fr"]
   segment: digest
@@ -16,6 +17,8 @@
 - id: nl-grand-continent
   name: Le Grand Continent (newsletter)
   kind: imap_newsletter
+  enabled: false
+  disabled_reason: disabled_by_decision
   mailbox_label: synoesis/grand-continent
   allowed_senders: ["@legrandcontinent.eu"]
   segment: digest
@@ -27,6 +30,8 @@
 - id: nl-rest-of-world
   name: Rest of World (newsletter)
   kind: imap_newsletter
+  enabled: false
+  disabled_reason: disabled_by_decision
   mailbox_label: synoesis/rest-of-world
   allowed_senders: ["@restofworld.org"]
   segment: digest
@@ -38,6 +43,8 @@
 - id: nl-nhk-world
   name: NHK World Japan (newsletter)
   kind: imap_newsletter
+  enabled: false
+  disabled_reason: disabled_by_decision
   mailbox_label: synoesis/nhk-world
   allowed_senders: ["@nhk.or.jp"]
   segment: digest

@@ -102,3 +102,7 @@ def neo4j_rebuild() -> None:
     with session_scope() as session:
         console.print(f"{rebuild(session)} relation(s) enqueued")
     console.print(f"projected {drain_graph_outbox(get_settings())} relation(s) to Neo4j")
+
+
+if __name__ == "__main__":
+    app()

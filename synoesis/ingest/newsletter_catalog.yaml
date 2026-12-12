@@ -1,0 +1,18 @@
+# Catalogue des newsletters suivies (architecture, section Newsletters) et canal retenu.
+# status : rss_natif | actif | en_attente_confirmation | inscription_manuelle_requise
+# Les flux Kill the Newsletter (URL, adresse) vivent dans sources/newsletters.local.yaml.
+- {name: "Le Monde - La Matinale", source_id: lemonde-une, status: rss_natif}
+- {name: "Le Monde - International", source_id: lemonde-international, status: rss_natif}
+- {name: "Courrier international", source_id: courrier-international, status: rss_natif}
+- {name: "Le Grand Continent", source_id: legrandcontinent, status: rss_natif}
+- {name: "franceinfo", source_id: franceinfo, status: rss_natif}
+- {name: "The Conversation France", source_id: theconversation-fr, status: rss_natif}
+- {name: "Reuters Daily Briefing", source_id: nl-reuters-daily-briefing, status: ktn}
+- {name: "Semafor Flagship", source_id: semafor, status: rss_natif}
+- {name: "Politico Playbook", source_id: politico-playbook, status: rss_natif}
+- {name: "The Economist Espresso", source_id: economist-world-this-week, status: rss_natif}
+- {name: "Foreign Policy Morning Brief", source_id: foreign-policy, status: rss_natif}
+- {name: "Rest of World", source_id: rest-of-world, status: rss_natif}
+- {name: "NHK World Japan", source_id: nhk-international, status: rss_natif}
+- {name: "The Japan Times", source_id: nl-japantimes-daily, status: ktn}
+- {name: "Tokyo Review", source_id: tokyo-review, status: rss_natif}

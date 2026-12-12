@@ -82,6 +82,20 @@ _PERIODS: list[tuple[re.Pattern[str], int]] = [
         30,
     ),
 ]
+_COMPARE = re.compile(
+    r"\b(compar\w*|versus|vs\.?|différence entre|difference between|par rapport à|"
+    r"contrairement|evolution|évolution|tendance|trend)\b|比較",
+    re.I,
+)
+_INVESTIGATE = re.compile(
+    r"\b(enquête|investigu\w*|investigat\w*|analyse approfondie|in-depth|deep dive|"
+    r"dossier complet)\b",
+    re.I,
+)
+_LONG_HORIZON = re.compile(
+    r"\b(\d{2,3}|[2-9]\d?) (prochains? )?(mois|months|ans|years)\b|\b(long terme|long-term)\b",
+    re.I,
+)
 _LAST_N_DAYS = re.compile(r"(\d{1,3}) (derniers jours|last days|days|jours)", re.I)
 _SOURCES_WORD = re.compile(r"\bsources?\b|médias|outlets|情報源", re.I)
 
@@ -104,6 +118,21 @@ def _period(question: str, now: datetime) -> datetime | None:
     return None
 
 
+def t2_reason(question: str, intent: Intent, filters: SearchFilters) -> str | None:
+    """Explainable rules sending a question to a T2 investigation (None: stays T0/T1)."""
+    if intent in (Intent.FORECAST, Intent.CORRELATION):
+        return f"{intent.value} -> T2 investigation"
+    if _INVESTIGATE.search(question):
+        return "explicit investigation request -> T2"
+    if _COMPARE.search(question) and intent not in (Intent.COUNT, Intent.LIST):
+        return "comparison -> T2"
+    if len(filters.countries) >= 3:
+        return f"{len(filters.countries)} zones -> T2"
+    if _LONG_HORIZON.search(question):
+        return "long time horizon -> T2"
+    return None
+
+
 def route(question: str, include_probation: bool = False, now: datetime | None = None) -> Route:
     now = now or datetime.now(UTC)
     filters = SearchFilters(
@@ -121,13 +150,8 @@ def route(question: str, include_probation: bool = False, now: datetime | None =
             filters=filters,
         )
     intent = next((i for i, pattern in _INTENTS if pattern.search(question)), Intent.FACTUAL)
-    if intent in (Intent.FORECAST, Intent.CORRELATION):
-        return Route(
-            tier=Tier.UNAVAILABLE,
-            intent=intent,
-            reason=f"{intent.value} requires T2",
-            filters=filters,
-        )
+    if reason := t2_reason(question, intent, filters):
+        return Route(tier=Tier.T2, intent=intent, reason=reason, filters=filters)
     if intent == Intent.COUNT:
         group_by = next((g for g, p in _GROUP_BY if p.search(question)), None)
         return Route(

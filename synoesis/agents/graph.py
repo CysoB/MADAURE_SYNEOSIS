@@ -22,6 +22,7 @@ from synoesis.agents.router import Route, route
 from synoesis.agents.schemas import (
     AskContext,
     EventEvidence,
+    Intent,
     LLMAnswer,
     QAResponse,
     Tier,
@@ -45,14 +46,11 @@ from synoesis.retrieval.hybrid_search import RetrievedChunk
 
 log = logging.getLogger(__name__)
 
-UNAVAILABLE = {
-    "forecast": "La prospective (scénarios, probabilités) n'est pas disponible en v0.2 : elle "
-    "demande le Forecast Engine et l'agent Foresight (étapes R6 et R8). Aucune "
-    "probabilité n'est produite par un LLM.",
-    "correlation": "Les corrélations et explications causales multi-sources relèvent des "
-    "investigations T2 (superviseur, Correlation, Verification), non disponibles en "
-    "v0.2. Reformulez en question factuelle ou en résumé.",
-}
+T2_REDIRECT = (
+    "Cette question relève d'une investigation T2 (plan, agents Research et Correlation, "
+    "vérification indépendante{foresight}) : lancez-la depuis le panneau Investigation "
+    "(POST /investigations). Raison du routage : {reason}."
+)
 
 
 class T1State(TypedDict, total=False):
@@ -322,16 +320,16 @@ class QAService:
                 "qu'une demande d'information.",
                 abstention_reason=r.reason,
             )
-        if r.tier == Tier.UNAVAILABLE:
-            assert r.intent is not None
+        if r.tier in (Tier.T2, Tier.UNAVAILABLE):
+            foresight = ", Foresight" if r.intent == Intent.FORECAST else ""
             return QAResponse(
                 question=question,
                 tier=r.tier,
                 intent=r.intent,
                 filters=filters,
-                answer=UNAVAILABLE[r.intent.value],
+                answer=T2_REDIRECT.format(foresight=foresight, reason=r.reason),
                 abstained=True,
-                abstention_reason="not available in v0.2",
+                abstention_reason="requires a T2 investigation",
             )
         if r.tier == Tier.T0:
             with self.readonly_session() as session:

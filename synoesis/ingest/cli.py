@@ -245,3 +245,7 @@ def reembed(batch_size: int = 64) -> None:
         client.close()
     console.print(reconcile_projection(settings))
     console.print(f"projected {drain_outbox(settings)} outbox event(s) to Weaviate")
+
+
+if __name__ == "__main__":
+    app()

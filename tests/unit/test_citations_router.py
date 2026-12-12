@@ -89,15 +89,21 @@ def test_verified_fact_needs_two_independent_origins() -> None:
         ("Qui a remporté l'élection présidentielle au Chili ?", Tier.T1, Intent.FACTUAL),
         (
             "Quels scénarios d'escalade au Sahel dans les 3 prochains mois ?",
-            Tier.UNAVAILABLE,
+            Tier.T2,
             Intent.FORECAST,
         ),
         (
             "Quel est le lien entre la sécheresse et les migrations au Niger ?",
-            Tier.UNAVAILABLE,
+            Tier.T2,
             Intent.CORRELATION,
         ),
         ("How many earthquakes were reported today?", Tier.T0, Intent.COUNT),
+        (
+            "Compare la situation sécuritaire au Mali et au Niger depuis un mois",
+            Tier.T2,
+            Intent.FACTUAL,
+        ),
+        ("Enquête sur les acteurs du port de Djibouti", Tier.T2, Intent.FACTUAL),
     ],
 )
 def test_router_one_question_per_level(question: str, tier: Tier, intent: Intent) -> None:

@@ -186,3 +186,8 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : le SDK ne réessaie qu'après un 429.
 - Choix : un hook httpx lit `x-ratelimit-remaining/reset-{requests,tokens}` ; avant chaque appel, attente jusqu'à la réinitialisation si le reste ne couvre pas l'appel (au plus 90 s) ; le 429 reste géré par le SDK avec `Retry-After`. Le compteur par agent est le champ `purpose` de `llm_usage`.
 - Conséquence : moins de 429 ; débit d'extraction limité par les quotas Groq plutôt que par les erreurs.
+
+## D38 — ReliefWeb et newsletters : changements de canal
+- Contexte : l'API ReliefWeb exige un appname approuvé (inaccessible à un développeur indépendant) et ses flux RSS publics répondent « 406 Blocked due to bot activity » à tout client automatisé ; l'IMAP Gmail demande une boîte dédiée jamais créée.
+- Choix : API ReliefWeb désactivée (`disabled_by_decision`) ; flux RSS déclarés mais désactivés (`blocked_by_publisher`, aucun contournement) ; contenu ReliefWeb collecté par Google News `site:reliefweb.int` (global + 13 pays des watchlists). Newsletters : RSS natif d'abord (13 sur 15), Kill the Newsletter pour Reuters Daily Briefing et The Japan Times (formulaire reproduit avec son en-tête `CSRF-Protection`, adresses et flux dans `newsletters.local.yaml`, ignoré par git). IMAP gardé dans le code, désactivé.
+- Conséquence : les deux inscriptions KTN sont manuelles (captcha chez Reuters, 403 chez Japan Times) et listées dans `var/local_setup.md` ; les e-mails de confirmation et administratifs vont en quarantaine, jamais à l'index.
