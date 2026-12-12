@@ -42,6 +42,7 @@ dependencies = [
     "h3>=4.1",
     "shapely>=2.0",
     "neo4j>=5.27",
+    "qrcode>=8.0",
 ]
 
 [project.optional-dependencies]
@@ -65,6 +66,7 @@ dev = [
 ]
 
 [project.scripts]
+synoesis = "synoesis.cli:app"
 synoesis-ingest = "synoesis.ingest.cli:app"
 synoesis-enrich = "synoesis.enrich.cli:app"
 

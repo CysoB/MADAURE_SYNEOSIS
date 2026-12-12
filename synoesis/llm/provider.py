@@ -290,6 +290,12 @@ def build_provider(settings: Settings, recorder: UsageRecorder | None = None) ->
     if settings.llm_provider == "fake":
         from synoesis.llm.fake import FakeQAProvider
 
+        if settings.env != "test" and not settings.is_test_database():
+            raise RuntimeError(
+                "LLM_PROVIDER=fake is refused outside a test database: simulated claims "
+                "would pollute real events (set LLM_PROVIDER=groq)"
+            )
+
         log.warning("LLM_PROVIDER=fake: answers are simulated, for offline demos and tests only")
         return FakeQAProvider(recorder)
     primary = (

@@ -143,6 +143,60 @@ class Settings(BaseSettings):
     # Worker: incremental enrichment every N seconds (0 disables it).
     enrich_interval_s: float = 1800.0
 
+    # --- T2 investigations (R6) ------------------------------------------------------
+    agent_hmac_key: SecretStr = SecretStr("")
+    t2_max_tokens: int = 60_000
+    t2_max_calls: int = 14
+    t2_max_seconds: float = 240.0
+    t2_worker_max_tokens: int = 16_000
+    t2_max_workers: int = 4
+    # The verifier uses another model than the writer (independent critic).
+    verifier_model_tier: Literal["light", "heavy"] = "light"
+    nli_doubt_band: tuple[float, float] = (0.35, 0.7)
+
+    # --- Forecasting (R8) ---------------------------------------------------------------
+    ucdp_ged_url: str = "https://ucdp.uu.se/downloads/ged/ged251-csv.zip"
+    forecast_min_history_weeks: int = 12
+    forecast_config: Path = PACKAGE_DIR / "forecast" / "questions.yaml"
+
+    # --- Watchlists and alerts (R9) -------------------------------------------------------
+    ntfy_base_url: str = "https://ntfy.sh"
+    ntfy_topic: SecretStr = SecretStr("")
+    ntfy_max_per_hour: int = 30
+    app_public_url: str = "http://localhost:3000"
+    alert_cooldown_minutes: int = 360
+    alert_interval_s: float = 300.0
+    surprise_threshold: float = 0.99
+    unusual_min_history_days: int = 7
+    unusual_min_events: int = 3
+
+    # --- Newsletters (Kill the Newsletter Atom feeds; URLs are semi-private) --------------
+    newsletter_feeds: str = ""
+    newsletter_stale_days: int = 14
+
+    # --- Physical signals (R10) -------------------------------------------------------------
+    signals_raw_retention_days: int = 7
+    opensky_client_id: str = ""
+    opensky_client_secret: SecretStr = SecretStr("")
+    opensky_token_url: str = (
+        "https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token"
+    )
+    opensky_api_url: str = "https://opensky-network.org/api"
+    opensky_interval_s: float = 1800.0
+    aisstream_api_key: SecretStr = SecretStr("")
+    aisstream_url: str = "wss://stream.aisstream.io/v0/stream"
+    ais_decimate_s: float = 300.0
+    ais_buffer_max: int = 5000
+    ioda_api_url: str = "https://api.ioda.inetintel.cc.gatech.edu/v2"
+    ioda_interval_s: float = 3600.0
+    portwatch_url: str = "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services"
+    portwatch_interval_s: float = 86400.0
+
+    def is_test_database(self) -> bool:
+        """The fake LLM may only ever write into a database whose name says it is a test one."""
+        name = self.database_url.rsplit("/", 1)[-1].split("?")[0]
+        return "test" in name.lower()
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
