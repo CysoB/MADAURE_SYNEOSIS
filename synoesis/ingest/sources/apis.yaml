@@ -1,0 +1,55 @@
+# API ouvertes (conditions vérifiées le 2026-12-12, voir docs/architecture.md).
+- id: gdelt-maghreb-sahel
+  name: GDELT DOC 2.0 - Maghreb et Sahel
+  kind: gdelt
+  query: "(Algeria OR Algérie OR Mali OR Niger OR Libya OR Tunisia OR Morocco)"
+  params: {timespan: 1d}
+  max_items: 75
+  language: en
+  categories: [maghreb, sahel]
+  reliability: F   # agrégateur, éditeurs hétérogènes
+  schedule: "*/30 * * * *"
+  license: "GDELT - tout usage avec citation et lien"
+  commercial_use: true
+  terms_verified_at: 2026-12-12
+- id: gdacs-alerts
+  name: GDACS - alertes Orange et Rouge
+  kind: gdacs
+  params: {alertlevel: "Orange;Red", days: 7}
+  language: en
+  categories: [disaster]
+  reliability: B
+  schedule: "*/30 * * * *"
+  license: "Citer Global Disaster Alert and Coordination System, GDACS"
+  terms_verified_at: 2026-12-12
+- id: emsc-m45
+  name: EMSC SeismicPortal - M4.5+
+  kind: emsc
+  params: {minmag: 4.5}
+  language: en
+  categories: [disaster, seismic]
+  reliability: A
+  schedule: "*/15 * * * *"
+  license: "CC BY 4.0 - EMSC"
+  commercial_use: true
+  terms_verified_at: 2026-12-12
+- id: eonet-open
+  name: NASA EONET - événements ouverts
+  kind: eonet
+  params: {days: 7}
+  language: en
+  categories: [disaster, environment]
+  reliability: A
+  schedule: "15 * * * *"
+  license: "Données NASA ouvertes"
+  commercial_use: true
+- id: reliefweb-reports
+  name: ReliefWeb - derniers rapports
+  kind: reliefweb
+  max_items: 50
+  language: en
+  categories: [humanitarian]
+  reliability: B
+  schedule: "45 * * * *"
+  license: "CC0 (API) ; droits propres aux documents tiers"
+  terms_verified_at: 2026-12-12

@@ -1,0 +1,5 @@
+2501152	Constantine	Constantine	Qacentina,قسنطينة,Ksontina	36.365	6.6147	P	PPLA	DZ		04				450097		0	tz	2024-01-01
+9900001	Constantine	Constantine	Constantine City	42.0	-85.6	P	PPL	US		MI				900000		0	tz	2024-01-01
+2485926	Oran	Oran	Wahran,وهران	35.6969	-0.6331	P	PPLA	DZ		09				645984		0	tz	2024-01-01
+2507480	Algiers	Algiers	Alger,الجزائر,Argel	36.7525	3.042	P	PPLC	DZ		01				1977663		0	tz	2024-01-01
+2988507	Paris	Paris	Parigi,パリ	48.8534	2.3488	P	PPLC	FR		11				2138551		0	tz	2024-01-01

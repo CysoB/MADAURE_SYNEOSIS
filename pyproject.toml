@@ -1,0 +1,133 @@
+[project]
+name = "synoesis"
+version = "0.1.0"
+description = "MADAURE SYNOESIS - multi-agent OSINT and foresight platform (v0.1 vertical slice)"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "pyyaml>=6.0",
+    "sqlalchemy>=2.0.36",
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
+    "geoalchemy2>=0.16",
+    "minio>=7.2",
+    "redis>=5.2",
+    "weaviate-client>=4.10",
+    "httpx>=0.28",
+    "feedparser>=6.0.11",
+    "trafilatura>=2.0",
+    "extruct>=0.18",
+    "lxml>=5.3",
+    "beautifulsoup4>=4.12",
+    "datasketch>=1.6",
+    "numpy>=1.26",
+    "lingua-language-detector>=2.0",
+    "imapclient>=3.0",
+    "apscheduler>=3.11,<4",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "prometheus-client>=0.21",
+    "langchain-core>=0.3",
+    "langgraph>=0.2.60",
+    "langchain-groq>=0.2",
+    "langchain-openai>=0.2",
+    "opentelemetry-api==1.43.0",
+    "opentelemetry-sdk==1.43.0",
+    "opentelemetry-exporter-otlp-proto-http==1.43.0",
+    "opentelemetry-semantic-conventions==0.64b0",
+    "typer>=0.15",
+    "rich>=13.9",
+    "h3>=4.1",
+    "shapely>=2.0",
+    "neo4j>=5.27",
+]
+
+[project.optional-dependencies]
+# Heavy local models (embeddings, reranker, Prompt Guard). Installed in Docker images,
+# never needed by the fast test suite.
+ml = [
+    "sentence-transformers>=3.3",
+    "transformers>=4.47",
+    "torch>=2.5",
+    "gliner>=0.2.16",
+    "sentencepiece>=0.2",
+    "protobuf>=7.36",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "types-pyyaml>=6.0",
+]
+
+[project.scripts]
+synoesis-ingest = "synoesis.ingest.cli:app"
+synoesis-enrich = "synoesis.enrich.cli:app"
+
+[project.entry-points."synoesis.connectors"]
+rss = "synoesis.ingest.connectors.rss:RSSConnector"
+google_news = "synoesis.ingest.connectors.google_news:GoogleNewsConnector"
+sitemap = "synoesis.ingest.connectors.sitemap:SitemapConnector"
+scrape = "synoesis.ingest.connectors.scrape:ScrapeConnector"
+imap_newsletter = "synoesis.ingest.connectors.imap_newsletter:IMAPNewsletterConnector"
+manual = "synoesis.ingest.connectors.manual_upload:ManualUploadConnector"
+gdelt = "synoesis.ingest.connectors.api.gdelt:GDELTConnector"
+reliefweb = "synoesis.ingest.connectors.api.reliefweb:ReliefWebConnector"
+gdacs = "synoesis.ingest.connectors.api.gdacs:GDACSConnector"
+emsc = "synoesis.ingest.connectors.api.emsc:EMSCConnector"
+eonet = "synoesis.ingest.connectors.api.eonet:EONETConnector"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["synoesis"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not slow and not live and not integration' -p no:cacheprovider"
+markers = [
+    "integration: requires the Docker services (Postgres, MinIO, Weaviate)",
+    "slow: long-running test, excluded by default",
+    "live: hits real external APIs, excluded by default",
+]
+filterwarnings = ["ignore::DeprecationWarning", "ignore:SOCKS support:Warning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["migrations/versions", "ai_guardrails.py", "app_news_rag.py", "map_geography.py", "rss_rag_agent.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "B008", "B027"]
+
+[tool.ruff.lint.per-file-ignores]
+# Detection patterns read better on one line.
+"synoesis/processing/injection.py" = ["E501"]
+"synoesis/agents/router.py" = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["synoesis"]
+ignore_missing_imports = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+warn_unused_ignores = true
+plugins = ["pydantic.mypy"]

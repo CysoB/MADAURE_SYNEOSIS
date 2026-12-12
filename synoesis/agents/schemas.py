@@ -1,0 +1,120 @@
+"""Typed objects exchanged by the QA chain. The LLM only ever fills `LLMAnswer`;
+everything the user sees is rebuilt and checked by code."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Epistemic = Literal["verified_fact", "reported_claim", "inference", "hypothesis", "prediction"]
+
+
+class Tier(StrEnum):
+    T0 = "T0"
+    T1 = "T1"
+    UNAVAILABLE = "unavailable"
+    REJECTED = "rejected"
+
+
+class Intent(StrEnum):
+    COUNT = "count"
+    LIST = "list"
+    SUMMARY = "summary"
+    FACTUAL = "factual"
+    CORRELATION = "correlation"
+    FORECAST = "forecast"
+
+
+class LLMClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str
+    chunk_ids: list[str]
+    epistemic_status: Epistemic
+
+
+class LLMAnswer(BaseModel):
+    """Structured output required from the model (unexpected fields invalidate it)."""
+
+    model_config = ConfigDict(extra="forbid")
+    answer: str
+    claims: list[LLMClaim]
+    missing_information: str | None
+    sources: list[str]
+
+
+class Citation(BaseModel):
+    chunk_id: str
+    document_id: str
+    title: str
+    url: str
+    source_id: str
+    reliability: str
+    published_at: datetime | None = None
+    event_time: datetime | None = None
+    excerpt: str = ""  # start of the cited chunk, plain text (shown on hover)
+
+
+class AnswerClaim(BaseModel):
+    text: str
+    epistemic_status: Epistemic
+    citations: list[Citation]
+    note: str | None = None
+
+
+class RemovedClaim(BaseModel):
+    text: str
+    invalid_chunk_ids: list[str]
+    reason: str
+
+
+class Usage(BaseModel):
+    input_tokens: int = 0
+    output_tokens: int = 0
+    calls: int = 0
+    model: str | None = None
+
+
+ConfirmationLevel = Literal["single_source", "corroborated", "widely_reported"]
+
+
+class EventEvidence(BaseModel):
+    """Cited chunks grouped by the event their claims were attached to."""
+
+    event_id: str
+    title: str
+    category: str
+    confirmation_level: ConfirmationLevel
+    independent_origins: int
+    contradiction_count: int
+    chunk_ids: list[str]
+
+
+class AskContext(BaseModel):
+    """Context inherited from the UI (current zone, period, selected entity)."""
+
+    model_config = ConfigDict(extra="forbid")
+    countries: list[str] = Field(default_factory=list, max_length=20)
+    date_from: datetime | None = None
+    date_to: datetime | None = None
+    entity_name: str | None = Field(default=None, max_length=200)
+
+
+class QAResponse(BaseModel):
+    question: str
+    tier: Tier
+    intent: Intent | None = None
+    answer: str
+    claims: list[AnswerClaim] = Field(default_factory=list)
+    missing_information: str | None = None
+    sources: list[Citation] = Field(default_factory=list)
+    events: list[EventEvidence] = Field(default_factory=list)
+    abstained: bool = False
+    abstention_reason: str | None = None
+    removed_claims: list[RemovedClaim] = Field(default_factory=list)
+    data: list[dict[str, Any]] = Field(default_factory=list)  # T0 rows
+    filters: dict[str, Any] = Field(default_factory=dict)
+    usage: Usage = Field(default_factory=Usage)
+    trace_id: str | None = None

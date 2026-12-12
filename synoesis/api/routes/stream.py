@@ -1,0 +1,121 @@
+"""Server-Sent Events: streamed QA and the live feed of new events and documents."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, Request
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from synoesis.agents.schemas import AskContext, QAResponse
+from synoesis.api.deps import get_qa_service
+from synoesis.api.routes.ask import persist_trace
+from synoesis.core.db import session_scope
+from synoesis.core.models import Document, Event
+
+router = APIRouter(tags=["stream"])
+
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+LIVE_POLL_S = 5.0
+LIVE_HEARTBEAT_S = 20.0
+
+
+def sse(event: str, data: Any) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+
+
+class AskStreamRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=2000)
+    include_probation: bool = False
+    context: AskContext | None = None
+
+
+def ask_events(request: AskStreamRequest) -> Iterator[str]:
+    """Message order: meta, token*, (error), result, done."""
+    service = get_qa_service()
+    for message in service.ask_stream(request.question, request.include_probation, request.context):
+        if message["type"] == "result":
+            persist_trace(
+                request.question,
+                QAResponse.model_validate(message["response"]),
+                {"include_probation": request.include_probation, "streamed": True},
+            )
+        yield sse(message["type"], message)
+
+
+@router.post(
+    "/ask/stream",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+def ask_stream(request: AskStreamRequest) -> StreamingResponse:
+    return StreamingResponse(
+        ask_events(request), media_type="text/event-stream", headers=SSE_HEADERS
+    )
+
+
+def _live_batch(since: datetime) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    with session_scope(readonly=True) as session:
+        events = session.execute(
+            select(
+                Event.id,
+                Event.title,
+                Event.category,
+                Event.confirmation_level,
+                Event.country_code,
+                Event.updated_at,
+            )
+            .where(Event.updated_at > since)
+            .order_by(Event.updated_at)
+            .limit(100)
+        ).all()
+        documents = session.execute(
+            select(
+                Document.id,
+                Document.title,
+                Document.source_id,
+                Document.url,
+                Document.published_at,
+                Document.collected_at,
+            )
+            .where(Document.collected_at > since, Document.duplicate_of.is_(None))
+            .order_by(Document.collected_at)
+            .limit(100)
+        ).all()
+    return [dict(r._mapping) for r in events], [dict(r._mapping) for r in documents]
+
+
+async def live_events(request: Request, since: datetime) -> AsyncIterator[str]:
+    last_beat = asyncio.get_running_loop().time()
+    while not await request.is_disconnected():
+        events, documents = await asyncio.to_thread(_live_batch, since)
+        for row in events:
+            yield sse("event", row)
+        for row in documents:
+            yield sse("document", row)
+        stamps = [r["updated_at"] for r in events] + [r["collected_at"] for r in documents]
+        if stamps:
+            since = max(since, *stamps)
+        now = asyncio.get_running_loop().time()
+        if now - last_beat > LIVE_HEARTBEAT_S:
+            yield ": heartbeat\n\n"
+            last_beat = now
+        await asyncio.sleep(LIVE_POLL_S)
+
+
+@router.get(
+    "/stream/live",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def stream_live(request: Request, since: datetime | None = None) -> StreamingResponse:
+    start = since or datetime.now(UTC) - timedelta(minutes=10)
+    return StreamingResponse(
+        live_events(request, start), media_type="text/event-stream", headers=SSE_HEADERS
+    )

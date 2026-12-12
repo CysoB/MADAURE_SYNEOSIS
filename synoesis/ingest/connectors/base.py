@@ -1,0 +1,172 @@
+"""Connector contract and the shared ingestion context (HTTP, robots, quotas, bronze)."""
+
+from __future__ import annotations
+
+import time
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from typing import Any, ClassVar
+
+import httpx
+
+from synoesis.core.config import Settings
+from synoesis.core.storage import ObjectStore
+from synoesis.ingest.core.models import HealthStatus, QuarantinedItem, RawItem, SourceConfig
+from synoesis.ingest.core.ratelimit import DomainRateLimiter
+from synoesis.ingest.core.robots import RobotsCache
+from synoesis.ingest.core.storage import store_raw
+
+
+class RobotsDisallowed(Exception):
+    pass
+
+
+RETRY_STATUSES = (429, 503)
+RETRY_EXCEPTIONS = (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.ConnectError)
+MAX_BACKOFF_S = 120.0
+
+
+def retry_delay(response: httpx.Response | None, attempt: int, base_s: float) -> float:
+    """`Retry-After` (seconds or HTTP date) when given, else exponential backoff."""
+    header = response.headers.get("retry-after") if response is not None else None
+    if header:
+        try:
+            return min(MAX_BACKOFF_S, max(0.0, float(header)))
+        except ValueError:
+            try:
+                delta = parsedate_to_datetime(header) - datetime.now(UTC)
+                return min(MAX_BACKOFF_S, max(0.0, delta.total_seconds()))
+            except (TypeError, ValueError):
+                pass
+    return min(MAX_BACKOFF_S, base_s * 2**attempt)
+
+
+@dataclass
+class IngestContext:
+    settings: Settings
+    http: httpx.Client
+    robots: RobotsCache
+    limiter: DomainRateLimiter
+    store: ObjectStore
+    quarantine: Callable[[QuarantinedItem], None]
+    now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    sleep: Callable[[float], None] = time.sleep
+
+    def get(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        check_robots: bool = False,
+        follow_redirects: bool = True,
+        retries: int | None = None,
+        backoff_s: float = 2.0,
+    ) -> httpx.Response:
+        """Polite GET: robots, per-domain interval, retries on network errors and on
+        429/503 (honouring Retry-After). Never retries 4xx refusals such as 403."""
+        if check_robots and not self.robots.allowed(url):
+            raise RobotsDisallowed(url)
+        attempts = self.settings.http_retries if retries is None else retries
+        for attempt in range(attempts + 1):
+            self.limiter.wait(url)
+            try:
+                response = self.http.get(url, headers=headers, follow_redirects=follow_redirects)
+            except RETRY_EXCEPTIONS:
+                if attempt == attempts:
+                    raise
+                self.sleep(retry_delay(None, attempt, backoff_s))
+                continue
+            if response.status_code in RETRY_STATUSES and attempt < attempts:
+                self.sleep(retry_delay(response, attempt, backoff_s))
+                continue
+            return response
+        raise AssertionError("unreachable")
+
+    def store_raw(
+        self, source_id: str, data: bytes, content_type: str, ext: str = ""
+    ) -> tuple[str, str]:
+        return store_raw(self.store, source_id, data, content_type, ext, self.now())
+
+
+def build_http_client(
+    settings: Settings, transport: httpx.BaseTransport | None = None
+) -> httpx.Client:
+    user_agent = f"{settings.user_agent} contact:{settings.contact_email}"
+    return httpx.Client(
+        headers={
+            "User-Agent": user_agent,
+            "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, "
+            "text/html;q=0.8, application/json;q=0.8, */*;q=0.5",
+            "Accept-Language": "fr,en;q=0.8,ja;q=0.6",
+        },
+        timeout=httpx.Timeout(settings.http_timeout_s, connect=settings.http_connect_timeout_s),
+        transport=transport,
+    )
+
+
+def build_context(
+    settings: Settings,
+    store: ObjectStore,
+    quarantine: Callable[[QuarantinedItem], None] | None = None,
+    transport: httpx.BaseTransport | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> IngestContext:
+    http = build_http_client(settings, transport)
+    return IngestContext(
+        settings=settings,
+        http=http,
+        robots=RobotsCache(http, settings.user_agent, settings.robots_cache_ttl_s),
+        limiter=DomainRateLimiter(settings.domain_min_interval_s, sleep=sleep),
+        store=store,
+        quarantine=quarantine or (lambda item: None),
+        sleep=sleep,
+    )
+
+
+class Connector(ABC):
+    kind: ClassVar[str]
+    channel: ClassVar[str]
+
+    def __init__(
+        self, cfg: SourceConfig, ctx: IngestContext, state: dict[str, Any] | None = None
+    ) -> None:
+        self.cfg = cfg
+        self.ctx = ctx
+        # Persisted between runs (ETag, Last-Modified, last IMAP UID...).
+        self.state: dict[str, Any] = dict(state or {})
+
+    @classmethod
+    def validate_config(cls, cfg: SourceConfig) -> None:
+        """Raise ValueError when channel parameters are missing."""
+
+    @abstractmethod
+    def fetch(self, since: datetime | None) -> Iterator[RawItem]:
+        """Yield new items since `since`, without downstream processing."""
+
+    def healthcheck(self) -> HealthStatus:
+        started = time.monotonic()
+        try:
+            count = sum(1 for _ in zip(range(5), self.fetch(None), strict=False))
+        except Exception as exc:
+            return HealthStatus(
+                source_id=self.cfg.id, ok=False, detail=f"{type(exc).__name__}: {exc}"
+            )
+        latency = int((time.monotonic() - started) * 1000)
+        return HealthStatus(
+            source_id=self.cfg.id, ok=True, detail=f"{count} item(s) sampled", latency_ms=latency
+        )
+
+    def item(self, **fields: Any) -> RawItem:
+        fields.setdefault("language", self.cfg.language)
+        fields.setdefault("content_policy", self.cfg.fulltext)
+        fields.setdefault("collected_at", self.ctx.now())
+        return RawItem(source_id=self.cfg.id, channel=self.channel, **fields)
+
+
+def require(cfg: SourceConfig, *names: str) -> None:
+    missing = [n for n in names if not getattr(cfg, n)]
+    if missing:
+        raise ValueError(f"source {cfg.id!r} ({cfg.kind}) is missing: {', '.join(missing)}")

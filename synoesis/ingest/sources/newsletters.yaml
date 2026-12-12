@@ -1,0 +1,49 @@
+# Newsletters lues sur la boîte Gmail dédiée (IMAP). Un filtre Gmail par expéditeur pose le
+# libellé `synoesis/<source>`. Expéditeurs à confirmer après chaque inscription.
+# Sans IMAP_USER / IMAP_PASSWORD, ces sources sont ignorées (avertissement au démarrage).
+- id: nl-lemonde-international
+  name: Le Monde - International (newsletter)
+  kind: imap_newsletter
+  mailbox_label: synoesis/lemonde-international
+  allowed_senders: ["@info.lemonde.fr", "@lemonde.fr"]
+  segment: digest
+  language: fr
+  country: FR
+  categories: [international]
+  reliability: B
+  schedule: "10 6-22/2 * * *"
+  license: "Conditions éditeur - usage interne, métadonnées"
+- id: nl-grand-continent
+  name: Le Grand Continent (newsletter)
+  kind: imap_newsletter
+  mailbox_label: synoesis/grand-continent
+  allowed_senders: ["@legrandcontinent.eu"]
+  segment: digest
+  language: fr
+  categories: [geopolitics]
+  reliability: B
+  schedule: "20 7 * * *"
+  license: "Conditions éditeur - usage interne, métadonnées"
+- id: nl-rest-of-world
+  name: Rest of World (newsletter)
+  kind: imap_newsletter
+  mailbox_label: synoesis/rest-of-world
+  allowed_senders: ["@restofworld.org"]
+  segment: digest
+  language: en
+  categories: [technology, international]
+  reliability: B
+  schedule: "30 7 * * *"
+  license: "Publisher terms - internal use, metadata"
+- id: nl-nhk-world
+  name: NHK World Japan (newsletter)
+  kind: imap_newsletter
+  mailbox_label: synoesis/nhk-world
+  allowed_senders: ["@nhk.or.jp"]
+  segment: digest
+  language: en
+  country: JP
+  categories: [asia]
+  reliability: B
+  schedule: "40 7 * * *"
+  license: "Publisher terms - internal use, metadata"

@@ -1,0 +1,52 @@
+From: La Matinale <newsletter@info.lemonde.fr>
+To: synoesis.osint@gmail.com
+Subject: La Matinale du 11 =?utf-8?q?d=C3=A9cembre?=
+Date: Fri, 11 Dec 2026 06:30:00 +0000
+Message-ID: <3529419091045315209@mail.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============5116435909371148387=="
+
+--===============5116435909371148387==
+Content-Type: multipart/alternative;
+ boundary="===============4359251456282544016=="
+
+--===============4359251456282544016==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Version texte.
+
+--===============4359251456282544016==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body><p style=3D"display:none">Preheader cach=C3=A9</p><img src=3D"htt=
+ps://open.example.com/pixel.gif" width=3D"1" height=3D"1">
+<h2><a href=3D"https://click.lemonde.fr/ls/click?upn=3Dabc">Soudan : la tr=C3=
+=AAve humanitaire prolong=C3=A9e</a></h2>
+<p>Les bellig=C3=A9rants ont accept=C3=A9 de prolonger la tr=C3=AAve de 72 he=
+ures. <a href=3D"https://www.lemonde.fr/afrique/article/2026/12/10/soudan-tre=
+ve_1.html">Lire l'article</a></p>
+<h2>Japon : le gouvernement pr=C3=A9sente son budget</h2>
+<p>Le budget 2027 pr=C3=A9voit une hausse des d=C3=A9penses de d=C3=A9fense. =
+<a href=3D"https://mailchi.mp/lemonde/track?u=3D1">suivi</a></p>
+<h2><a href=3D"https://www.lemonde.fr/international/article/2026/12/10/chili-=
+election_2.html">Chili : second tour de l'=C3=A9lection pr=C3=A9sidentielle</=
+a></h2>
+<p>Les =C3=A9lecteurs sont appel=C3=A9s aux urnes dimanche.</p>
+<p>Vous recevez cet e-mail car vous =C3=AAtes inscrit. <a href=3D"https://www=
+.lemonde.fr/unsubscribe?id=3D1">Se d=C3=A9sabonner</a></p>
+</body></html>
+
+--===============4359251456282544016==--
+
+--===============5116435909371148387==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="rapport.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQgZmFrZQ==
+
+--===============5116435909371148387==--

@@ -1,0 +1,266 @@
+"""Processing pipeline: RawItem -> sanitized, scanned, deduplicated Document + chunks.
+
+`prepare` is pure (no I/O). `Processor.process` writes documents, chunks and outbox rows
+in one transaction; the Weaviate projection is updated later by the outbox consumer.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+
+from datasketch import MinHash
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from synoesis.core.geo import detect_countries
+from synoesis.core.metrics import INJECTION_FLAGS
+from synoesis.core.models import Chunk, Document
+from synoesis.core.outbox import DOCUMENT_INDEXED, enqueue
+from synoesis.ingest.core.models import RawItem, SourceConfig
+from synoesis.processing.chunking import chunk_document
+from synoesis.processing.dedup import (
+    DedupIndex,
+    content_hash,
+    detect_wire_agency,
+    make_minhash,
+    minhash_from_bytes,
+    minhash_to_bytes,
+)
+from synoesis.processing.embeddings import Embedder
+from synoesis.processing.injection import InjectionDetector
+from synoesis.processing.language import detect_language
+from synoesis.processing.normalize import canonical_url, to_utc
+from synoesis.processing.sanitize import sanitize
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class PreparedDocument:
+    item: RawItem
+    title: str
+    summary: str | None
+    text: str | None
+    canonical_url: str
+    language: str | None
+    countries: list[str]
+    content_hash: str
+    wire_agency: str | None
+    minhash: MinHash | None
+    injection_suspected: bool
+    injection_score: float
+    injection_detector: str
+    sanitize_report: dict[str, object]
+
+    @property
+    def body(self) -> str:
+        return self.text or self.summary or ""
+
+
+@dataclass
+class PipelineStats:
+    fetched: int = 0
+    new: int = 0
+    duplicate: int = 0
+    updated: int = 0
+    suspected: int = 0
+    document_ids: list[uuid.UUID] = field(default_factory=list)
+
+
+def prepare(item: RawItem, source: SourceConfig, detector: InjectionDetector) -> PreparedDocument:
+    title = sanitize(item.title)
+    summary = sanitize(item.summary)
+    text = sanitize(item.text)
+    parts = (title, summary, text)
+    hidden = [h for p in parts for h in p.hidden_payloads]
+    visible = "\n".join(p.text for p in parts if p.text)
+    verdict = detector.scan("\n".join([visible, *hidden]))
+    suspected, score, detector_name = verdict.suspected, verdict.score, verdict.detector
+    if any(p.removed.get("unicode_tags") for p in parts):
+        # Invisible tag characters have no legitimate use in news text.
+        suspected, score, detector_name = True, max(score, 0.9), f"{detector_name}+unicode_tags"
+
+    body = text.text or summary.text
+    countries = [item.country] if item.country else []
+    countries += [c for c in detect_countries(f"{title.text}\n{body}") if c not in countries]
+    return PreparedDocument(
+        item=item,
+        title=title.text[:1000] or item.url,
+        summary=summary.text or None,
+        text=text.text or None,
+        canonical_url=canonical_url(item.url),
+        language=detect_language(f"{title.text}\n{body}", item.language or source.language),
+        countries=countries[:5],
+        content_hash=content_hash(title.text, body),
+        wire_agency=detect_wire_agency(f"{title.text}\n{body}"),
+        minhash=make_minhash(f"{title.text}\n{body}"),
+        injection_suspected=suspected,
+        injection_score=score,
+        injection_detector=detector_name,
+        sanitize_report={
+            "removed": {k: v for p in parts for k, v in p.removed.items()},
+            "hidden_payloads": [h[:300] for h in hidden][:5],
+            "matches": verdict.matches[:5],
+        },
+    )
+
+
+class Processor:
+    def __init__(self, embedder: Embedder, detector: InjectionDetector, dedup: DedupIndex) -> None:
+        self.embedder = embedder
+        self.detector = detector
+        self.dedup = dedup
+
+    def process(
+        self, session: Session, items: list[RawItem], source: SourceConfig
+    ) -> PipelineStats:
+        stats = PipelineStats(fetched=len(items))
+        to_embed: list[tuple[Chunk, str]] = []
+        for item in items:
+            prepared = prepare(item, source, self.detector)
+            document = self._store(session, prepared, stats)
+            if document is None:
+                continue
+            for ordinal, chunk_text in enumerate(chunk_document(prepared.title, prepared.body)):
+                chunk = Chunk(
+                    id=uuid.uuid4(),
+                    document_id=document.id,
+                    ordinal=ordinal,
+                    text=chunk_text,
+                    char_count=len(chunk_text),
+                )
+                session.add(chunk)
+                to_embed.append((chunk, chunk_text))
+            stats.document_ids.append(document.id)
+            if prepared.injection_suspected:
+                stats.suspected += 1
+                INJECTION_FLAGS.labels(prepared.injection_detector).inc()
+
+        vectors = self.embedder.embed([text for _, text in to_embed])
+        for (chunk, _), vector in zip(to_embed, vectors, strict=True):
+            chunk.embedding = vector
+            chunk.embedding_model = self.embedder.model_name
+        for document_id in stats.document_ids:
+            enqueue(session, "document", str(document_id), DOCUMENT_INDEXED)
+        session.flush()
+        return stats
+
+    def _store(
+        self, session: Session, p: PreparedDocument, stats: PipelineStats
+    ) -> Document | None:
+        """Insert or update the document. Returns it when its chunks must be (re)built."""
+        now = datetime.now(UTC)
+        item = p.item
+        existing = session.scalars(
+            select(Document).where(Document.canonical_url == p.canonical_url).limit(1)
+        ).first()
+        if existing is not None:
+            if existing.content_hash == p.content_hash:
+                stats.duplicate += 1
+                return None
+            # Same URL, new content: an update of the same document.
+            existing.title, existing.summary, existing.text = p.title, p.summary, p.text
+            existing.content_hash, existing.updated_at = p.content_hash, now
+            existing.raw_ref, existing.raw_sha256 = item.raw_ref, item.sha256
+            existing.injection_suspected = p.injection_suspected
+            existing.injection_score = p.injection_score
+            session.execute(delete(Chunk).where(Chunk.document_id == existing.id))
+            stats.updated += 1
+            return existing
+
+        document = Document(
+            id=uuid.uuid4(),
+            source_id=item.source_id,
+            channel=item.channel,
+            url=item.url,
+            canonical_url=p.canonical_url,
+            title=p.title,
+            summary=p.summary,
+            text=p.text,
+            language=p.language,
+            countries=p.countries,
+            raw_ref=item.raw_ref,
+            raw_sha256=item.sha256,
+            content_hash=p.content_hash,
+            content_policy=item.content_policy,
+            robots_allowed=item.robots_allowed,
+            event_time=to_utc(item.event_time),
+            published_at=to_utc(item.published_at),
+            collected_at=to_utc(item.collected_at) or now,
+            updated_at=now,
+            injection_suspected=p.injection_suspected,
+            injection_score=p.injection_score,
+            injection_detector=p.injection_detector,
+            sanitize_report=p.sanitize_report,
+            wire_agency=p.wire_agency,
+            minhash=minhash_to_bytes(p.minhash) if p.minhash is not None else None,
+            meta=item.metadata,
+        )
+        exact = session.scalars(
+            select(Document).where(Document.content_hash == p.content_hash).limit(1)
+        ).first()
+        if exact is not None:
+            # Same content under another URL: keep it for provenance, do not index twice.
+            document.duplicate_of = exact.id
+            document.origin_cluster_id = exact.origin_cluster_id
+            session.add(document)
+            stats.duplicate += 1
+            return None
+
+        match = self.dedup.match(p.minhash, p.wire_agency) if p.minhash is not None else None
+        document.origin_cluster_id = match.origin_cluster_id if match else document.id
+        if match:
+            document.meta = {
+                **document.meta,
+                "origin_match": {
+                    "document_id": str(match.document_id),
+                    "similarity": round(match.similarity, 3),
+                    "reason": match.reason,
+                },
+            }
+        session.add(document)
+        if p.minhash is not None:
+            self.dedup.add(document.id, document.origin_cluster_id, p.minhash, p.wire_agency)
+        stats.new += 1
+        return document
+
+
+def load_dedup_index(session: Session, index: DedupIndex, lookback_days: int) -> DedupIndex:
+    since = datetime.now(UTC) - timedelta(days=lookback_days)
+    rows = session.execute(
+        select(
+            Document.id, Document.origin_cluster_id, Document.minhash, Document.wire_agency
+        ).where(
+            Document.minhash.is_not(None),
+            Document.collected_at >= since,
+            Document.duplicate_of.is_(None),
+        )
+    ).all()
+    for doc_id, cluster_id, data, agency in rows:
+        assert data is not None
+        index.add(doc_id, cluster_id, minhash_from_bytes(data), agency)
+    log.info("dedup index warmed with %d documents", len(index))
+    return index
+
+
+def reembed_stale(session: Session, embedder: Embedder, batch_size: int = 64) -> int:
+    """Re-encode one batch of chunks whose vector comes from another model, and requeue
+    their documents for projection. Returns the number of chunks updated (0 when done)."""
+    chunks = list(
+        session.scalars(
+            select(Chunk)
+            .where(Chunk.embedding_model.is_distinct_from(embedder.model_name))
+            .order_by(Chunk.id)
+            .limit(batch_size)
+        )
+    )
+    vectors = embedder.embed([c.text for c in chunks])
+    for chunk, vector in zip(chunks, vectors, strict=True):
+        chunk.embedding, chunk.embedding_model = vector, embedder.model_name
+    for document_id in {str(c.document_id) for c in chunks}:
+        enqueue(session, "document", document_id, DOCUMENT_INDEXED, {"reason": "reembed"})
+    session.flush()
+    return len(chunks)

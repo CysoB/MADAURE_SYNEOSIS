@@ -1,0 +1,41 @@
+{
+ "searchinfo": {
+  "search": "Constantine"
+ },
+ "search": [
+  {
+   "id": "Q900002",
+   "label": "Constantin Ier",
+   "description": "empereur romain du IVe siècle",
+   "match": {
+    "type": "alias",
+    "language": "fr",
+    "text": "Constantine"
+   },
+   "aliases": [
+    "Constantine"
+   ]
+  },
+  {
+   "id": "Q900001",
+   "label": "Constantine",
+   "description": "ville du nord-est de l'Algérie, chef-lieu de wilaya",
+   "match": {
+    "type": "label",
+    "language": "fr",
+    "text": "Constantine"
+   }
+  },
+  {
+   "id": "Q900003",
+   "label": "Constantine",
+   "description": "prénom masculin",
+   "match": {
+    "type": "label",
+    "language": "fr",
+    "text": "Constantine"
+   }
+  }
+ ],
+ "success": 1
+}

@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+**/__pycache__
+.mypy_cache
+.ruff_cache
+.pytest_cache
+tests
+docs
+*.md
+!README.md
+ai_guardrails.py
+app_news_rag.py
+map_geography.py
+rss_rag_agent.py

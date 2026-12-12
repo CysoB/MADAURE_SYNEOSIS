@@ -1,0 +1,15 @@
+# Google News RSS par requête : couvre la presse sans flux propre (notamment algérienne).
+# Pas de conditions publiées pour l'accès automatisé : volume modéré, usage prototype.
+- id: gnews-algerie-fr
+  name: Google News - Algérie (FR)
+  kind: google_news
+  query: "Algérie when:1d"
+  hl: fr
+  gl: DZ
+  ceid: "DZ:fr"
+  language: fr
+  country: DZ
+  categories: [maghreb, general]
+  reliability: F   # agrégateur : la fiabilité dépend de l'éditeur final
+  schedule: "0 * * * *"
+  license: "Google News RSS - usage prototype, non commercial"

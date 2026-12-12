@@ -1,0 +1,141 @@
+"""Worker: scheduled ingestion, API jobs (ingest runs, manual uploads), outbox projection
+and nightly reconciliation. Ingestion runs are serialized (the dedup index is shared)."""
+
+from __future__ import annotations
+
+import logging
+import signal
+import threading
+from functools import partial
+from typing import Any
+
+from prometheus_client import start_http_server
+
+from synoesis.core.config import Settings, get_settings
+from synoesis.core.db import session_scope
+from synoesis.core.jobs import get_redis, pop_job, set_status
+from synoesis.core.logging import setup_logging
+from synoesis.core.models import Source
+from synoesis.core.storage import MinioObjectStore
+from synoesis.core.telemetry import setup_telemetry
+from synoesis.ingest.core.models import SourceConfig
+from synoesis.ingest.core.runner import (
+    IngestServices,
+    build_services,
+    config_from_row,
+    run_source,
+    runnable_sources,
+)
+from synoesis.ingest.core.scheduler import APSchedulerScheduler, Scheduler
+from synoesis.projections.weaviate_sync import drain_outbox, reconcile_projection
+
+log = logging.getLogger("synoesis.worker")
+_ingest_lock = threading.Lock()
+
+
+def safe_run(
+    cfg: SourceConfig, services: IngestServices, manual_urls: list[str] | None = None
+) -> bool:
+    with _ingest_lock:
+        try:
+            run_source(cfg, services, manual_urls)
+        except Exception as exc:
+            log.warning("source %s failed: %s", cfg.id, exc)
+            return False
+    return True
+
+
+def schedule_all(scheduler: Scheduler, services: IngestServices) -> None:
+    with session_scope() as session:
+        configs = runnable_sources(session)
+    for cfg in configs:
+        scheduler.schedule_source(cfg, partial(safe_run, cfg, services))
+
+
+def handle_job(job: dict[str, Any], services: IngestServices) -> str:
+    if job["kind"] == "ingest":
+        with session_scope() as session:
+            configs = runnable_sources(session, job["payload"].get("source_id"))
+        ok = sum(safe_run(cfg, services) for cfg in configs)
+        return f"{ok}/{len(configs)} source(s) succeeded"
+    if job["kind"] == "manual":
+        with session_scope() as session:
+            row = session.get(Source, "manual-upload")
+            if row is None:
+                raise ValueError("manual-upload source not seeded")
+            cfg = config_from_row(row)
+        if not safe_run(cfg, services, [job["payload"]["url"]]):
+            raise RuntimeError("manual upload failed (see worker logs)")
+        return "ingested"
+    raise ValueError(f"unknown job kind {job['kind']!r}")
+
+
+_enrich_services: list[Any] = []
+
+
+def enrich_once(settings: Settings) -> None:
+    """Incremental enrichment of new documents (models load on the first run only)."""
+    from synoesis.enrich.runner import build_enrich_services, run_enrichment
+
+    if not _enrich_services:
+        _enrich_services.append(build_enrich_services(settings))
+    stats = run_enrichment(settings, _enrich_services[0], limit=settings.claims_docs_per_run)
+    log.info("enrichment: %s", stats)
+
+
+def sync_graph(settings: Settings) -> None:
+    from synoesis.graph.neo4j_sync import build_driver, drain_graph_outbox
+
+    driver = build_driver(settings)
+    try:
+        log.info("graph projection: %s change(s)", drain_graph_outbox(settings, driver))
+    finally:
+        driver.close()
+
+
+def main(settings: Settings | None = None) -> None:
+    settings = settings or get_settings()
+    setup_logging(settings.log_level)
+    setup_telemetry("synoesis-worker", settings)
+    start_http_server(settings.worker_metrics_port)
+    services = build_services(settings, MinioObjectStore(settings))
+    redis_client = get_redis(settings.redis_url)
+
+    scheduler = APSchedulerScheduler(max_workers=3)
+    schedule_all(scheduler, services)
+    scheduler.schedule_interval("registry-refresh", 600, lambda: schedule_all(scheduler, services))
+    scheduler.schedule_interval(
+        "outbox", settings.outbox_poll_interval_s, lambda: drain_outbox(settings)
+    )
+    scheduler.schedule_interval(
+        "reconcile", 24 * 3600, lambda: log.info("reconcile: %s", reconcile_projection(settings))
+    )
+    if settings.enrich_interval_s > 0:
+        scheduler.schedule_interval(
+            "enrich", settings.enrich_interval_s, partial(enrich_once, settings)
+        )
+    if settings.graph_backend == "neo4j":
+        scheduler.schedule_interval("graph-outbox", 30, partial(sync_graph, settings))
+    scheduler.start()
+
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    log.info("worker ready")
+    while not stop.is_set():
+        job = pop_job(redis_client, timeout_s=2)
+        if job is None:
+            continue
+        set_status(redis_client, job["id"], "running")
+        try:
+            detail = handle_job(job, services)
+            drain_outbox(settings)
+            set_status(redis_client, job["id"], "done", detail)
+        except Exception as exc:
+            log.exception("job %s failed", job["id"])
+            set_status(redis_client, job["id"], "failed", f"{type(exc).__name__}: {exc}")
+    scheduler.shutdown()
+
+
+if __name__ == "__main__":
+    main()

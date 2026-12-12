@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Exemple Presse</title><link>https://presse.example.org</link>
+<item><title>Alger accueille un sommet sur l'énergie au Maghreb</title>
+<link>https://presse.example.org/2026/12/10/sommet-energie?utm_source=rss</link>
+<description>&lt;p&gt;Les ministres de l'énergie d'Algérie, de Tunisie et du Maroc se réunissent à Alger.&lt;/p&gt;</description>
+<pubDate>Thu, 10 Dec 2026 08:00:00 GMT</pubDate><guid>a1</guid></item>
+<item><title>Inondations dans le sud de l'Espagne</title>
+<link>https://presse.example.org/2026/12/09/inondations-espagne</link>
+<description>De fortes pluies ont provoqué des inondations en Andalousie.</description>
+<pubDate>Wed, 09 Dec 2026 18:30:00 GMT</pubDate><guid>a2</guid></item>
+<item><title>Ancien article</title><link>https://presse.example.org/2020/01/01/ancien</link>
+<description>Très ancien.</description><pubDate>Wed, 01 Jan 2020 10:00:00 GMT</pubDate></item>
+</channel></rss>

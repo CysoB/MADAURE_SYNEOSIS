@@ -1,0 +1,132 @@
+# MADAURE SYNOESIS — v0.2
+
+Plateforme OSINT multi-agentique et prospective (prototype de portfolio, **sans usage commercial**).
+
+- **v0.1 (R0–R3)** : registre de sources → collecte multicanal → brut immuable (MinIO) → normalisation, assainissement, scan d'injection, déduplication par origine → PostgreSQL (+ outbox) → Weaviate → réponses aux citations vérifiées par code.
+- **v0.2 (R4, R5, R7)** : les documents deviennent des **entités** (GLiNER, Wikidata), des **assertions** (LLM léger, sortie typée) et des **événements géolocalisés** (GeoNames hors ligne), avec niveau de confirmation indépendante et contradictions (NLI). Un **graphe temporel** bi-temporel relie entités et événements. L'API les expose, et un **front Next.js** remplace Streamlit : globe, carte animée dans le temps, explorateur d'événements, graphe, question en streaming, santé des sources.
+
+Architecture de référence : [docs/architecture.md](docs/architecture.md).
+Écarts assumés : [docs/DECISIONS.md](docs/DECISIONS.md). Tests reportés : [docs/TODO_FINAL_TESTS.md](docs/TODO_FINAL_TESTS.md).
+
+## Prérequis
+
+- Docker Desktop (Compose v2). La VM n'héberge que les services de données.
+- Python 3.12 et [uv](https://docs.astral.sh/uv/) ; Node.js 22 et [pnpm](https://pnpm.io/) 9.
+- `make` (sous Windows : Git Bash + `choco install make`, ou les commandes du `Makefile` à la main).
+- Une clé [Groq](https://console.groq.com/) pour de vraies réponses et l'extraction d'assertions. Sans clé, `LLM_PROVIDER=fake` : réponses et assertions simulées, marquées comme telles.
+- Environ 2 Go de RAM libre sur l'hôte pour l'enrichissement (GLiNER puis NLI, chargés à tour de rôle ; `NER_DTYPE=bfloat16` divise leur empreinte par deux).
+
+## Démarrage hybride (Docker pour les données, Windows pour le reste)
+
+```bash
+cp .env.example .env            # renseigner GROQ_API_KEY, CONTACT_EMAIL, HF_TOKEN…
+uv sync --extra ml              # dépendances Python, modèles locaux compris
+make up                         # Postgres/PostGIS, MinIO, Redis, Weaviate (Docker)
+make migrate                    # schéma (Alembic)
+make seed                       # registre de sources (tout en probation)
+make geonames                   # télécharge et charge le dump GeoNames (une fois)
+make ingest-once                # collecte, traitement, projection Weaviate
+make enrich                     # entités, assertions, événements, graphe (incrémental)
+make api                        # API sur http://127.0.0.1:28000 (autre terminal)
+cd frontend && pnpm install && cd ..
+make front                      # front sur http://localhost:3000 (autre terminal)
+```
+
+`frontend/.env.local` ne contient que `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:28000` : aucune clé n'atteint le navigateur.
+
+| Service | URL locale |
+|---|---|
+| Front (Next.js) | http://localhost:3000 |
+| API (FastAPI, `/docs`, `/metrics`) | http://127.0.0.1:28000 |
+| Console MinIO | http://127.0.0.1:29001 |
+| Neo4j (profil `graph`) | http://127.0.0.1:27474 |
+| Langfuse (profil `observability`) | http://127.0.0.1:23000 |
+| Grafana / Prometheus | http://127.0.0.1:23001 / http://127.0.0.1:29090 |
+
+### Profils Docker optionnels (chacun avec une limite mémoire)
+
+- `make up-graph` : **Neo4j**, projection du graphe (heap 512 Mo). Renseigner `NEO4J_PASSWORD`, puis `make graph-sync` (ou `uv run synoesis-enrich neo4j-rebuild`) et `GRAPH_BACKEND=neo4j` pour que l'API l'utilise. PostgreSQL reste la source de vérité.
+- `make up-obs` : **Langfuse**, ClickHouse, Prometheus, Grafana. Sans ce profil, les traces vont dans `var/traces/traces.jsonl` (rotation), lisibles dans la page Administration.
+- `make up-app` : API et worker dans Docker au lieu de l'hôte (machine avec plus de mémoire).
+
+### GeoNames
+
+`make geonames` télécharge `cities15000`, `admin1CodesASCII` et `countryInfo` depuis `download.geonames.org` dans `var/geonames/`, puis les charge dans PostGIS (environ 37 000 lieux, 340 000 noms). Le géocodage est ensuite entièrement hors ligne. Pour recharger un dump déjà téléchargé : `uv run synoesis-enrich geonames`.
+
+### Enrichissement
+
+`synoesis-enrich run` traite seulement les documents nouveaux (empreinte par étape) :
+
+1. entités nommées (GLiNER), liaison Wikidata (≤ 1 requête/s, cache Postgres), géocodage GeoNames ;
+2. assertions par LLM léger, documents dédupliqués triés par récence puis fiabilité, dans la limite de `LLM_DAILY_TOKEN_BUDGET` ; cache SHA-256 (aucune ré-extraction) ;
+3. rattachement aux événements (±48 h, distance, entités communes, similarité), niveau de confirmation, contradictions (NLI), relations du graphe.
+
+`synoesis-enrich status` affiche l'avancement. Sur une machine juste en mémoire : `uv run synoesis-enrich run --no-claims` (entités seules), puis `uv run synoesis-enrich run`. `--max-minutes 20` borne la durée d'une passe (les documents restants seront repris à la suivante).
+
+## Le front
+
+Six pages et un panneau de question ancré partout :
+
+| Page | Contenu |
+|---|---|
+| Command Center | globe des dernières 24 h, KPI (avec définition au survol), fil live, zones d'activité inhabituelle, entités les plus citées, santé des sources |
+| Carte et chronologie | carte pleine page (heatmap, points par catégorie, arcs, zones imprécises hachurées), timeline avec fenêtre, lecture ×1–×16, modes Historique et Live |
+| Événements | liste virtualisée filtrable ; fiche : trois dates, sources groupées par origine, confirmation, contradictions, entités, assertions citées, historique |
+| Graphe | Sigma.js, profondeur 1–2, filtres par relation, curseur « état au » |
+| Sources | registre, statut, erreurs, repli actif, fiabilité expliquée, ajout puis test d'une source |
+| Administration | jetons LLM par jour, latences, TTFT, réponses 429, traces récentes |
+
+Raccourcis : `Ctrl K` palette, `Ctrl J` question, `Alt 1…6` pages, `[` barre latérale, `Espace` lecture de la timeline. Le contexte (zone, période, catégories, entité, événement) vit dans l'URL : une vue = un lien.
+
+Après un changement de l'API : `make openapi` régénère `frontend/src/lib/api-types.ts`.
+
+## Newsletters : Gmail dédié
+
+1. Créer un compte Gmail réservé à la collecte (jamais un compte personnel).
+2. Activer la **validation en deux étapes** (Compte Google → Sécurité).
+3. Créer un **mot de passe d'application** (Sécurité → Mots de passe des applications) et le mettre dans `IMAP_PASSWORD` ; `IMAP_USER` = l'adresse.
+4. Vérifier que l'accès IMAP est activé dans les paramètres Gmail.
+5. Créer un libellé par source, `synoesis/<source_id>`, et un filtre Gmail qui y range les e-mails de l'expéditeur.
+6. Renseigner `allowed_senders` dans `synoesis/ingest/sources/newsletters.yaml`.
+
+Les e-mails d'expéditeurs non autorisés et les confirmations d'inscription partent en table `quarantine` (revue manuelle). Les liens de suivi ne sont jamais suivis, les pièces jointes sont ignorées, le `.eml` complet est archivé dans MinIO.
+
+## Détection d'injection : Llama Prompt Guard 2
+
+1. Se connecter sur Hugging Face et accepter la licence de [meta-llama/Llama-Prompt-Guard-2-86M](https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M).
+2. Créer un jeton en lecture (Settings → Access Tokens) et le mettre dans `HF_TOKEN`.
+
+Sans jeton ou sans licence, le worker affiche un avertissement au démarrage et utilise uniquement les règles regex. Un document suspect est **marqué, jamais supprimé**, et exclu du contexte LLM.
+
+## Ajouter une source en 3 commandes
+
+```bash
+# ma_source.yaml : id, name, kind (rss, google_news, sitemap, scrape, imap_newsletter, gdelt…),
+# url ou query, language, country, categories, reliability (A–F), fulltext, schedule, license…
+uv run synoesis-ingest add ma_source.yaml   # validation + healthcheck + probation
+uv run synoesis-ingest test ma_source       # collecte à blanc, 5 items
+uv run synoesis-ingest activate ma_source   # sortie de probation
+```
+
+La page Sources du front fait la même chose (formulaire, puis bascule probation / actif).
+Une source qui échoue 3 fois de suite passe en `degraded` et bascule sur son repli (`fallback` du registre, sinon Google News `site:<domaine>`) ; le canal principal est retenté toutes les 24 h.
+
+## Tests
+
+```bash
+make test               # Python, suite rapide (< 60 s, sans réseau, Docker ni modèle lourd)
+make test-integration   # parcours ingestion → Weaviate → /ask, puis entités → événement → /events/{id} → graphe
+make test-front         # tsc, eslint, Vitest (< 30 s)
+make test-e2e           # un test Playwright de fumée (API et front démarrés)
+make lint               # ruff + mypy
+```
+
+## Garanties de sécurité
+
+- `robots.txt` respecté, User-Agent identifiable avec contact, limite par domaine, aucun contournement de paywall ni de protection anti-robot.
+- Texte intégral seulement si `fulltext: allowed`.
+- Contexte LLM encapsulé dans des balises à marqueur aléatoire, extraction comprise ; le contexte n'est jamais une instruction.
+- Chaque citation est vérifiée par code (réponses et assertions) ; un document suspect d'injection ne produit ni assertion ni relation.
+- Assertions extraites : `reported_claim` et `tainted` ; jamais `verified_fact` sans deux origines indépendantes.
+- Agents en lecture seule, sans outil à effet de bord.
+- Front : aucun HTML de source rendu, liens externes `noopener noreferrer`, CSP stricte, aucune clé côté navigateur.

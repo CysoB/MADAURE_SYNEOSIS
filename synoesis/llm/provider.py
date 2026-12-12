@@ -1,0 +1,310 @@
+"""LLM providers behind one interface: Groq, any OpenAI-compatible server (vLLM), and a
+fallback chain guarded by circuit breakers. All calls return validated Pydantic objects."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from typing import Any, Literal, Protocol
+
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import HumanMessage, SystemMessage
+from pydantic import BaseModel
+
+from synoesis.core.config import Settings
+from synoesis.core.metrics import LLM_ERRORS, LLM_RATE_LIMITED, LLM_TOKENS
+from synoesis.core.telemetry import (
+    GEN_AI_INPUT_TOKENS,
+    GEN_AI_OPERATION,
+    GEN_AI_OUTPUT_TOKENS,
+    GEN_AI_REQUEST_MODEL,
+    GEN_AI_SYSTEM,
+    get_tracer,
+)
+from synoesis.llm.budgets import Budget, BudgetExceeded, CircuitBreaker
+from synoesis.llm.usage import UsageRecord, UsageRecorder, is_rate_limit
+
+log = logging.getLogger(__name__)
+ModelTier = Literal["light", "large"]
+
+
+class LLMError(RuntimeError):
+    pass
+
+
+@dataclass
+class LLMResult[T: BaseModel]:
+    output: T
+    input_tokens: int
+    output_tokens: int
+    model: str
+    provider: str
+    latency_s: float
+
+
+class LLMProvider(Protocol):
+    name: str
+
+    def generate[T: BaseModel](
+        self,
+        system: str,
+        user: str,
+        schema: type[T],
+        tier: ModelTier,
+        budget: Budget,
+        purpose: str = "qa",
+    ) -> LLMResult[T]: ...
+
+    def stream_text(
+        self, system: str, user: str, tier: ModelTier, budget: Budget, purpose: str = "qa"
+    ) -> Iterator[str]:
+        """Yields raw text deltas of a JSON-object answer (parsed by the caller)."""
+        ...
+
+
+def _usage_of(message: Any) -> tuple[int, int]:
+    usage = getattr(message, "usage_metadata", None) or {}
+    return int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
+
+
+class LangChainProvider:
+    """Structured output through LangChain chat models (json_schema response format).
+    429s are retried by the vendor SDK, which honours `Retry-After`; what still fails is
+    recorded as `rate_limited` in the usage table."""
+
+    def __init__(
+        self,
+        name: str,
+        models: dict[ModelTier, str],
+        factory: Callable[[str, float], BaseChatModel],
+        recorder: UsageRecorder | None = None,
+    ) -> None:
+        self.name = name
+        self.models = models
+        self.factory = factory
+        self.recorder = recorder
+
+    def _record(
+        self,
+        model: str,
+        purpose: str,
+        tokens: tuple[int, int],
+        started: float,
+        status: str,
+        ttft_ms: float | None = None,
+        error: str | None = None,
+    ) -> None:
+        LLM_TOKENS.labels(self.name, "input").inc(tokens[0])
+        LLM_TOKENS.labels(self.name, "output").inc(tokens[1])
+        if self.recorder:
+            self.recorder(
+                UsageRecord(
+                    self.name,
+                    model,
+                    purpose,
+                    tokens[0],
+                    tokens[1],
+                    (time.monotonic() - started) * 1000,
+                    status,
+                    ttft_ms,
+                    error,
+                )
+            )
+
+    def _failed(self, model: str, purpose: str, started: float, exc: Exception) -> LLMError:
+        status = "rate_limited" if is_rate_limit(exc) else "error"
+        if status == "rate_limited":
+            LLM_RATE_LIMITED.labels(self.name).inc()
+        self._record(model, purpose, (0, 0), started, status, error=type(exc).__name__)
+        return LLMError(f"{self.name} {status}: {type(exc).__name__}")
+
+    def generate[T: BaseModel](
+        self,
+        system: str,
+        user: str,
+        schema: type[T],
+        tier: ModelTier,
+        budget: Budget,
+        purpose: str = "qa",
+    ) -> LLMResult[T]:
+        budget.check()
+        model = self.models[tier]
+        chat = self.factory(model, budget.remaining_seconds).with_structured_output(
+            schema, method="json_schema", include_raw=True
+        )
+        started = time.monotonic()
+        with get_tracer().start_as_current_span("llm.generate") as span:
+            span.set_attribute(GEN_AI_SYSTEM, self.name)
+            span.set_attribute(GEN_AI_REQUEST_MODEL, model)
+            span.set_attribute(GEN_AI_OPERATION, "chat")
+            try:
+                result: Any = chat.invoke([SystemMessage(system), HumanMessage(user)])
+            except Exception as exc:
+                raise self._failed(model, purpose, started, exc) from exc
+            tokens = _usage_of(result["raw"])
+            span.set_attribute(GEN_AI_INPUT_TOKENS, tokens[0])
+            span.set_attribute(GEN_AI_OUTPUT_TOKENS, tokens[1])
+        budget.record(*tokens)
+        parsed = result.get("parsed")
+        if result.get("parsing_error") or not isinstance(parsed, schema):
+            self._record(model, purpose, tokens, started, "error", error="invalid output")
+            raise LLMError(f"invalid structured output: {result.get('parsing_error')}")
+        self._record(model, purpose, tokens, started, "ok")
+        return LLMResult(parsed, tokens[0], tokens[1], model, self.name, time.monotonic() - started)
+
+    def stream_text(
+        self, system: str, user: str, tier: ModelTier, budget: Budget, purpose: str = "qa"
+    ) -> Iterator[str]:
+        budget.check()
+        model = self.models[tier]
+        chat = self.factory(model, budget.remaining_seconds).bind(
+            response_format={"type": "json_object"}
+        )
+        started = time.monotonic()
+        ttft_ms: float | None = None
+        tokens = (0, 0)
+        with get_tracer().start_as_current_span("llm.stream") as span:
+            span.set_attribute(GEN_AI_SYSTEM, self.name)
+            span.set_attribute(GEN_AI_REQUEST_MODEL, model)
+            span.set_attribute(GEN_AI_OPERATION, "chat")
+            try:
+                for chunk in chat.stream([SystemMessage(system), HumanMessage(user)]):
+                    in_tok, out_tok = _usage_of(chunk)
+                    if in_tok or out_tok:
+                        tokens = (tokens[0] + in_tok, tokens[1] + out_tok)
+                    text = chunk.content if isinstance(chunk.content, str) else ""
+                    if text:
+                        if ttft_ms is None:
+                            ttft_ms = (time.monotonic() - started) * 1000
+                        yield text
+            except Exception as exc:
+                raise self._failed(model, purpose, started, exc) from exc
+            span.set_attribute(GEN_AI_INPUT_TOKENS, tokens[0])
+            span.set_attribute(GEN_AI_OUTPUT_TOKENS, tokens[1])
+        budget.record(*tokens)
+        self._record(model, purpose, tokens, started, "ok", ttft_ms)
+
+
+class FallbackProvider:
+    def __init__(self, providers: list[LLMProvider], breakers: dict[str, CircuitBreaker]) -> None:
+        self.providers = providers
+        self.breakers = breakers
+        self.name = "+".join(p.name for p in providers)
+
+    def stream_text(
+        self, system: str, user: str, tier: ModelTier, budget: Budget, purpose: str = "qa"
+    ) -> Iterator[str]:
+        """Streams from the first provider whose breaker is closed (no mid-stream fallback:
+        tokens already sent to the client cannot be taken back)."""
+        for provider in self.providers:
+            breaker = self.breakers[provider.name]
+            if breaker.is_open:
+                continue
+            try:
+                yield from provider.stream_text(system, user, tier, budget, purpose)
+            except BudgetExceeded:
+                raise
+            except Exception:
+                breaker.failure()
+                LLM_ERRORS.labels(provider.name).inc()
+                raise
+            breaker.success()
+            return
+        raise LLMError("no provider available (circuits open)")
+
+    def generate[T: BaseModel](
+        self,
+        system: str,
+        user: str,
+        schema: type[T],
+        tier: ModelTier,
+        budget: Budget,
+        purpose: str = "qa",
+    ) -> LLMResult[T]:
+        errors: list[str] = []
+        for provider in self.providers:
+            breaker = self.breakers[provider.name]
+            if breaker.is_open:
+                errors.append(f"{provider.name}: circuit open")
+                continue
+            try:
+                result = provider.generate(system, user, schema, tier, budget, purpose)
+            except BudgetExceeded:
+                raise
+            except Exception as exc:
+                breaker.failure()
+                LLM_ERRORS.labels(provider.name).inc()
+                log.warning("LLM provider %s failed: %s", provider.name, exc)
+                errors.append(f"{provider.name}: {type(exc).__name__}")
+                continue
+            breaker.success()
+            return result
+        raise LLMError("; ".join(errors) or "no provider configured")
+
+
+def _groq(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvider:
+    from langchain_groq import ChatGroq
+
+    key = settings.groq_api_key.get_secret_value()
+    if not key:
+        raise LLMError("GROQ_API_KEY is not set (or use LLM_PROVIDER=openai_compatible)")
+
+    def factory(model: str, timeout: float) -> BaseChatModel:
+        return ChatGroq(
+            model_name=model,
+            api_key=key,
+            temperature=0,
+            timeout=timeout,
+            max_retries=settings.llm_max_retries_429,
+        )
+
+    models: dict[ModelTier, str] = {
+        "light": settings.llm_model_light,
+        "large": settings.llm_model_heavy,
+    }
+    return LangChainProvider("groq", models, factory, recorder)
+
+
+def _openai_compatible(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvider:
+    from langchain_openai import ChatOpenAI
+
+    def factory(model: str, timeout: float) -> BaseChatModel:
+        return ChatOpenAI(
+            model=model,
+            base_url=settings.openai_compat_base_url,
+            temperature=0,
+            api_key=settings.openai_compat_api_key,
+            timeout=timeout,
+            max_retries=settings.llm_max_retries_429,
+        )
+
+    model = settings.openai_compat_model
+    return LangChainProvider(
+        "openai_compatible", {"light": model, "large": model}, factory, recorder
+    )
+
+
+def build_provider(settings: Settings, recorder: UsageRecorder | None = None) -> LLMProvider:
+    if settings.llm_provider == "fake":
+        from synoesis.llm.fake import FakeQAProvider
+
+        log.warning("LLM_PROVIDER=fake: answers are simulated, for offline demos and tests only")
+        return FakeQAProvider(recorder)
+    primary = (
+        _groq(settings, recorder)
+        if settings.llm_provider == "groq"
+        else _openai_compatible(settings, recorder)
+    )
+    providers: list[LLMProvider] = [primary]
+    if (
+        settings.llm_fallback_provider == "openai_compatible"
+        and primary.name != "openai_compatible"
+    ):
+        providers.append(_openai_compatible(settings, recorder))
+    breakers = {
+        p.name: CircuitBreaker(settings.breaker_failures, settings.breaker_reset_s)
+        for p in providers
+    }
+    return FallbackProvider(providers, breakers)

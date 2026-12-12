@@ -1,0 +1,134 @@
+"use client";
+
+import Graph from "graphology";
+import forceAtlas2 from "graphology-layout-forceatlas2";
+import FA2Layout from "graphology-layout-forceatlas2/worker";
+import { useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import Sigma from "sigma";
+
+import type { GraphOut } from "@/lib/api";
+import { formatUtc } from "@/lib/format";
+import { ENTITY_TYPES, RELATION_TYPES, category } from "@/lib/taxonomy";
+
+const EDGE_COLORS: Record<string, string> = {
+  participant_in: "rgba(34,211,238,0.45)",
+  located_in: "rgba(16,185,129,0.45)",
+  co_mentioned: "rgba(139,92,246,0.4)",
+  related_event: "rgba(245,158,11,0.5)",
+  claim: "rgba(230,237,247,0.45)",
+};
+
+type Hover =
+  | { kind: "node"; label: string; type: string; detail: string }
+  | { kind: "edge"; label: string; type: string; detail: string }
+  | null;
+
+export function GraphView({ data, focus, onFocus }: {
+  data: GraphOut;
+  focus: string | null;
+  onFocus: (id: string, kind: "entity" | "event") => void;
+}) {
+  const container = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<Hover>(null);
+  const reduced = useReducedMotion();
+  const onFocusRef = useRef(onFocus);
+  useEffect(() => {
+    onFocusRef.current = onFocus;
+  }, [onFocus]);
+
+  useEffect(() => {
+    if (!container.current) return;
+    const graph = new Graph({ multi: true, type: "undirected" });
+    const n = data.nodes.length;
+    data.nodes.forEach((node, i) => {
+      const angle = (2 * Math.PI * i) / Math.max(n, 1);
+      const color =
+        node.kind === "event" ? category(node.type).color : (ENTITY_TYPES[node.type]?.color ?? "#94A3B8");
+      const mentions = Number(node.attributes.mentions ?? 1);
+      graph.addNode(node.id, {
+        x: node.id === focus ? 0 : Math.cos(angle) * 10 + Math.random(),
+        y: node.id === focus ? 0 : Math.sin(angle) * 10 + Math.random(),
+        size: node.id === focus ? 14 : node.kind === "event" ? 6 : Math.min(4 + Math.log2(1 + mentions) * 2, 12),
+        label: node.label.length > 48 ? `${node.label.slice(0, 46)}…` : node.label,
+        color,
+        kind: node.kind,
+        nodeType: node.type,
+        attrs: node.attributes,
+      });
+    });
+    for (const e of data.edges) {
+      if (!graph.hasNode(e.source) || !graph.hasNode(e.target)) continue;
+      graph.addEdgeWithKey(e.id, e.source, e.target, {
+        size: Math.min(0.6 + e.weight * 0.8, 6),
+        color: EDGE_COLORS[e.type] ?? "rgba(148,163,184,0.4)",
+        relation: e.type,
+        evidence: `${e.claim_ids.length} assertion(s) · ${e.epistemic_status} · enregistré ${formatUtc(e.recorded_from)}`,
+        label: e.label,
+      });
+    }
+    const renderer = new Sigma(graph, container.current, {
+      renderEdgeLabels: false,
+      enableEdgeEvents: true,
+      labelColor: { color: "#C7D2E3" },
+      labelFont: "var(--font-geist-sans)",
+      labelSize: 11,
+      labelRenderedSizeThreshold: 4,
+      defaultEdgeColor: "rgba(148,163,184,0.3)",
+    });
+    renderer.on("enterNode", ({ node }) => {
+      const a = graph.getNodeAttributes(node);
+      setHover({
+        kind: "node",
+        label: a.label as string,
+        type: a.kind === "event" ? category(a.nodeType as string).label : (ENTITY_TYPES[a.nodeType as string]?.label ?? String(a.nodeType)),
+        detail: a.kind === "event"
+          ? `Événement · ${String((a.attrs as Record<string, unknown>).confirmation_level ?? "")}`
+          : `${(a.attrs as Record<string, unknown>).qid ?? "entité locale"} · ${(a.attrs as Record<string, unknown>).mentions ?? 0} mention(s)`,
+      });
+    });
+    renderer.on("enterEdge", ({ edge }) => {
+      const a = graph.getEdgeAttributes(edge);
+      setHover({
+        kind: "edge",
+        label: (a.label as string | null) ?? RELATION_TYPES[a.relation as string] ?? String(a.relation),
+        type: RELATION_TYPES[a.relation as string] ?? String(a.relation),
+        detail: a.evidence as string,
+      });
+    });
+    renderer.on("leaveNode", () => setHover(null));
+    renderer.on("leaveEdge", () => setHover(null));
+    renderer.on("clickNode", ({ node }) => onFocusRef.current(node, graph.getNodeAttribute(node, "kind") as "entity" | "event"));
+
+    let layout: FA2Layout | null = null;
+    let stop: ReturnType<typeof setTimeout> | undefined;
+    if (graph.order > 1) {
+      const settings = { ...forceAtlas2.inferSettings(graph), slowDown: 4 };
+      if (reduced) {
+        forceAtlas2.assign(graph, { iterations: 200, settings });
+      } else {
+        layout = new FA2Layout(graph, { settings });
+        layout.start();
+        stop = setTimeout(() => layout?.stop(), 2500);
+      }
+    }
+    return () => {
+      clearTimeout(stop);
+      layout?.kill();
+      renderer.kill();
+    };
+  }, [data, focus, reduced]);
+
+  return (
+    <div className="relative h-full w-full">
+      <div ref={container} className="absolute inset-0" />
+      {hover && (
+        <div className="panel pointer-events-none absolute top-3 right-3 max-w-xs px-3 py-2 text-xs">
+          <p className="font-medium">{hover.label}</p>
+          <p className="text-muted">{hover.type}</p>
+          <p className="mt-1 font-mono text-[10px] text-faint">{hover.detail}</p>
+        </div>
+      )}
+    </div>
+  );
+}

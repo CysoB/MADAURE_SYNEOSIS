@@ -1,0 +1,18 @@
+{
+ "searchinfo": {
+  "search": "Zorbalix"
+ },
+ "search": [
+  {
+   "id": "Q900010",
+   "label": "Zorbalix",
+   "description": "groupe de musique finlandais",
+   "match": {
+    "type": "label",
+    "language": "fr",
+    "text": "Zorbalix"
+   }
+  }
+ ],
+ "success": 1
+}

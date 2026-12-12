@@ -1,0 +1,170 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, MapPin, X } from "lucide-react";
+import Link from "next/link";
+
+import { CategoryBadge, ConfirmationBadge, EpistemicBadge } from "@/components/ui/badges";
+import { ThreeDates } from "@/components/ui/dates";
+import { Badge, Button, Empty, ExternalLink } from "@/components/ui/primitives";
+import { api, unwrap } from "@/lib/api";
+import { formatUtc } from "@/lib/format";
+import { ENTITY_TYPES } from "@/lib/taxonomy";
+
+const PRECISION: Record<string, string> = {
+  point: "point exact",
+  city: "ville",
+  admin1: "région",
+  country: "pays (imprécis)",
+};
+
+const HISTORY: Record<string, string> = {
+  created: "Création",
+  claim_attached: "Assertion rattachée",
+  confirmation_changed: "Confirmation modifiée",
+  contradiction: "Contradiction détectée",
+};
+
+export function EventSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const { data: ev, isLoading, error } = useQuery({
+    queryKey: ["event", id],
+    queryFn: () => unwrap(api.GET("/events/{event_id}", { params: { path: { event_id: id } } })),
+  });
+
+  return (
+    <aside className="panel flex h-full min-h-0 flex-col border-line-strong bg-surface-solid/92" aria-label="Fiche d'événement">
+      <header className="flex items-start gap-2 border-b border-line px-3 py-2.5">
+        <div className="min-w-0 flex-1 space-y-1">
+          {ev && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <CategoryBadge value={ev.category} />
+              <ConfirmationBadge level={ev.confirmation_level} origins={ev.independent_origins} />
+              <EpistemicBadge status={ev.epistemic_status} />
+              {ev.contradiction_count > 0 && (
+                <Badge tone="red">
+                  <AlertTriangle className="size-3" /> {ev.contradiction_count} contradiction(s)
+                </Badge>
+              )}
+            </div>
+          )}
+          <h2 className="text-sm leading-snug font-medium">{ev?.title ?? "Chargement…"}</h2>
+        </div>
+        <Button tone="ghost" onClick={onClose} aria-label="Fermer la fiche">
+          <X className="size-4" />
+        </Button>
+      </header>
+      {error && <Empty>Événement introuvable.</Empty>}
+      {isLoading && <Empty>Chargement…</Empty>}
+      {ev && (
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3 text-sm">
+          {ev.description && ev.description !== ev.title && <p className="text-muted">{ev.description}</p>}
+          <div className="flex items-center gap-1.5 text-xs text-muted">
+            <MapPin className="size-3.5 text-cyan" />
+            {ev.place_name ?? ev.country_code ?? "lieu inconnu"}
+            {ev.precision && <Badge>{PRECISION[ev.precision] ?? ev.precision}</Badge>}
+            {ev.lat !== null && ev.lon !== null && (
+              <span className="font-mono text-[10px] text-faint">
+                {ev.lat?.toFixed(2)}, {ev.lon?.toFixed(2)}
+              </span>
+            )}
+          </div>
+          <ThreeDates
+            dates={{ event_time: ev.event_time, published_at: ev.first_reported_at, collected_at: ev.created_at }}
+          />
+
+          <section className="space-y-1.5">
+            <h3 className="text-[11px] tracking-wide text-muted uppercase">
+              Sources par origine · {ev.independent_origins} indépendante(s), {ev.publishers_count} éditeur(s)
+            </h3>
+            {ev.sources.map((group, i) => (
+              <div key={group.origin_cluster_id} className="rounded-lg border border-line p-2">
+                <p className="mb-1 font-mono text-[10px] text-faint">
+                  origine {i + 1}
+                  {group.documents.length > 1 && ` · ${group.documents.length} reprises`}
+                  {group.documents[0]?.wire_agency && ` · dépêche ${group.documents[0].wire_agency}`}
+                </p>
+                <ul className="space-y-1">
+                  {group.documents.map((d) => (
+                    <li key={d.id} className="text-xs">
+                      <ExternalLink href={d.url}>{d.title}</ExternalLink>
+                      <span className="ml-1 font-mono text-[10px] text-faint">
+                        {d.source_name} · {d.reliability} · {formatUtc(d.published_at)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+
+          {ev.contradictions.length > 0 && (
+            <section className="space-y-1.5">
+              <h3 className="text-[11px] tracking-wide text-red uppercase">Contradictions</h3>
+              {ev.contradictions.map((c) => (
+                <div key={`${c.claim_a_id}-${c.claim_b_id}`} className="rounded-lg border border-red/40 bg-red/5 p-2 text-xs">
+                  <p>« {c.text_a} »</p>
+                  <p className="my-1 font-mono text-[10px] text-red">contredit (score {c.score.toFixed(2)})</p>
+                  <p>« {c.text_b} »</p>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {ev.entities.length > 0 && (
+            <section className="space-y-1.5">
+              <h3 className="text-[11px] tracking-wide text-muted uppercase">Entités</h3>
+              <div className="flex flex-wrap gap-1.5">
+                {ev.entities.map((e) => (
+                  <Link
+                    key={e.id}
+                    href={`/graph?entity=${e.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-xs hover:border-line-strong"
+                  >
+                    <span className="size-1.5 rounded-full" style={{ background: ENTITY_TYPES[e.type]?.color ?? "#94A3B8" }} />
+                    {e.name}
+                    {e.qid && <span className="font-mono text-[10px] text-faint">{e.qid}</span>}
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="space-y-1.5">
+            <h3 className="text-[11px] tracking-wide text-muted uppercase">Assertions citées</h3>
+            <ul className="space-y-1.5">
+              {ev.claims.map((c) => (
+                <li key={c.id} className="rounded-lg border border-line bg-raised/50 p-2">
+                  <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                    <EpistemicBadge status={c.epistemic_status} />
+                    {c.tainted && <Badge tone="amber">contenu collecté</Badge>}
+                    <span className="font-mono text-[10px] text-faint">
+                      {c.source_id} · {formatUtc(c.published_at)}
+                    </span>
+                  </div>
+                  <p className="text-xs" data-testid="claim-text">{c.text}</p>
+                  {c.quote && (
+                    <blockquote className="mt-1 border-l border-line-strong pl-2 text-[11px] text-muted">
+                      « {c.quote} » — <ExternalLink href={c.url}>source</ExternalLink>
+                    </blockquote>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="space-y-1">
+            <h3 className="text-[11px] tracking-wide text-muted uppercase">Historique</h3>
+            <ol className="space-y-0.5 border-l border-line pl-3">
+              {ev.history.map((h, i) => (
+                <li key={i} className="text-[11px]">
+                  <span className="font-mono text-faint">{formatUtc(h.at)}</span>{" "}
+                  <span className="text-muted">{HISTORY[h.kind] ?? h.kind}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+      )}
+    </aside>
+  );
+}

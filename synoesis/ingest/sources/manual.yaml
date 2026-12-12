@@ -1,0 +1,9 @@
+# Dépôts manuels d'URL par l'analyste (POST /manual). Jamais planifié.
+- id: manual-upload
+  name: Dépôt manuel
+  kind: manual
+  language: fr
+  reliability: F
+  fulltext: metadata_only
+  schedule: "0 0 1 1 *"
+  license: "Selon le document déposé"

@@ -1,0 +1,709 @@
+"""Incremental enrichment of stored documents (runs in batch on the host).
+
+Per document, in order, each step guarded by a fingerprint so nothing is processed twice:
+1. `entities`: GLiNER mentions -> places (gazetteer) or Wikidata-linked entities;
+2. `claims`: LLM extraction (API records: deterministic claim, no LLM);
+3. claims are attached to events (or create one), then independence, contradictions and
+   graph edges are updated.
+Documents flagged for injection never enter this pipeline (no claim, no relation).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import itertools
+import logging
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from geoalchemy2.shape import from_shape, to_shape
+from shapely.geometry import Point
+from sqlalchemy import Select, delete, func, select
+from sqlalchemy.orm import Session
+
+from synoesis.core.config import Settings
+from synoesis.core.models import (
+    Claim,
+    Contradiction,
+    Document,
+    Entity,
+    EpistemicStatus,
+    Event,
+    EventUpdate,
+    Mention,
+    ProcessingStep,
+    Source,
+)
+from synoesis.enrich.claims import ChunkInput, ClaimExtractor, ValidClaim
+from synoesis.enrich.events import (
+    ClaimFeatures,
+    EventFeatures,
+    best_event,
+    confirmation_level,
+    related_score,
+)
+from synoesis.enrich.geocode import PRECISION_RANK, Geocoder, GeoPoint, country_point
+from synoesis.enrich.linking import EntityLinker, LinkResult
+from synoesis.enrich.ner import PLACE_LABELS, NerModel
+from synoesis.enrich.nli import ClaimText, NliModel, find_contradictions
+from synoesis.enrich.text import context_window, norm_name
+from synoesis.graph.writer import upsert_edge
+from synoesis.llm.budgets import Budget
+from synoesis.llm.fake import guess_category
+from synoesis.processing.embeddings import Embedder
+
+log = logging.getLogger(__name__)
+STEP_VERSION = {"entities": "e1", "claims": "c1"}
+MAX_CHUNKS_FOR_CLAIMS = 3
+MAX_CONTRADICTION_PAIRS = 8
+
+
+def fingerprint(step: str, document: Document) -> str:
+    return hashlib.sha256(f"{STEP_VERSION[step]}|{document.content_hash}".encode()).hexdigest()
+
+
+def step_done(session: Session, document: Document, step: str) -> bool:
+    row = session.get(ProcessingStep, (document.id, step))
+    return row is not None and row.fingerprint == fingerprint(step, document)
+
+
+def mark_step(session: Session, document: Document, step: str, **detail: Any) -> None:
+    session.merge(
+        ProcessingStep(
+            document_id=document.id,
+            step=step,
+            fingerprint=fingerprint(step, document),
+            done_at=datetime.now(UTC),
+            detail=detail,
+        )
+    )
+
+
+def _claim_text(claim: Claim) -> ClaimText:
+    return ClaimText(str(claim.id), str(claim.document_id), claim.quote or claim.text)
+
+
+def eligible(query: Select[tuple[Document]]) -> Select[tuple[Document]]:
+    """Distinct, non-suspect documents only (the canary never produces claims or edges)."""
+    return query.where(Document.duplicate_of.is_(None), Document.injection_suspected.is_(False))
+
+
+def source_point(meta: dict[str, Any]) -> GeoPoint | None:
+    """Coordinates given by structured sources (EMSC lat/lon, GeoJSON points)."""
+    if isinstance(meta.get("lat"), int | float) and isinstance(meta.get("lon"), int | float):
+        return GeoPoint("source coordinates", meta["lat"], meta["lon"], None, "point")
+    for key in ("geometry", "last_geometry"):
+        geom = meta.get(key)
+        if isinstance(geom, dict) and geom.get("type") == "Point":
+            lon, lat = geom["coordinates"][:2]
+            return GeoPoint("source coordinates", float(lat), float(lon), None, "point")
+    return None
+
+
+def publisher_of(document: Document) -> str:
+    return str(document.meta.get("publisher") or document.source_id)
+
+
+@dataclass
+class EnrichServices:
+    settings: Settings
+    ner: NerModel | None
+    embedder: Embedder
+    extractor: ClaimExtractor
+    nli: NliModel | None
+    linker: Callable[[Session], EntityLinker | None]
+    geocoder: Callable[[Session], Geocoder]
+    link_budget: Callable[[], bool] = lambda: True  # False when Wikidata quota is spent
+
+
+@dataclass
+class EnrichStats:
+    documents: int = 0
+    mentions: int = 0
+    entities_linked: int = 0
+    claims: int = 0
+    claims_dropped: int = 0
+    events_created: int = 0
+    events_updated: int = 0
+    contradictions: int = 0
+    cached: int = 0
+    rejected: int = 0
+    errors: list[str] = field(default_factory=list)
+
+
+class Enricher:
+    def __init__(self, services: EnrichServices) -> None:
+        self.s = services
+        self.cfg = services.settings
+        self._entities: dict[str, Entity] = {}
+        # Same surface form and label -> same link decision for the whole run (no new
+        # Wikidata search nor encoding for "Tebboune" in every article).
+        self._link_memo: dict[str, LinkResult | None] = {}
+
+    # --- step 1: entities ---------------------------------------------------------------
+
+    def _entity(self, session: Session, key: str, name: str, etype: str, **extra: Any) -> Entity:
+        entity = self._entities.get(key) or session.scalar(
+            select(Entity).where(Entity.norm_key == key)
+        )
+        now = datetime.now(UTC)
+        if entity is None:
+            entity = Entity(
+                id=uuid.uuid4(),
+                norm_key=key,
+                name=name,
+                entity_type=etype,
+                aliases=[],
+                mention_count=0,
+                first_seen=now,
+                meta={},
+                **extra,
+            )
+            session.add(entity)
+        if name != entity.name and name not in (entity.aliases or []):
+            entity.aliases = [*(entity.aliases or []), name][:50]
+        entity.mention_count = (entity.mention_count or 0) + 1
+        entity.last_seen = now
+        self._entities[key] = entity
+        return entity
+
+    def enrich_entities(self, session: Session, document: Document, stats: EnrichStats) -> None:
+        self._entities.clear()  # ORM objects never cross sessions
+        if self.s.ner is None or step_done(session, document, "entities"):
+            return
+        session.execute(delete(Mention).where(Mention.document_id == document.id))
+        linker = self.s.linker(session)
+        geocoder = self.s.geocoder(session)
+        language = document.language or "en"
+        context = list(document.countries or [])
+        for chunk in document.chunks:
+            for span in self.s.ner.predict(chunk.text, self.cfg.ner_threshold):
+                entity: Entity | None = None
+                if span.label in PLACE_LABELS:
+                    point = geocoder.resolve(span.text, context, span.label)
+                    if point:
+                        if point.country_code and point.country_code not in context:
+                            context.append(point.country_code)
+                        entity = self._entity(
+                            session,
+                            point.key,
+                            point.name,
+                            "place",
+                            country_code=point.country_code,
+                            geonames_id=point.geonameid,
+                            geom=from_shape(Point(point.lon, point.lat), srid=4326),
+                            description=point.precision,
+                        )
+                elif span.label != "event":
+                    entity = self._link(
+                        session,
+                        linker,
+                        span.text,
+                        span.label,
+                        chunk.text,
+                        span.start,
+                        span.end,
+                        language,
+                        stats,
+                    )
+                session.add(
+                    Mention(
+                        document_id=document.id,
+                        chunk_id=chunk.id,
+                        entity_id=entity.id if entity else None,
+                        text=span.text[:500],
+                        label=span.label,
+                        start=span.start,
+                        end=span.end,
+                        score=span.score,
+                    )
+                )
+                stats.mentions += 1
+        mark_step(session, document, "entities")
+
+    def _link(
+        self,
+        session: Session,
+        linker: EntityLinker | None,
+        text: str,
+        label: str,
+        chunk_text: str,
+        start: int,
+        end: int,
+        language: str,
+        stats: EnrichStats,
+    ) -> Entity | None:
+        if len(norm_name(text)) < 2:
+            return None
+        local_key = f"{label}:{norm_name(text)}"
+        if local_key in self._entities:
+            return self._entity(session, local_key, text, label)
+        if local_key in self._link_memo:
+            result = self._link_memo[local_key]
+        else:
+            result = None
+            if linker is not None and self.s.link_budget():
+                result = linker.link(text, context_window(chunk_text, start, end), language)
+                self._link_memo[local_key] = result
+        if result and result.qid:
+            stats.entities_linked += 1
+            entity = self._entity(
+                session,
+                f"wd:{result.qid}",
+                result.name,
+                label,
+                wikidata_qid=result.qid,
+                description=result.description,
+                link_confidence=result.confidence,
+            )
+            self._entities[local_key] = entity  # same surface form -> same entity this run
+            return entity
+        return self._entity(
+            session, local_key, text, label, link_confidence=result.confidence if result else None
+        )
+
+    # --- step 2: claims -------------------------------------------------------------------
+
+    def _document_place(self, session: Session, document: Document) -> GeoPoint | None:
+        point = source_point(document.meta or {})
+        if point:
+            return point
+        places = session.scalars(
+            select(Entity)
+            .join(Mention, Mention.entity_id == Entity.id)
+            .where(Mention.document_id == document.id, Entity.entity_type == "place")
+        ).all()
+        candidates = []
+        for place in places:
+            if place.geom is None:
+                continue
+            shape = to_shape(place.geom)
+            candidates.append(
+                GeoPoint(
+                    place.name,
+                    shape.y,
+                    shape.x,
+                    place.country_code,
+                    place.description or "city",
+                    place.geonames_id,
+                )
+            )
+        if candidates:
+            return max(candidates, key=lambda p: PRECISION_RANK.get(p.precision, 0))
+        return country_point(document.countries[0]) if document.countries else None
+
+    def enrich_claims(
+        self, session: Session, document: Document, stats: EnrichStats, tokens_left: int
+    ) -> list[Claim]:
+        self._entities.clear()
+        if step_done(session, document, "claims"):
+            return []
+        if document.channel == "api":
+            valid = [self._structured_claim(document)]
+            model = "structured"
+        else:
+            chunks = [
+                ChunkInput(str(c.id), c.text) for c in document.chunks[:MAX_CHUNKS_FOR_CLAIMS]
+            ]
+            budget = Budget(max_tokens=min(8000, tokens_left), max_calls=1, max_seconds=90)
+            result = self.s.extractor.extract(session, document.title, chunks, budget)
+            stats.cached += int(result.cached)
+            stats.claims_dropped += len(result.dropped)
+            if result.rejected:
+                stats.rejected += 1
+                mark_step(session, document, "claims", rejected=result.rejected)
+                return []
+            valid, model = result.claims, result.model
+        claims = self._store_claims(session, document, valid, model)
+        stats.claims += len(claims)
+        mark_step(session, document, "claims", claims=len(claims))
+        return claims
+
+    def _structured_claim(self, document: Document) -> ValidClaim:
+        from synoesis.enrich.claims import ExtractedClaim
+
+        category = guess_category(f"{document.title} {document.meta}")
+        return ValidClaim(
+            ExtractedClaim(
+                subject=document.title[:200],
+                predicate="signalé par",
+                object=document.source_id,
+                place=None,
+                quote=document.title[:400],
+                chunk_id=str(document.chunks[0].id) if document.chunks else "",
+                category=category if category != "other" else "natural_disaster",
+            ),
+            document.event_time,
+            None,
+        )
+
+    def _store_claims(
+        self, session: Session, document: Document, valid: list[ValidClaim], model: str
+    ) -> list[Claim]:
+        if not valid:
+            return []
+        session.execute(delete(Claim).where(Claim.document_id == document.id))
+        geocoder = self.s.geocoder(session)
+        default_place = self._document_place(session, document)
+        mentions = session.scalars(
+            select(Mention).where(
+                Mention.document_id == document.id, Mention.entity_id.is_not(None)
+            )
+        ).all()
+        texts = [
+            " ".join(p for p in (v.claim.subject, v.claim.predicate, v.claim.object) if p)
+            for v in valid
+        ]
+        vectors = self.s.embedder.embed(texts)
+        claims = []
+        for item, text, vector in zip(valid, texts, vectors, strict=True):
+            c = item.claim
+            point = (
+                geocoder.resolve(c.place, list(document.countries or []), "location")
+                if c.place
+                else None
+            ) or default_place
+            chunk_entities = {
+                m.entity_id for m in mentions if m.entity_id and str(m.chunk_id) == c.chunk_id
+            }
+            claim = Claim(
+                id=uuid.uuid4(),
+                document_id=document.id,
+                chunk_id=uuid.UUID(c.chunk_id) if c.chunk_id else None,
+                subject=c.subject,
+                predicate=c.predicate,
+                object=c.object,
+                text=text,
+                quote=c.quote,
+                category=c.category,
+                language=document.language,
+                place=c.place or (point.name if point else None),
+                geom=from_shape(Point(point.lon, point.lat), srid=4326) if point else None,
+                country_code=point.country_code if point else None,
+                precision=point.precision if point else None,
+                time_from=item.time_from or document.event_time or document.published_at,
+                time_to=item.time_to,
+                epistemic_status=EpistemicStatus.reported_claim,
+                tainted=True,
+                entity_ids=sorted(chunk_entities, key=str)
+                or sorted({m.entity_id for m in mentions if m.entity_id}, key=str)[:12],
+                embedding=vector,
+                model=model,
+            )
+            session.add(claim)
+            claims.append(claim)
+        session.flush()
+        return claims
+
+    # --- step 3: events, independence, contradictions, graph ------------------------------
+
+    def _features(self, claim: Claim) -> ClaimFeatures:
+        shape = to_shape(claim.geom) if claim.geom is not None else None
+        return ClaimFeatures(
+            category=claim.category or "other",
+            time=claim.time_from or datetime.now(UTC),
+            lat=shape.y if shape else None,
+            lon=shape.x if shape else None,
+            country_code=claim.country_code,
+            entity_ids=frozenset(claim.entity_ids or ()),
+            embedding=claim.embedding,
+        )
+
+    @staticmethod
+    def event_features(event: Event) -> EventFeatures:
+        shape = to_shape(event.geom) if event.geom is not None else None
+        return EventFeatures(
+            id=event.id,
+            category=event.category,
+            time_from=event.time_from,
+            lat=shape.y if shape else None,
+            lon=shape.x if shape else None,
+            country_code=event.country_code,
+            entity_ids=frozenset(event.entity_ids or ()),
+            embedding=event.embedding,
+        )
+
+    def _candidates(self, session: Session, f: ClaimFeatures, window: timedelta) -> list[Event]:
+        query = select(Event).where(Event.time_from.between(f.time - window, f.time + window))
+        if f.country_code:
+            query = query.where(
+                (Event.country_code == f.country_code) | Event.country_code.is_(None)
+            )
+        return list(session.scalars(query.order_by(Event.time_from.desc()).limit(60)))
+
+    def attach(self, session: Session, claim: Claim, stats: EnrichStats) -> Event:
+        window = timedelta(hours=self.cfg.event_window_hours)
+        features = self._features(claim)
+        candidates = self._candidates(session, features, window)
+        match = best_event(
+            features,
+            [self.event_features(e) for e in candidates],
+            window,
+            self.cfg.event_max_distance_km,
+            self.cfg.event_match_threshold,
+        )
+        event = next((e for e in candidates if match and e.id == match.id), None)
+        created = event is None
+        if event is None:
+            event = Event(
+                id=uuid.uuid4(),
+                category=claim.category or "other",
+                title=(claim.quote or claim.text)[:200],
+                description=claim.text,
+                geom=claim.geom,
+                place_name=claim.place,
+                country_code=claim.country_code,
+                precision=claim.precision,
+                time_from=claim.time_from,
+                time_to=claim.time_to,
+                epistemic_status=EpistemicStatus.reported_claim,
+                entity_ids=[],
+                embedding=claim.embedding,
+                independent_origins=0,
+                publishers_count=0,
+                confirmation_level="single_source",
+                contradiction_count=0,
+                created_at=datetime.now(UTC),
+                updated_at=datetime.now(UTC),
+            )
+            session.add(event)
+            # No ORM relationship links claims to events: flush so the FK target exists
+            # before the claim (already pending) is updated.
+            session.flush([event])
+            session.add(
+                EventUpdate(
+                    event_id=event.id,
+                    kind="created",
+                    detail={"claim_id": str(claim.id), "document_id": str(claim.document_id)},
+                )
+            )
+            stats.events_created += 1
+        else:
+            stats.events_updated += 1
+            session.add(
+                EventUpdate(
+                    event_id=event.id,
+                    kind="claim_attached",
+                    detail={"claim_id": str(claim.id), "document_id": str(claim.document_id)},
+                )
+            )
+            if PRECISION_RANK.get(claim.precision or "", 0) > PRECISION_RANK.get(
+                event.precision or "", 0
+            ):
+                event.geom, event.precision = claim.geom, claim.precision
+                event.place_name, event.country_code = claim.place, claim.country_code
+            if claim.embedding and event.embedding and len(claim.embedding) == len(event.embedding):
+                event.embedding = [
+                    (a + b) / 2 for a, b in zip(event.embedding, claim.embedding, strict=True)
+                ]
+        claim.event_id = event.id
+        new_entities = set(claim.entity_ids or ()) - set(event.entity_ids or ())
+        event.entity_ids = [*(event.entity_ids or []), *sorted(new_entities, key=str)][:60]
+        event.updated_at = datetime.now(UTC)
+        session.flush()
+        self._independence(session, event)
+        stats.contradictions += self._contradictions(session, event, claim)
+        self._edges(session, event, claim, new_entities, created)
+        return event
+
+    def _independence(self, session: Session, event: Event) -> None:
+        rows = session.execute(
+            select(
+                Document.origin_cluster_id, Document.source_id, Document.meta, Document.published_at
+            )
+            .join(Claim, Claim.document_id == Document.id)
+            .where(Claim.event_id == event.id)
+        ).all()
+        origins = len({r[0] for r in rows})
+        publishers = len({str((r[2] or {}).get("publisher") or r[1]) for r in rows})
+        dates = [r[3] for r in rows if r[3]]
+        level = confirmation_level(origins, publishers)
+        if level != event.confirmation_level:
+            session.add(
+                EventUpdate(
+                    event_id=event.id,
+                    kind="confirmation_changed",
+                    detail={"from": event.confirmation_level, "to": level, "origins": origins},
+                )
+            )
+        event.independent_origins, event.publishers_count = origins, publishers
+        event.confirmation_level = level
+        event.first_reported_at = min(dates) if dates else None
+        event.last_reported_at = max(dates) if dates else None
+
+    def _contradictions(self, session: Session, event: Event, claim: Claim) -> int:
+        if self.s.nli is None:
+            return 0
+        others = session.scalars(
+            select(Claim)
+            .where(Claim.event_id == event.id, Claim.document_id != claim.document_id)
+            .order_by(Claim.extracted_at.desc())
+            .limit(MAX_CONTRADICTION_PAIRS)
+        ).all()
+        pairs = find_contradictions(
+            self.s.nli,
+            _claim_text(claim),
+            [_claim_text(o) for o in others],
+            self.cfg.contradiction_threshold,
+        )
+        found = 0
+        for a, b, score in pairs:
+            a_id, b_id = uuid.UUID(a), uuid.UUID(b)
+            exists = session.scalar(
+                select(func.count())
+                .select_from(Contradiction)
+                .where(Contradiction.claim_a_id == a_id, Contradiction.claim_b_id == b_id)
+            )
+            if exists:
+                continue
+            session.add(
+                Contradiction(event_id=event.id, claim_a_id=a_id, claim_b_id=b_id, score=score)
+            )
+            session.add(
+                EventUpdate(
+                    event_id=event.id,
+                    kind="contradiction",
+                    detail={"claims": [a, b], "score": score},
+                )
+            )
+            event.contradiction_count = (event.contradiction_count or 0) + 1
+            found += 1
+        return found
+
+    def _edges(
+        self,
+        session: Session,
+        event: Event,
+        claim: Claim,
+        new_entities: set[uuid.UUID],
+        created: bool,
+    ) -> None:
+        project = self.cfg.graph_backend == "neo4j"
+        entities = {
+            e.id: e
+            for e in session.scalars(select(Entity).where(Entity.id.in_(claim.entity_ids or [])))
+        }
+        valid_from = event.time_from
+        for entity in entities.values():
+            if entity.entity_type == "place":
+                upsert_edge(
+                    session,
+                    "located_in",
+                    ("event", event.id),
+                    ("entity", entity.id),
+                    claim_id=claim.id,
+                    valid_from=valid_from,
+                    project=project,
+                )
+            else:
+                upsert_edge(
+                    session,
+                    "participant_in",
+                    ("entity", entity.id),
+                    ("event", event.id),
+                    claim_id=claim.id,
+                    valid_from=valid_from,
+                    project=project,
+                )
+        actors = sorted((e for e in entities if entities[e].entity_type != "place"), key=str)
+        for a, b in itertools.combinations(actors, 2):
+            if a in new_entities or b in new_entities:  # once per (pair, event)
+                upsert_edge(
+                    session,
+                    "co_mentioned",
+                    ("entity", a),
+                    ("entity", b),
+                    valid_from=valid_from,
+                    project=project,
+                )
+        self._claim_edge(session, claim, entities, project)
+        if created:
+            self._related_events(session, event, project)
+
+    def _claim_edge(
+        self, session: Session, claim: Claim, entities: dict[uuid.UUID, Entity], project: bool
+    ) -> None:
+        """Typed edge subject -> object when both resolve to entities of the claim."""
+        if not (claim.subject and claim.object and claim.predicate):
+            return
+        by_name: dict[str, Entity] = {}
+        for entity in entities.values():
+            for name in (entity.name, *(entity.aliases or [])):
+                by_name[norm_name(name)] = entity
+        src = next((e for n, e in by_name.items() if n and n in norm_name(claim.subject)), None)
+        dst = next((e for n, e in by_name.items() if n and n in norm_name(claim.object)), None)
+        if src and dst and src.id != dst.id:
+            predicate = norm_name(claim.predicate).replace(" ", "_")[:40] or "related"
+            upsert_edge(
+                session,
+                "claim",
+                ("entity", src.id),
+                ("entity", dst.id),
+                claim_id=claim.id,
+                valid_from=claim.time_from,
+                label=claim.predicate,
+                project=project,
+                key_suffix=f":{predicate}",
+            )
+
+    def _related_events(self, session: Session, event: Event, project: bool) -> None:
+        window = timedelta(days=7)
+        features = self.event_features(event)
+        if event.time_from is None:
+            return
+        nearby = session.scalars(
+            select(Event)
+            .where(
+                Event.id != event.id,
+                Event.time_from.between(event.time_from - window, event.time_from + window),
+            )
+            .limit(200)
+        ).all()
+        for other in nearby:
+            score = related_score(
+                features, self.event_features(other), window, self.cfg.event_max_distance_km
+            )
+            if score >= self.cfg.related_event_threshold:
+                a, b = sorted((event.id, other.id), key=str)
+                upsert_edge(
+                    session,
+                    "related_event",
+                    ("event", a),
+                    ("event", b),
+                    weight=round(score, 3),
+                    valid_from=event.time_from,
+                    project=project,
+                )
+
+
+def pending_entities(session: Session, limit: int) -> list[Document]:
+    done = select(ProcessingStep.document_id).where(ProcessingStep.step == "entities")
+    return list(
+        session.scalars(
+            eligible(select(Document))
+            .where(Document.id.not_in(done))
+            .order_by(Document.published_at.desc().nulls_last())
+            .limit(limit)
+        )
+    )
+
+
+def pending_claims(session: Session, limit: int, lookback_days: int) -> list[Document]:
+    """Recent first, then most reliable source first (grade A before F)."""
+    done = select(ProcessingStep.document_id).where(ProcessingStep.step == "claims")
+    since = datetime.now(UTC) - timedelta(days=lookback_days)
+    return list(
+        session.scalars(
+            eligible(select(Document))
+            .join(Source, Source.id == Document.source_id)
+            .where(Document.id.not_in(done), Document.collected_at >= since)
+            .order_by(
+                func.date(func.coalesce(Document.published_at, Document.collected_at)).desc(),
+                Source.reliability.asc(),
+            )
+            .limit(limit)
+        )
+    )

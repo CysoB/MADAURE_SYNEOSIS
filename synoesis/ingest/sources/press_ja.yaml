@@ -1,0 +1,9 @@
+# 日本語メディア - catalogue de départ. Tout en probation.
+- {id: nhk-main, name: NHKニュース 主要, kind: rss, url: "https://news.web.nhk/n-data/conf/na/rss/cat0.xml", language: ja, country: JP, categories: [general], reliability: B, schedule: "*/15 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
+- {id: nhk-economy, name: NHKニュース 経済, kind: rss, url: "https://news.web.nhk/n-data/conf/na/rss/cat5.xml", language: ja, country: JP, categories: [economy], reliability: B, schedule: "3 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
+- {id: nhk-international, name: NHKニュース 国際, kind: rss, url: "https://news.web.nhk/n-data/conf/na/rss/cat6.xml", language: ja, country: JP, categories: [international], reliability: B, schedule: "5,35 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
+- {id: nhk-culture, name: NHKニュース 文化・エンタメ, kind: rss, url: "https://news.web.nhk/n-data/conf/na/rss/cat2.xml", language: ja, country: JP, categories: [culture], reliability: B, schedule: "7 */2 * * *", license: "Conditions éditeur - métadonnées uniquement"}
+- {id: nhk-science, name: NHKニュース 科学・医療, kind: rss, url: "https://news.web.nhk/n-data/conf/na/rss/cat3.xml", language: ja, country: JP, categories: [science], reliability: B, schedule: "9 */2 * * *", license: "Conditions éditeur - métadonnées uniquement"}
+# « À tester »
+- {id: asahi-headlines, name: 朝日新聞 ヘッドライン, kind: rss, url: "https://rss.asahi.com/rss/asahi/newsheadlines.rdf", language: ja, country: JP, categories: [general], reliability: B, schedule: "11 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
+- {id: yahoo-jp-top, name: Yahoo!ニュース トピックス, kind: rss, url: "https://news.yahoo.co.jp/rss/topics/top-picks.xml", language: ja, country: JP, categories: [general], reliability: C, schedule: "13 * * * *", license: "Conditions éditeur - métadonnées uniquement"}

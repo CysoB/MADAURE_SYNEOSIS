@@ -1,0 +1,5 @@
+DZ.04	Constantine	Constantine	2501147
+DZ.09	Oran	Oran	2485920
+DZ.01	Alger	Alger	2507475
+US.MI	Michigan	Michigan	5001836
+FR.11	Île-de-France	Ile-de-France	3012874

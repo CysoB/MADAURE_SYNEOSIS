@@ -1,0 +1,178 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, FileText, MapPin } from "lucide-react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+
+import { KpiTile } from "@/components/ui/kpi";
+import { Badge, Empty, Panel } from "@/components/ui/primitives";
+import { Staggered } from "@/components/ui/Staggered";
+import { api, unwrap } from "@/lib/api";
+import { ageLabel } from "@/lib/format";
+import { useKpi, useLiveFeed, useSources } from "@/lib/queries";
+import { ENTITY_TYPES, category } from "@/lib/taxonomy";
+
+const OpsMap = dynamic(() => import("@/components/map/OpsMap").then((m) => m.OpsMap), { ssr: false });
+
+const TOGGLES = { heatmap: true, points: true, arcs: false, zones: false };
+const STATUS_TONE = { active: "green", probation: "cyan", degraded: "amber", retired: "muted" } as const;
+
+export function CommandCenter() {
+  const [since] = useState(() => new Date(Date.now() - 24 * 3600_000).toISOString());
+  const kpi = useKpi(7);
+  const live = useLiveFeed();
+  const sources = useSources();
+  const map = useQuery({
+    queryKey: ["cc-map", since],
+    queryFn: () =>
+      unwrap(api.GET("/map/events", { params: { query: { date_from: since, date_field: "published", zoom: 1 } } })),
+    refetchInterval: 60_000,
+  });
+  const heat = useQuery({
+    queryKey: ["cc-heat", since],
+    queryFn: () => unwrap(api.GET("/map/heatmap", { params: { query: { date_from: since, date_field: "published" } } })),
+  });
+  const unusual = useQuery({
+    queryKey: ["unusual"],
+    queryFn: () => unwrap(api.GET("/activity/unusual", { params: { query: { hours: 24 } } })),
+    refetchInterval: 120_000,
+  });
+  const top = useQuery({
+    queryKey: ["top-entities"],
+    queryFn: () => unwrap(api.GET("/entities-top", { params: { query: { days: 7, limit: 12 } } })),
+  });
+
+  const health = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const s of sources.data ?? []) counts[s.status] = (counts[s.status] ?? 0) + 1;
+    return counts;
+  }, [sources.data]);
+  const failing = (sources.data ?? []).filter((s) => s.status === "degraded" || s.consecutive_failures > 0);
+
+  return (
+    <div className="grid h-full grid-cols-1 gap-3 overflow-y-auto p-3 xl:grid-cols-[1fr_360px] xl:grid-rows-[auto_1fr] xl:overflow-hidden">
+      <Staggered index={0} className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-7 xl:col-span-2">
+        {(kpi.data?.kpis ?? []).map((k) => (
+          <KpiTile
+            key={k.key}
+            label={k.label}
+            value={k.value ?? null}
+            unit={k.unit}
+            definition={k.definition}
+            digits={k.unit === "%" || k.unit === "heures" ? 1 : 0}
+          />
+        ))}
+      </Staggered>
+
+      <Staggered index={1} className="relative min-h-[420px] overflow-hidden rounded-[12px] border border-line">
+        <OpsMap
+          features={map.data?.features ?? []}
+          aggregated={map.data?.aggregated}
+          heat={heat.data ?? []}
+          toggles={TOGGLES}
+          autoRotate
+          initialZoom={1.4}
+        />
+        <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
+          <span className="panel px-2.5 py-1 text-xs">
+            <span className="text-muted">Dernières 24 h · </span>
+            <span className="font-mono text-cyan">{map.data?.total ?? 0}</span>
+            <span className="text-muted"> événements</span>
+          </span>
+        </div>
+        <div className="absolute bottom-3 left-3 flex flex-wrap gap-2 text-[11px]">
+          {(unusual.data ?? []).slice(0, 4).map((z) => (
+            <Link key={z.country_code} href={`/map?country=${z.country_code}`} className="panel border-amber/40 px-2 py-1 text-amber">
+              <AlertTriangle className="mr-1 inline size-3" />
+              {z.country_code} ×{z.ratio}
+            </Link>
+          ))}
+        </div>
+      </Staggered>
+
+      <div className="flex min-h-0 flex-col gap-3">
+        <Staggered index={2} className="min-h-0 flex-[1.4]">
+          <Panel title="Fil live" live={live.connected} className="h-full">
+            <ul className="h-full space-y-px overflow-y-auto p-1.5">
+              {live.items.length === 0 && <Empty>En attente de nouveaux éléments…</Empty>}
+              {live.items.map((item) => (
+                <li key={`${item.kind}-${item.id}`}>
+                  <Link
+                    href={item.kind === "event" ? `/events?event=${item.id}` : "/events"}
+                    className="flex gap-2 rounded-md px-1.5 py-1 hover:bg-raised"
+                  >
+                    {item.kind === "event" ? (
+                      <MapPin className="mt-0.5 size-3.5 shrink-0 text-cyan" />
+                    ) : (
+                      <FileText className="mt-0.5 size-3.5 shrink-0 text-faint" />
+                    )}
+                    <span className="min-w-0">
+                      <span className="line-clamp-2 text-xs">{item.title}</span>
+                      <span className="font-mono text-[10px] text-faint">
+                        {item.meta} · {ageLabel(item.at)}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </Staggered>
+        <Staggered index={3}>
+          <Panel title="Activité inhabituelle (24 h)">
+            <ul className="max-h-36 overflow-y-auto p-1.5 text-xs">
+              {(unusual.data ?? []).length === 0 && <Empty>Aucune zone au-dessus de la base.</Empty>}
+              {(unusual.data ?? []).map((z) => (
+                <li key={z.country_code} className="flex items-center gap-2 px-1.5 py-1">
+                  <span className="font-mono text-amber">{z.country_code}</span>
+                  <span className="text-muted">
+                    {z.last_24h} docs vs {z.daily_mean}/j (σ {z.daily_std})
+                  </span>
+                  <Badge tone="amber" className="ml-auto">×{z.ratio}</Badge>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </Staggered>
+        <Staggered index={4}>
+          <Panel title="Entités les plus citées (7 j)">
+            <div className="flex max-h-32 flex-wrap gap-1.5 overflow-y-auto p-2.5">
+              {(top.data ?? []).length === 0 && <Empty>Pas encore d&apos;entités.</Empty>}
+              {(top.data ?? []).map((e) => (
+                <Link
+                  key={e.id}
+                  href={`/graph?entity=${e.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-xs hover:border-line-strong"
+                >
+                  <span className="size-1.5 rounded-full" style={{ background: ENTITY_TYPES[e.type]?.color ?? category(null).color }} />
+                  {e.name}
+                  <span className="font-mono text-[10px] text-faint">{e.mentions}</span>
+                </Link>
+              ))}
+            </div>
+          </Panel>
+        </Staggered>
+        <Staggered index={5}>
+          <Panel title="Santé des sources" actions={<Link href="/sources" className="text-[11px] text-cyan">détail</Link>}>
+            <div className="space-y-2 p-2.5">
+              <div className="flex flex-wrap gap-1.5">
+                {Object.entries(health).map(([status, n]) => (
+                  <Badge key={status} tone={STATUS_TONE[status as keyof typeof STATUS_TONE] ?? "muted"}>
+                    {status} {n}
+                  </Badge>
+                ))}
+              </div>
+              {failing.slice(0, 4).map((s) => (
+                <p key={s.id} className="truncate text-[11px] text-amber" title={s.last_error ?? ""}>
+                  {s.name} — {s.fallback_active ? "repli actif" : `${s.consecutive_failures} échec(s)`}
+                </p>
+              ))}
+            </div>
+          </Panel>
+        </Staggered>
+      </div>
+    </div>
+  );
+}

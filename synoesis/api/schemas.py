@@ -1,0 +1,324 @@
+"""Typed API responses (exported in OpenAPI, from which the TypeScript client is generated).
+Collected text is returned as plain text: every client must render it as text, never HTML."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+ConfirmationLevel = Literal["single_source", "corroborated", "widely_reported"]
+Precision = Literal["point", "city", "admin1", "country"]
+
+
+class Page[T](BaseModel):
+    items: list[T]
+    total: int
+    limit: int
+    offset: int
+
+
+class DocumentOut(BaseModel):
+    id: str
+    source_id: str
+    channel: str
+    url: str
+    title: str
+    summary: str
+    language: str | None
+    countries: list[str]
+    # The four dates are always kept and displayed separately.
+    event_time: datetime | None
+    published_at: datetime | None
+    collected_at: datetime
+    updated_at: datetime | None
+    injection_suspected: bool
+    injection_score: float | None
+    origin_cluster_id: str
+    wire_agency: str | None
+    epistemic_status: str
+
+
+class ReliabilityOut(BaseModel):
+    grade: str
+    base: float
+    claims: int
+    corroborated: int
+    score: float
+    formula: str
+
+
+class SourceOut(BaseModel):
+    id: str
+    name: str
+    kind: str
+    status: str
+    language: str | None
+    country: str | None
+    categories: list[str]
+    reliability: str
+    reliability_score: ReliabilityOut
+    fulltext: str
+    schedule: str
+    license: str
+    commercial_use: bool
+    documents: int
+    consecutive_failures: int
+    fallback_active: bool
+    last_run_at: datetime | None
+    last_success_at: datetime | None
+    last_error: str | None
+    last_health: dict[str, Any] | None
+
+
+class EntityRef(BaseModel):
+    id: str
+    name: str
+    type: str
+    qid: str | None
+
+
+class EventOut(BaseModel):
+    id: str
+    title: str
+    description: str | None
+    category: str
+    place_name: str | None
+    country_code: str | None
+    precision: Precision | None
+    lat: float | None
+    lon: float | None
+    # Real-world time, distinct from the first/last publication and system dates.
+    event_time: datetime | None
+    event_time_to: datetime | None
+    first_reported_at: datetime | None
+    last_reported_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    epistemic_status: str
+    confirmation_level: ConfirmationLevel
+    independent_origins: int
+    publishers_count: int
+    contradiction_count: int
+
+
+class DocumentRef(BaseModel):
+    id: str
+    title: str
+    url: str
+    source_id: str
+    source_name: str
+    reliability: str
+    language: str | None
+    published_at: datetime | None
+    collected_at: datetime
+    wire_agency: str | None
+
+
+class OriginGroup(BaseModel):
+    """Documents sharing one syndication origin count as a single independent source."""
+
+    origin_cluster_id: str
+    documents: list[DocumentRef]
+
+
+class ClaimOut(BaseModel):
+    id: str
+    text: str
+    quote: str | None
+    subject: str | None
+    predicate: str | None
+    object: str | None
+    epistemic_status: str
+    tainted: bool
+    document_id: str
+    chunk_id: str | None
+    source_id: str
+    url: str
+    published_at: datetime | None
+    language: str | None
+
+
+class ContradictionOut(BaseModel):
+    claim_a_id: str
+    claim_b_id: str
+    text_a: str
+    text_b: str
+    score: float
+
+
+class EventUpdateOut(BaseModel):
+    at: datetime
+    kind: str
+    detail: dict[str, Any]
+
+
+class EventDetail(EventOut):
+    sources: list[OriginGroup]
+    claims: list[ClaimOut]
+    contradictions: list[ContradictionOut]
+    entities: list[EntityRef]
+    history: list[EventUpdateOut]
+
+
+class EntityOut(BaseModel):
+    id: str
+    name: str
+    type: str
+    qid: str | None
+    description: str | None
+    aliases: list[str]
+    country_code: str | None
+    lat: float | None
+    lon: float | None
+    mention_count: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+
+
+class EntityDetail(EntityOut):
+    link_confidence: float | None
+    geonames_id: int | None
+    events: int
+
+
+class GraphNode(BaseModel):
+    id: str
+    kind: Literal["entity", "event"]
+    label: str
+    type: str
+    attributes: dict[str, Any]
+
+
+class GraphEdge(BaseModel):
+    id: str
+    source: str
+    target: str
+    type: str
+    label: str | None
+    weight: float
+    epistemic_status: str
+    valid_from: datetime | None
+    recorded_from: datetime
+    recorded_to: datetime | None
+    claim_ids: list[str]
+
+
+class GraphOut(BaseModel):
+    nodes: list[GraphNode]
+    edges: list[GraphEdge]
+    truncated: bool
+    as_of: datetime | None
+
+
+class TimelineItem(BaseModel):
+    event_id: str
+    title: str
+    category: str
+    time_from: datetime | None
+    confirmation_level: str | None
+    recorded_from: datetime
+    weight: float
+
+
+class Geometry(BaseModel):
+    type: Literal["Point"] = "Point"
+    coordinates: tuple[float, float]
+
+
+class MapFeature(BaseModel):
+    type: Literal["Feature"] = "Feature"
+    geometry: Geometry
+    properties: dict[str, Any]
+
+
+class MapEvents(BaseModel):
+    type: Literal["FeatureCollection"] = "FeatureCollection"
+    features: list[MapFeature]
+    aggregated: bool = Field(description="True when points are aggregated in H3 cells")
+    h3_resolution: int | None = None
+    total: int
+
+
+class HeatPoint(BaseModel):
+    lat: float
+    lon: float
+    weight: float
+
+
+class HistogramBin(BaseModel):
+    start: datetime
+    count: int
+
+
+class Histogram(BaseModel):
+    interval: Literal["hour", "day", "week"]
+    date_field: Literal["event", "published"]
+    bins: list[HistogramBin]
+
+
+class KPI(BaseModel):
+    key: str
+    label: str
+    value: float | None
+    unit: str
+    definition: str
+    breakdown: dict[str, float] = Field(default_factory=dict)
+
+
+class KPIResponse(BaseModel):
+    period_days: int
+    computed_at: datetime
+    kpis: list[KPI]
+
+
+class UnusualZone(BaseModel):
+    country_code: str
+    last_24h: int
+    daily_mean: float
+    daily_std: float
+    ratio: float
+    lat: float | None
+    lon: float | None
+
+
+class TopEntity(BaseModel):
+    id: str
+    name: str
+    type: str
+    mentions: int
+
+
+class LLMUsageDay(BaseModel):
+    day: str
+    model: str
+    purpose: str
+    calls: int
+    input_tokens: int
+    output_tokens: int
+    rate_limited: int
+    errors: int
+    latency_p50_ms: float | None
+    latency_p95_ms: float | None
+    ttft_p50_ms: float | None
+
+
+class LLMUsageOut(BaseModel):
+    daily_budget: int
+    used_today: int
+    rate_limited_7d: int
+    client_ttft_p50_ms: float | None
+    days: list[LLMUsageDay]
+
+
+class TraceSpan(BaseModel):
+    trace_id: str | None
+    span_id: str | None
+    parent_id: str | None
+    name: str
+    service: str | None
+    start: str
+    duration_ms: float
+    status: str
+    attributes: dict[str, Any]

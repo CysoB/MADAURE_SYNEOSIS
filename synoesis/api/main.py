@@ -1,0 +1,74 @@
+"""FastAPI application."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.routing import APIRoute
+from prometheus_client import make_asgi_app
+
+from synoesis.api.routes import (
+    admin,
+    analytics,
+    ask,
+    documents,
+    entities,
+    events,
+    health,
+    sources,
+    stream,
+)
+from synoesis.core.config import get_settings
+from synoesis.core.logging import setup_logging
+from synoesis.core.metrics import HTTP_LATENCY
+from synoesis.core.telemetry import setup_telemetry
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    setup_logging(settings.log_level)
+    setup_telemetry("synoesis-api", settings)
+    yield
+
+
+def _operation_id(route: APIRoute) -> str:
+    # Stable, readable names in the generated TypeScript client.
+    return route.name
+
+
+app = FastAPI(
+    title="MADAURE SYNOESIS",
+    version="0.2.0",
+    lifespan=lifespan,
+    generate_unique_id_function=_operation_id,
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().cors_origins,
+    allow_methods=["GET", "POST", "PATCH"],
+    allow_headers=["Content-Type"],
+)
+
+
+@app.middleware("http")
+async def latency(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    started = time.monotonic()
+    response = await call_next(request)
+    route = request.scope.get("route")
+    path = getattr(route, "path", "unmatched")
+    HTTP_LATENCY.labels(request.method, path, str(response.status_code)).observe(
+        time.monotonic() - started
+    )
+    return response
+
+
+for module in (health, sources, documents, ask, events, entities, analytics, stream, admin):
+    app.include_router(module.router)
+app.mount("/metrics", make_asgi_app())

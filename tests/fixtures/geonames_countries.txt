@@ -1,0 +1,4 @@
+#ISO	ISO3	...
+DZ	DZA	0	XX	Algeria	Algiers	1000	42228429	AF	.xx	CUR	Cur	1			fr	2589581		
+US	USA	0	XX	United States	Washington	1000	327167434	AF	.xx	CUR	Cur	1			fr	6252001		
+FR	FRA	0	XX	France	Paris	1000	66987244	AF	.xx	CUR	Cur	1			fr	3017382		

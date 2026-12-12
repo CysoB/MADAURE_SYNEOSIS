@@ -1,0 +1,23 @@
+From: Promo <deals@spam.example>
+To: synoesis.osint@gmail.com
+Subject: Offre =?utf-8?q?sp=C3=A9ciale?=
+Date: Fri, 11 Dec 2026 06:30:00 +0000
+Message-ID: <2502615897437872724@mail.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============3531078085410335154=="
+
+--===============3531078085410335154==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Version texte.
+
+--===============3531078085410335154==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+<p>Achetez maintenant</p>
+
+--===============3531078085410335154==--

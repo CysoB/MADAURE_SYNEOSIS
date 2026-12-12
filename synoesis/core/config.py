@@ -1,0 +1,149 @@
+"""Application settings, loaded from environment variables (and `.env`)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import AliasChoices, Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+PACKAGE_DIR = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    env: Literal["dev", "test", "prod"] = "dev"
+    log_level: str = "INFO"
+
+    # --- Storage -----------------------------------------------------------------
+    database_url: str = "postgresql+psycopg://synoesis:synoesis@localhost:25432/synoesis"
+    # Agents only ever get this read-only role.
+    database_url_readonly: str = (
+        "postgresql+psycopg://synoesis_reader:synoesis_reader@localhost:25432/synoesis"
+    )
+    redis_url: str = "redis://localhost:26379/0"
+    minio_endpoint: str = "localhost:29000"
+    minio_access_key: str = "synoesis"
+    minio_secret_key: SecretStr = SecretStr("synoesis-secret")
+    minio_secure: bool = False
+    minio_bucket: str = "synoesis"
+    weaviate_host: str = "localhost"
+    weaviate_http_port: int = 28080
+    weaviate_grpc_port: int = 25051
+    weaviate_collection: str = "SynoesisChunk"
+
+    # --- Ingestion ---------------------------------------------------------------
+    sources_dir: Path = PACKAGE_DIR / "ingest" / "sources"
+    user_agent: str = "SynoesisBot/0.1 (+https://github.com/; non-commercial research prototype)"
+    contact_email: str = "change-me@example.org"
+    http_timeout_s: float = 20.0
+    http_connect_timeout_s: float = 8.0
+    http_retries: int = 2
+    gdelt_min_interval_s: float = Field(
+        6.0, validation_alias=AliasChoices("GDELT_MIN_INTERVAL_SECONDS", "GDELT_MIN_INTERVAL_S")
+    )
+    degrade_after_failures: int = 3
+    domain_min_interval_s: float = 2.0
+    robots_cache_ttl_s: int = 6 * 3600
+    imap_host: str = "imap.gmail.com"
+    imap_user: str = ""
+    imap_password: SecretStr = Field(
+        SecretStr(""), validation_alias=AliasChoices("IMAP_APP_PASSWORD", "IMAP_PASSWORD")
+    )
+    reliefweb_appname: str = ""
+
+    # --- Processing --------------------------------------------------------------
+    embedding_backend: Literal["sentence_transformers", "hashing"] = "sentence_transformers"
+    embedding_model: str = "BAAI/bge-m3"
+    embedding_batch_size: int = 16
+    prompt_guard_enabled: bool = True
+    prompt_guard_model: str = "meta-llama/Llama-Prompt-Guard-2-86M"
+    hf_token: SecretStr = SecretStr("")
+    injection_threshold: float = 0.5
+    near_dup_threshold: float = 0.5
+    wire_dup_threshold: float = 0.25
+    dedup_lookback_days: int = 14
+
+    # --- Retrieval / QA ----------------------------------------------------------
+    rerank_enabled: bool = False
+    rerank_model: str = "BAAI/bge-reranker-v2-m3"
+    retrieval_k: int = 24
+    context_k: int = 8
+    max_chunks_per_origin: int = 2
+    hybrid_alpha: float = 0.75
+
+    # --- LLM ---------------------------------------------------------------------
+    llm_provider: Literal["groq", "openai_compatible", "fake"] = "groq"
+    llm_fallback_provider: Literal["openai_compatible", "none"] = "none"
+    groq_api_key: SecretStr = SecretStr("")
+    llm_model_light: str = Field(
+        "openai/gpt-oss-20b", validation_alias=AliasChoices("LLM_MODEL_LIGHT", "GROQ_MODEL_LIGHT")
+    )
+    llm_model_heavy: str = Field(
+        "openai/gpt-oss-120b", validation_alias=AliasChoices("LLM_MODEL_HEAVY", "GROQ_MODEL_LARGE")
+    )
+    llm_daily_token_budget: int = 2_000_000
+    llm_max_retries_429: int = 3
+    openai_compat_base_url: str = Field(
+        "http://localhost:8000/v1",
+        validation_alias=AliasChoices("OPENAI_COMPATIBLE_BASE_URL", "OPENAI_COMPAT_BASE_URL"),
+    )
+    openai_compat_api_key: SecretStr = SecretStr("EMPTY")
+    openai_compat_model: str = "openai/gpt-oss-20b"
+    t1_max_tokens: int = 8000
+    t1_max_calls: int = 2
+    t1_max_seconds: float = 45.0
+    breaker_failures: int = 3
+    breaker_reset_s: float = 60.0
+
+    # --- Enrichment (R4) ----------------------------------------------------------
+    ner_backend: Literal["gliner", "none"] = "gliner"
+    ner_model: str = "urchade/gliner_multi-v2.1"
+    ner_threshold: float = 0.5
+    # Precision of the local NER and NLI models (bfloat16 halves their memory on CPU).
+    ner_dtype: Literal["float32", "bfloat16"] = "float32"
+    nli_backend: Literal["transformers", "none"] = "transformers"
+    nli_model: str = "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7"
+    contradiction_threshold: float = 0.8
+    wikidata_enabled: bool = True
+    wikidata_min_interval_s: float = 1.0
+    wikidata_max_requests_per_run: int = 600
+    link_threshold: float = 0.55
+    geonames_dir: Path = Path("var/geonames")
+    claims_docs_per_run: int = 200
+    claims_lookback_days: int = 7
+    event_window_hours: int = 48
+    event_max_distance_km: float = 300.0
+    event_match_threshold: float = 0.45
+    related_event_threshold: float = 0.3
+
+    # --- Graph (R5) ------------------------------------------------------------------
+    graph_backend: Literal["postgres", "neo4j"] = "postgres"
+    graph_max_nodes: int = 300
+    neo4j_uri: str = "bolt://localhost:27687"
+    neo4j_user: str = "neo4j"
+    neo4j_password: SecretStr = SecretStr("")
+
+    # --- Observability -----------------------------------------------------------
+    langfuse_host: str = ""
+    langfuse_public_key: str = ""
+    langfuse_secret_key: SecretStr = SecretStr("")
+    worker_metrics_port: int = 9108
+    traces_dir: Path = Path("var/traces")
+    traces_max_bytes: int = 20 * 1024 * 1024
+
+    # --- API / UI ----------------------------------------------------------------
+    api_base_url: str = "http://localhost:28000"
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    map_h3_threshold: int = 2000
+    outbox_poll_interval_s: float = 5.0
+    # Worker: incremental enrichment every N seconds (0 disables it).
+    enrich_interval_s: float = 1800.0
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

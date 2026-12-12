@@ -1,0 +1,23 @@
+From: Le Monde <newsletter@info.lemonde.fr>
+To: synoesis.osint@gmail.com
+Subject: Confirmez votre inscription
+Date: Fri, 11 Dec 2026 06:30:00 +0000
+Message-ID: <3512380224094417988@mail.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="===============7005340047719518626=="
+
+--===============7005340047719518626==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Version texte.
+
+--===============7005340047719518626==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+<p>Cliquez pour confirmer votre inscription à La Matinale.</p>
+
+--===============7005340047719518626==--

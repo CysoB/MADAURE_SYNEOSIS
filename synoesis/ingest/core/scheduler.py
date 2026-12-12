@@ -1,0 +1,49 @@
+"""Scheduling interface. v0.1 uses APScheduler in the worker; Airflow can replace it later
+behind the same interface (see docs/DECISIONS.md)."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from typing import Protocol
+
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+
+from synoesis.ingest.core.models import SourceConfig
+
+log = logging.getLogger(__name__)
+
+
+class Scheduler(Protocol):
+    def schedule_source(self, cfg: SourceConfig, job: Callable[[], object]) -> None: ...
+    def schedule_interval(self, name: str, seconds: float, job: Callable[[], object]) -> None: ...
+    def start(self) -> None: ...
+    def shutdown(self) -> None: ...
+
+
+class APSchedulerScheduler:
+    def __init__(self, max_workers: int = 4) -> None:
+        self._scheduler = BackgroundScheduler(
+            timezone="UTC",
+            job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 300},
+            executors={"default": {"type": "threadpool", "max_workers": max_workers}},
+        )
+
+    def schedule_source(self, cfg: SourceConfig, job: Callable[[], object]) -> None:
+        self._scheduler.add_job(
+            job,
+            CronTrigger.from_crontab(cfg.schedule, timezone="UTC"),
+            id=f"source:{cfg.id}",
+            replace_existing=True,
+        )
+
+    def schedule_interval(self, name: str, seconds: float, job: Callable[[], object]) -> None:
+        self._scheduler.add_job(job, "interval", seconds=seconds, id=name, replace_existing=True)
+
+    def start(self) -> None:
+        self._scheduler.start()
+        log.info("scheduler started with %d job(s)", len(self._scheduler.get_jobs()))
+
+    def shutdown(self) -> None:
+        self._scheduler.shutdown(wait=False)

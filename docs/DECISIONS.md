@@ -1,0 +1,158 @@
+# Décisions d'écart (v0.1)
+
+Format : **contexte** / **choix** / **conséquence**.
+
+## D01 — Planification : APScheduler au lieu d'Airflow
+- Contexte : l'architecture prévoit Airflow ; trop lourd pour une tranche v0.1 mono-développeur.
+- Choix : worker léger APScheduler derrière l'interface `Scheduler` (`synoesis/ingest/core/scheduler.py`).
+- Conséquence : migration vers Airflow en remplaçant l'implémentation, sans toucher aux connecteurs.
+
+## D02 — Image MinIO communautaire
+- Contexte : l'image `minio/minio` n'est plus publiée sur Docker Hub ni quay.io.
+- Choix : `pgsty/minio` (build communautaire, inclut `mc`), surchargeable par `MINIO_IMAGE`.
+- Conséquence : API S3 identique ; à réévaluer si une autre image de référence s'impose.
+
+## D03 — Google News : liens opaques non résolus
+- Contexte : les nouveaux identifiants `news.google.com/rss/articles/...` sont opaques et Google ne renvoie aucune redirection HTTP.
+- Choix : décodage de l'ancien format base64 quand c'est possible ; sinon l'URL Google est conservée, l'éditeur est gardé dans les métadonnées.
+- Conséquence : la déduplication par URL est plus faible pour ce canal ; MinHash et le titre compensent.
+
+## D04 — `sha256` du RawItem = empreinte de l'objet brut
+- Contexte : un flux RSS produit un seul objet brut pour plusieurs items.
+- Choix : `sha256` pointe vers l'objet brut (le flux, l'e-mail, la page) ; un `content_hash` distinct sert à la déduplication.
+- Conséquence : plusieurs documents peuvent partager le même `raw_ref`, ce qui est voulu (traçabilité vers le brut).
+
+## D05 — Table `quarantine`
+- Contexte : expéditeurs non autorisés et confirmations d'inscription doivent être revus à la main.
+- Choix : table dédiée `quarantine` (non prévue au schéma d'origine).
+- Conséquence : rien n'est ingéré sans validation ; la file est consultable en SQL.
+
+## D06 — API → worker par file Redis
+- Contexte : `POST /ingest/run` ne doit pas bloquer l'API ni charger les modèles d'embedding dans l'API.
+- Choix : la requête pousse un job Redis (`synoesis:jobs`) consommé par le worker ; suivi via `GET /jobs/{id}`.
+- Conséquence : endpoints `/jobs/{id}` et `/documents/countries` (carte) ajoutés au contrat de l'API.
+
+## D07 — Embeddings stockés dans Postgres
+- Contexte : Weaviate est une projection reconstructible.
+- Choix : les vecteurs sont stockés dans `chunks.embedding` (REAL[]) et poussés vers Weaviate (vecteurs fournis par nous).
+- Conséquence : réconciliation et reconstruction sans recalcul ; coût disque accepté.
+
+## D08 — Doublons exacts stockés mais non indexés
+- Contexte : il faut garder la trace de chaque reprise sans polluer la recherche.
+- Choix : un doublon exact est enregistré avec `duplicate_of`, sans chunks ni projection.
+- Conséquence : les compteurs T0 voient les reprises ; la recherche ne les voit pas.
+
+## D09 — Sources en probation exclues de la recherche par défaut
+- Contexte : tout le catalogue démarre en `probation`.
+- Choix : filtre par défaut statut ∈ {active, degraded} ; option `include_probation` (utilisée par `make demo`) ; `synoesis-ingest activate <id>` pour promouvoir.
+- Conséquence : la démo fonctionne dès le premier jour ; en production, promotion explicite.
+
+## D10 — Fournisseur LLM « fake »
+- Contexte : démo et tests doivent tourner sans clé Groq.
+- Choix : `LLM_PROVIDER=fake` produit une réponse marquée « simulée » qui cite réellement les chunks fournis.
+- Conséquence : le pipeline (citations, abstention, traces) est démontrable hors ligne ; la qualité réelle exige `GROQ_API_KEY`.
+
+## D11 — « pourquoi » routé en corrélation
+- Contexte : les questions causales exigent une corrélation que la v0.1 ne fait pas.
+- Choix : le router les classe `CORRELATION` → réponse honnête « non disponible en v0.1 ».
+- Conséquence : moins de réponses, mais aucune causalité inventée.
+
+## D12 — Embedder de hachage pour l'intégration
+- Contexte : bge-m3 (~2,3 Go) ralentit les tests.
+- Choix : `EMBEDDING_BACKEND=hashing` (256 dimensions, déterministe) dans les tests ; bge-m3 dans le stack.
+- Conséquence : les tests valident le câblage, pas la qualité sémantique (reportée dans TODO_FINAL_TESTS).
+
+## D13 — Tokenisation BM25 faible pour le japonais
+- Contexte : la tokenisation `word` de Weaviate découpe mal le japonais.
+- Choix : on garde le défaut ; le volet vectoriel (bge-m3 multilingue) compense.
+- Conséquence : à revoir avec la tokenisation `kagome_ja` si le corpus japonais grossit. Le poids du vecteur passe à `HYBRID_ALPHA=0.75` : à 0,5, BM25 faisait remonter des articles français sans rapport sur des questions dont les réponses sont en anglais (séismes EMSC).
+
+## D14 — GDELT throttle
+- Contexte : GDELT renvoie des 429 même avec 5 s d'écart (limite par IP).
+- Choix : échec propre du connecteur, nouvel essai au prochain créneau ; passage en `degraded` après 3 échecs.
+- Conséquence : la couverture GDELT est irrégulière en v0.1.
+
+## D15 — La migration crée PostGIS et les droits du rôle lecteur
+- Contexte : une base créée hors du script d'init (ex. base de test) n'a ni extension ni droits.
+- Choix : `0001` exécute `CREATE EXTENSION IF NOT EXISTS postgis` et accorde `SELECT` au rôle lecteur.
+- Conséquence : `alembic upgrade head` suffit sur n'importe quelle base vide.
+
+## D16 — Prompt Guard optionnel
+- Contexte : le modèle est soumis à acceptation de licence et à un `HF_TOKEN`.
+- Choix : chargement s'il est accessible, sinon repli sur les regex avec avertissement au démarrage.
+- Conséquence : la détection fonctionne toujours, avec moins de rappel sans le modèle.
+
+## D17 — Commandes CLI supplémentaires
+- Contexte : il faut synchroniser le registre et promouvoir des sources.
+- Choix : `seed`, `activate`, `reconcile`, `reembed` en plus de `add | test | run | health`.
+- Conséquence : aucune.
+
+## D18 — Modèle d'embedding léger sur une machine à mémoire contrainte
+- Contexte : avec une VM Docker de 8 Go partagée, le chargement de bge-m3 sur CPU (pic d'environ 4–5 Go) est tué (OOM, code 137).
+- Choix : `EMBEDDING_MODEL` reste `BAAI/bge-m3` par défaut ; on peut le remplacer localement par `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions).
+- Conséquence : changer de modèle exige de ré-encoder les chunks stockés dans Postgres : `synoesis-ingest reembed` le fait par lots, puis recrée la collection Weaviate (dimensions différentes).
+
+## D19 — Modèle chargé à la demande, collecte verrouillée par source
+- Contexte : sur une machine saturée, le worker plantait au démarrage quand le modèle d'embedding était indisponible, et une collecte CLI pouvait tourner en même temps que celle du worker.
+- Choix : le modèle se charge au premier usage (`EmbedderUnavailableError` explicite, la CLI échoue immédiatement) ; un verrou consultatif Postgres par source empêche deux collectes simultanées.
+- Conséquence : le worker reste vivant et réessaie au créneau suivant ; une collecte en double est refusée avec `SourceBusyError`.
+
+## D20 — Graphe servi par Postgres, Neo4j en projection optionnelle
+- Contexte : l'architecture plaçait Neo4j au cœur de l'exploration du graphe ; la VM Docker de 8 Go ne supporte pas un service de plus en permanence.
+- Choix : la table `relations` (bi-temporelle) est la source de vérité et sert l'API via une interface `GraphRepository` (parcours borné en Python, profondeur ≤ 2, chemin ≤ 3) ; Neo4j (profil `graph`, heap 512 Mo, `mem_limit` 1 Go) est alimenté par l'outbox (`graph.changed`) et choisi par `GRAPH_BACKEND`.
+- Conséquence : le graphe fonctionne sans Neo4j ; `synoesis-enrich neo4j-rebuild` reconstruit la projection à l'identique.
+
+## D21 — Lieux résolus par GeoNames, Wikidata réservé aux autres entités
+- Contexte : interroger Wikidata pour chaque lieu coûte des requêtes (≤ 1/s) et donne des coordonnées hétérogènes.
+- Choix : lieux (`location`, `city`, `country`) géocodés hors ligne par le dump GeoNames chargé dans PostGIS (clé `geo:<geonameid>` ou `country:<ISO2>`) ; Wikidata pour personnes, organisations, groupes armés, plafonné à 600 requêtes par exécution.
+- Conséquence : géocodage sans réseau ni clé ; les entités non liées restent locales (`<type>:<nom normalisé>`) et pourront être liées à une exécution ultérieure.
+
+## D22 — Assertions déterministes pour les flux structurés
+- Contexte : les enregistrements EMSC, GDACS et EONET sont déjà structurés (lieu, coordonnées, date, magnitude).
+- Choix : une assertion est construite par code à partir de ces champs, sans appel LLM, avec la position de la source (précision `point`).
+- Conséquence : zéro jeton consommé sur ces flux ; le budget quotidien va aux articles de presse.
+
+## D23 — Repli automatique des sources bloquées
+- Contexte : Japan Times et Marianne renvoient 403 même avec un User-Agent identifiable (protection anti-robot, que l'on ne contourne pas) ; TSA expire pendant la poignée de main TLS ; les flux NHK ont changé de domaine.
+- Choix : après `DEGRADE_AFTER_FAILURES` (3) échecs, la source passe en `degraded` et bascule sur son `fallback` du registre, sinon sur Google News `site:<domaine>` ; le canal principal est retenté toutes les 24 h, et la source retrouve son statut antérieur dès qu'il répond. Les URL NHK pointent vers `news.web.nhk/n-data/conf/na/rss/`.
+- Conséquence : la couverture continue en métadonnées seulement ; l'état (`fallback_active`, échecs) est visible dans la page Sources.
+
+## D24 — GDELT : intervalle global et pause après 429
+- Contexte : GDELT répond 429 par adresse IP, même à faible débit.
+- Choix : intervalle global `GDELT_MIN_INTERVAL_SECONDS` (≥ 5 s, 6 par défaut), relances exponentielles qui respectent `Retry-After`, puis pause de 15 min persistée dans l'état de la source.
+- Conséquence : moins d'appels perdus ; une source GDELT peut sauter un créneau sans passer en échec définitif.
+
+## D25 — Traces locales en JSONL quand Langfuse est absent
+- Contexte : Langfuse (profil `observability`) ne tient pas en mémoire sur le poste de développement.
+- Choix : si Langfuse n'est pas joignable, un exportateur OpenTelemetry écrit `var/traces/traces.jsonl` (rotation à 20 Mo, 5 fichiers, attributs ressemblant à des secrets retirés) ; la page Administration le lit via `/admin/traces`.
+- Conséquence : traces disponibles partout, sans service supplémentaire.
+
+## D26 — Front Next.js, retrait de Streamlit
+- Contexte : Streamlit couvrait 4 vues provisoires ; la v0.2 demande un produit complet.
+- Choix : front Next.js 16 (App Router, TypeScript strict) qui couvre les 4 vues et en ajoute deux ; `synoesis/ui`, le service `ui` et les dépendances Streamlit/Folium sont retirés. Polices Geist servies localement (paquet `geist`, pas Google Fonts). Sigma.js en v3 (API stable connue) plutôt que la v4 récente.
+- Conséquence : `make front` remplace l'ancienne UI ; le client TypeScript est généré depuis l'OpenAPI (`make openapi`).
+
+## D27 — CSP stricte avec 'unsafe-inline' pour les scripts
+- Contexte : Next.js injecte des scripts d'amorçage en ligne et MapLibre des styles en ligne ; une CSP à nonce impose un rendu dynamique de chaque page.
+- Choix : `default-src 'self'`, réseau limité à l'API et à `tiles.openfreemap.org`, aucun frame ni objet, workers `blob:` (MapLibre, ForceAtlas2) ; `'unsafe-inline'` conservé pour scripts et styles, `'unsafe-eval'` en développement uniquement.
+- Conséquence : aucune source tierce de script ; le passage aux nonces est reporté avec le déploiement.
+
+## D28 — Projection `globe` de MapLibre, sans projection interpolée personnalisée
+- Contexte : la superposition deck.gl entrelacée n'accepte que les projections `globe` et `mercator`.
+- Choix : préréglage `globe` de MapLibre v5, qui bascule seul en Mercator aux forts zooms, avec atmosphère via `setSky`.
+- Conséquence : la transition globe → carte se fait à un zoom fixé par MapLibre, pas par nous.
+
+## D29 — Noms de variables d'environnement de la session 2, anciens noms acceptés
+- Contexte : la session 2 renomme plusieurs variables (`LLM_MODEL_LIGHT`, `LLM_MODEL_HEAVY`, `IMAP_APP_PASSWORD`, `OPENAI_COMPATIBLE_BASE_URL`, `GDELT_MIN_INTERVAL_SECONDS`).
+- Choix : les nouveaux noms sont ceux de `.env.example` ; les anciens restent acceptés comme alias.
+- Conséquence : un `.env` de la session 1 continue de fonctionner.
+
+## D30 — TTFT mesuré dans le navigateur, consigné dans le journal d'audit
+- Contexte : le TTFT côté serveur ignore le réseau et le rendu.
+- Choix : le front envoie `POST /admin/client-timing` après chaque question ; la valeur est stockée dans `audit_log` (`qa.client_timing`) et la médiane apparaît dans `/admin/llm-usage`.
+- Conséquence : pas de nouvelle table ; aucune donnée personnelle n'est envoyée.
+
+## D31 — OpenTelemetry 1.43 et précision des modèles locaux
+- Contexte : transformers 5.22 (imposé par GLiNER) embarque un fichier protobuf généré en 7.36, incompatible avec protobuf 6 exigé par OpenTelemetry 1.39 : le tokenizer mDeBERTa ne se chargeait pas. Par ailleurs, GLiNER et le NLI pèsent chacun ~1,1 Go en float32, au-delà de la mémoire libre de l'hôte.
+- Choix : versions figées OpenTelemetry 1.43.0 / conventions 0.64b0 (premières à accepter protobuf 7) et protobuf ≥ 7.36 ; `NER_DTYPE` : float32 par défaut, bfloat16 en option pour GLiNER et le NLI.
+- Conséquence : mêmes attributs `gen_ai.*`. Mesuré sur ce CPU : float32 0,56 s/doc pour GLiNER contre 0,90 s en bfloat16 (pas d'instructions bf16 natives), mais bfloat16 divise la mémoire par deux (~560 Mo) : à réserver aux hôtes à court de RAM.

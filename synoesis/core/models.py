@@ -1,0 +1,489 @@
+"""SQLAlchemy ORM models. PostgreSQL is the single source of truth.
+
+v0.1: sources, documents, chunks, outbox, runs, audit. v0.2 (R4/R5): mentions, entities,
+claims, events (+ updates, contradictions), bi-temporal relations, GeoNames gazetteer,
+processing fingerprints, LLM cache and usage.
+"""
+
+from __future__ import annotations
+
+import enum
+import uuid
+from datetime import datetime
+from typing import Any
+
+from geoalchemy2 import Geometry
+from sqlalchemy import (
+    REAL,
+    BigInteger,
+    Boolean,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class EpistemicStatus(enum.StrEnum):
+    verified_fact = "verified_fact"
+    reported_claim = "reported_claim"
+    inference = "inference"
+    hypothesis = "hypothesis"
+    prediction = "prediction"
+
+
+epistemic_enum = Enum(EpistemicStatus, name="epistemic_status", native_enum=True)
+
+
+def _uuid() -> uuid.UUID:
+    return uuid.uuid4()
+
+
+class Source(Base):
+    __tablename__ = "sources"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    name: Mapped[str] = mapped_column(String(256))
+    kind: Mapped[str] = mapped_column(String(64))
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    language: Mapped[str | None] = mapped_column(String(8))
+    country: Mapped[str | None] = mapped_column(String(2))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    reliability: Mapped[str] = mapped_column(String(1), default="F")
+    fulltext: Mapped[str] = mapped_column(String(16), default="metadata_only")
+    schedule: Mapped[str] = mapped_column(String(64))
+    license: Mapped[str] = mapped_column(String(256), default="unknown")
+    commercial_use: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(16), default="probation", index=True)
+    fetch_state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    last_health: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Document(Base):
+    __tablename__ = "documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    source_id: Mapped[str] = mapped_column(ForeignKey("sources.id"), index=True)
+    channel: Mapped[str] = mapped_column(String(32))
+    url: Mapped[str] = mapped_column(Text)
+    canonical_url: Mapped[str] = mapped_column(Text, index=True)
+    title: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str | None] = mapped_column(Text)
+    text: Mapped[str | None] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(String(8), index=True)
+    countries: Mapped[list[str]] = mapped_column(ARRAY(String(2)), default=list)
+    raw_ref: Mapped[str] = mapped_column(Text)
+    raw_sha256: Mapped[str] = mapped_column(String(64))
+    content_hash: Mapped[str] = mapped_column(String(64), index=True)
+    content_policy: Mapped[str] = mapped_column(String(16))
+    robots_allowed: Mapped[bool | None] = mapped_column(Boolean)
+    # Four distinct dates (architecture, "Temporalité").
+    event_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    injection_suspected: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    injection_score: Mapped[float] = mapped_column(Float, default=0.0)
+    injection_detector: Mapped[str | None] = mapped_column(String(64))
+    sanitize_report: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    origin_cluster_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
+    wire_agency: Mapped[str | None] = mapped_column(String(16))
+    duplicate_of: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    minhash: Mapped[bytes | None] = mapped_column(LargeBinary)
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(
+        epistemic_enum, default=EpistemicStatus.reported_claim
+    )
+    tainted: Mapped[bool] = mapped_column(Boolean, default=True)
+    meta: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, default=dict)
+
+    chunks: Mapped[list[Chunk]] = relationship(back_populates="document", order_by="Chunk.ordinal")
+
+    __table_args__ = (Index("ix_documents_countries", "countries", postgresql_using="gin"),)
+
+
+class Chunk(Base):
+    __tablename__ = "chunks"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    ordinal: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    char_count: Mapped[int] = mapped_column(Integer)
+    # Stored so projections can be rebuilt without recomputing embeddings.
+    embedding: Mapped[list[float] | None] = mapped_column(ARRAY(REAL))
+    embedding_model: Mapped[str | None] = mapped_column(String(128))
+
+    document: Mapped[Document] = relationship(back_populates="chunks")
+
+
+class Outbox(Base):
+    __tablename__ = "outbox"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    aggregate_type: Mapped[str] = mapped_column(String(32))
+    aggregate_id: Mapped[str] = mapped_column(String(64))
+    event_type: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class IngestRun(Base):
+    __tablename__ = "ingest_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    source_id: Mapped[str] = mapped_column(ForeignKey("sources.id"), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16))
+    items_fetched: Mapped[int] = mapped_column(Integer, default=0)
+    items_new: Mapped[int] = mapped_column(Integer, default=0)
+    items_duplicate: Mapped[int] = mapped_column(Integer, default=0)
+    items_updated: Mapped[int] = mapped_column(Integer, default=0)
+    items_quarantined: Mapped[int] = mapped_column(Integer, default=0)
+    items_suspected: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    trace_id: Mapped[str | None] = mapped_column(String(32))
+
+
+class Quarantine(Base):
+    """Items that must never reach the index: unknown senders, subscription confirmations."""
+
+    __tablename__ = "quarantine"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    source_id: Mapped[str] = mapped_column(ForeignKey("sources.id"), index=True)
+    reason: Mapped[str] = mapped_column(String(64))
+    raw_ref: Mapped[str] = mapped_column(Text)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actor: Mapped[str] = mapped_column(String(128))
+    action: Mapped[str] = mapped_column(String(64))
+    target: Mapped[str | None] = mapped_column(Text)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    trace_id: Mapped[str | None] = mapped_column(String(32))
+
+
+class QATrace(Base):
+    __tablename__ = "qa_traces"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    question: Mapped[str] = mapped_column(Text)
+    tier: Mapped[str] = mapped_column(String(16))
+    intent: Mapped[str] = mapped_column(String(32))
+    response: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    chunk_ids: Mapped[list[str]] = mapped_column(ARRAY(String), default=list)
+    abstained: Mapped[bool] = mapped_column(Boolean, default=False)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    trace_id: Mapped[str | None] = mapped_column(String(32), index=True)
+
+
+# --- R4/R5 placeholders (created, unused in v0.1) -----------------------------------
+
+
+class Entity(Base):
+    """Canonical entity. `norm_key` is `wd:<QID>` when linked to Wikidata, otherwise
+    `<type>:<normalized name>` (local entity, no QID)."""
+
+    __tablename__ = "entities"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    norm_key: Mapped[str] = mapped_column(String(300), unique=True)
+    wikidata_qid: Mapped[str | None] = mapped_column(String(32), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    entity_type: Mapped[str] = mapped_column(String(32), index=True)
+    description: Mapped[str | None] = mapped_column(Text)
+    aliases: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    link_confidence: Mapped[float | None] = mapped_column(Float)
+    country_code: Mapped[str | None] = mapped_column(String(2))
+    geonames_id: Mapped[int | None] = mapped_column(Integer)
+    geom: Mapped[Any] = mapped_column(Geometry("POINT", srid=4326), nullable=True)
+    mention_count: Mapped[int] = mapped_column(Integer, default=0)
+    first_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    meta: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, default=dict)
+
+
+class Mention(Base):
+    __tablename__ = "mentions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    chunk_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("chunks.id", ondelete="CASCADE"))
+    entity_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("entities.id", ondelete="SET NULL"), index=True
+    )
+    text: Mapped[str] = mapped_column(Text)
+    label: Mapped[str] = mapped_column(String(32))
+    start: Mapped[int] = mapped_column(Integer)
+    end: Mapped[int] = mapped_column(Integer)
+    score: Mapped[float] = mapped_column(Float)
+
+
+class Event(Base):
+    __tablename__ = "events"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    category: Mapped[str] = mapped_column(String(64), index=True)
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    geom: Mapped[Any] = mapped_column(Geometry("GEOMETRY", srid=4326), nullable=True)
+    place_name: Mapped[str | None] = mapped_column(Text)
+    country_code: Mapped[str | None] = mapped_column(String(2), index=True)
+    precision: Mapped[str | None] = mapped_column(String(16))
+    # Real-world time of the event, distinct from publication and collection dates.
+    time_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    time_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(epistemic_enum)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    independent_origins: Mapped[int] = mapped_column(Integer, default=0)
+    publishers_count: Mapped[int] = mapped_column(Integer, default=0)
+    confirmation_level: Mapped[str] = mapped_column(String(20), default="single_source")
+    contradiction_count: Mapped[int] = mapped_column(Integer, default=0)
+    first_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    entity_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    embedding: Mapped[list[float] | None] = mapped_column(ARRAY(REAL))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EventUpdate(Base):
+    """History of an event: creation, attached claims, confirmation changes, contradictions."""
+
+    __tablename__ = "event_updates"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    kind: Mapped[str] = mapped_column(String(32))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class Claim(Base):
+    __tablename__ = "claims"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    chunk_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("chunks.id", ondelete="CASCADE"))
+    event_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("events.id", ondelete="SET NULL"), index=True
+    )
+    subject: Mapped[str | None] = mapped_column(Text)
+    predicate: Mapped[str | None] = mapped_column(Text)
+    object: Mapped[str | None] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    quote: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(String(32))
+    language: Mapped[str | None] = mapped_column(String(8))
+    place: Mapped[str | None] = mapped_column(Text)
+    geom: Mapped[Any] = mapped_column(Geometry("POINT", srid=4326), nullable=True)
+    country_code: Mapped[str | None] = mapped_column(String(2))
+    precision: Mapped[str | None] = mapped_column(String(16))
+    time_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    time_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(epistemic_enum)
+    confidence: Mapped[float | None] = mapped_column(Float)
+    tainted: Mapped[bool] = mapped_column(Boolean, default=True)
+    entity_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    embedding: Mapped[list[float] | None] = mapped_column(ARRAY(REAL))
+    model: Mapped[str | None] = mapped_column(String(128))
+    extracted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Contradiction(Base):
+    __tablename__ = "contradictions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), index=True
+    )
+    claim_a_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"))
+    claim_b_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"))
+    score: Mapped[float] = mapped_column(Float)
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (Index("uq_contradiction_pair", "claim_a_id", "claim_b_id", unique=True),)
+
+
+class Relation(Base):
+    """Bi-temporal edge: valid time (world) and recorded time (system knowledge).
+    `edge_key` identifies the logical edge; at most one open version (recorded_to NULL)."""
+
+    __tablename__ = "relations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    edge_key: Mapped[str] = mapped_column(String(200))
+    src_entity_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("entities.id"), index=True)
+    dst_entity_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("entities.id"), index=True)
+    src_event_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("events.id"), index=True)
+    dst_event_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("events.id"), index=True)
+    relation_type: Mapped[str] = mapped_column(String(64), index=True)
+    label: Mapped[str | None] = mapped_column(Text)
+    weight: Mapped[float] = mapped_column(Float, default=1.0)
+    valid_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recorded_from: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    recorded_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(epistemic_enum)
+    claim_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    confidence: Mapped[float | None] = mapped_column(Float)
+
+    __table_args__ = (
+        Index(
+            "uq_relations_open_edge",
+            "edge_key",
+            unique=True,
+            postgresql_where="recorded_to IS NULL",
+        ),
+    )
+
+
+# --- Gazetteer (GeoNames offline dump) -----------------------------------------------------
+
+
+class GeoPlace(Base):
+    __tablename__ = "geonames_places"
+
+    geonameid: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(Text)
+    country_code: Mapped[str] = mapped_column(String(2), index=True)
+    admin1_code: Mapped[str | None] = mapped_column(String(20))
+    feature_code: Mapped[str | None] = mapped_column(String(10))
+    population: Mapped[int] = mapped_column(BigInteger, default=0)
+    lat: Mapped[float] = mapped_column(Float)
+    lon: Mapped[float] = mapped_column(Float)
+
+
+class GeoName(Base):
+    """Normalized name or alternate name -> place (cities, admin1 areas)."""
+
+    __tablename__ = "geonames_names"
+
+    name_norm: Mapped[str] = mapped_column(String(200), primary_key=True)
+    geonameid: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    kind: Mapped[str] = mapped_column(String(10), default="city")
+
+
+class GeoAdmin1(Base):
+    __tablename__ = "geonames_admin1"
+
+    code: Mapped[str] = mapped_column(String(30), primary_key=True)  # e.g. "DZ.04"
+    name: Mapped[str] = mapped_column(Text)
+    geonameid: Mapped[int | None] = mapped_column(Integer)
+
+
+class GeoCountry(Base):
+    __tablename__ = "geonames_countries"
+
+    iso2: Mapped[str] = mapped_column(String(2), primary_key=True)
+    iso3: Mapped[str] = mapped_column(String(3))
+    name: Mapped[str] = mapped_column(Text)
+    capital: Mapped[str | None] = mapped_column(Text)
+    population: Mapped[int] = mapped_column(BigInteger, default=0)
+    geonameid: Mapped[int | None] = mapped_column(Integer)
+
+
+# --- Processing bookkeeping ------------------------------------------------------------------
+
+
+class ProcessingStep(Base):
+    """One row per (document, step): the fingerprint prevents any reprocessing."""
+
+    __tablename__ = "processing_steps"
+
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    step: Mapped[str] = mapped_column(String(32), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    done_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+
+class WikidataCache(Base):
+    __tablename__ = "wikidata_cache"
+
+    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    payload: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LLMCache(Base):
+    """Structured LLM outputs keyed by SHA-256 of (purpose, prompt version, model, input)."""
+
+    __tablename__ = "llm_cache"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    purpose: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(128))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LLMUsage(Base):
+    __tablename__ = "llm_usage"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    provider: Mapped[str] = mapped_column(String(32))
+    model: Mapped[str] = mapped_column(String(128))
+    purpose: Mapped[str] = mapped_column(String(32))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    latency_ms: Mapped[float | None] = mapped_column(Float)
+    ttft_ms: Mapped[float | None] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(16))  # ok | rate_limited | error
+    error: Mapped[str | None] = mapped_column(Text)

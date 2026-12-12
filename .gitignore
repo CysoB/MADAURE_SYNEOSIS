@@ -1,1 +1,41 @@
+# Secrets and local configuration (never committed)
 .env
+.env.bak
+.env.*.local
+frontend/.env.local
+*.local.yaml
+synoesis/ingest/sources/local.yaml
+
+# Runtime data: logs, traces, backups, local setup notes, dumps
+var/
+data/raw/
+data/geonames/
+data/ucdp/
+*.dump
+*.sql.gz
+*.parquet
+
+# Model caches
+.cache/
+hf-cache/
+models/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.dist/
+dist/
+*.egg-info/
+
+# Front
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/test-results/
+frontend/playwright-report/
+frontend/tsconfig.tsbuildinfo
+frontend/next-env.d.ts
