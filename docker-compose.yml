@@ -24,6 +24,16 @@ x-app: &app
 services:
   postgres:
     image: postgis/postgis:16-3.5
+    # Server logs go to files inside the volume, not to the Docker log pipe: under engine
+    # load a broken stderr pipe killed backends with SIGPIPE (see D40).
+    command:
+      - postgres
+      - -c
+      - logging_collector=on
+      - -c
+      - log_rotation_size=10MB
+      - -c
+      - log_checkpoints=off
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

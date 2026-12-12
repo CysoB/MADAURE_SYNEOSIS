@@ -1,0 +1,163 @@
+"""T2 investigations: create, list, detail, and a replayable SSE stream of their steps."""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from collections.abc import AsyncIterator
+from datetime import datetime
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select, update
+
+from synoesis.agents.router import route
+from synoesis.agents.schemas import Tier
+from synoesis.agents.t2 import service
+from synoesis.api.routes.stream import SSE_HEADERS, sse
+from synoesis.core.db import session_scope
+from synoesis.core.models import Investigation
+
+router = APIRouter(prefix="/investigations", tags=["investigations"])
+FINAL = ("done", "partial", "error", "interrupted")
+
+
+class InvestigationRequest(BaseModel):
+    question: str = Field(min_length=8, max_length=2000)
+    include_probation: bool = False
+    force: bool = Field(False, description="Investigate even if the router picks T0/T1")
+
+
+class InvestigationCreated(BaseModel):
+    id: uuid.UUID
+    route: dict[str, Any]
+
+
+class InvestigationSummary(BaseModel):
+    id: uuid.UUID
+    question: str
+    status: str
+    faithfulness: float | None
+    partial: bool
+    tokens: int
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class InvestigationDetail(InvestigationSummary):
+    route: dict[str, Any]
+    plan: dict[str, Any] | None
+    plan_sha256: str | None
+    steps: list[dict[str, Any]]
+    result: dict[str, Any] | None
+    error: str | None
+
+
+class InvestigationPage(BaseModel):
+    items: list[InvestigationSummary]
+    total: int
+
+
+def _load(investigation_id: uuid.UUID) -> Investigation:
+    with session_scope() as session:
+        row = session.get(Investigation, investigation_id)
+        if row is None:
+            raise HTTPException(404, "investigation not found")
+        if row.status == "running" and not service.is_active(investigation_id):
+            # The process that ran it stopped (API restart): it can never finish.
+            session.execute(
+                update(Investigation)
+                .where(Investigation.id == investigation_id)
+                .values(status="interrupted")
+            )
+            row.status = "interrupted"
+        session.expunge(row)
+        return row
+
+
+@router.post("", status_code=202)
+def create_investigation(request: InvestigationRequest) -> InvestigationCreated:
+    decision = route(request.question, include_probation=request.include_probation)
+    if decision.tier == Tier.REJECTED:
+        raise HTTPException(422, f"question rejected: {decision.reason}")
+    if decision.tier != Tier.T2 and not request.force:
+        raise HTTPException(
+            409,
+            f"routed to {decision.tier.value} ({decision.reason}): use /ask, or force=true",
+        )
+    try:
+        investigation_id = service.start(request.question, decision)
+    except service.InvestigationBusyError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    return InvestigationCreated(
+        id=investigation_id, route={"tier": decision.tier.value, "reason": decision.reason}
+    )
+
+
+@router.get("")
+def list_investigations(
+    limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)
+) -> InvestigationPage:
+    with session_scope(readonly=True) as session:
+        total = session.scalar(select(func.count()).select_from(Investigation)) or 0
+        rows = session.scalars(
+            select(Investigation)
+            .order_by(Investigation.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        ).all()
+        items = [InvestigationSummary.model_validate(r, from_attributes=True) for r in rows]
+    return InvestigationPage(items=items, total=total)
+
+
+@router.get("/{investigation_id}")
+def get_investigation(investigation_id: uuid.UUID) -> InvestigationDetail:
+    return InvestigationDetail.model_validate(_load(investigation_id), from_attributes=True)
+
+
+async def _events(
+    request: Request, investigation_id: uuid.UUID, replay_delay_ms: int
+) -> AsyncIterator[str]:
+    sent = 0
+    while True:
+        row = await run_in_threadpool(_load, investigation_id)
+        for step in row.steps[sent:]:
+            yield sse(step["kind"], step)
+            if replay_delay_ms and row.status in FINAL:
+                await asyncio.sleep(replay_delay_ms / 1000)
+        sent = len(row.steps)
+        if row.status in FINAL:
+            yield sse(
+                "done",
+                {
+                    "status": row.status,
+                    "faithfulness": row.faithfulness,
+                    "result": row.result,
+                    "error": row.error,
+                },
+            )
+            return
+        if await request.is_disconnected():
+            return
+        await asyncio.sleep(0.5)
+
+
+@router.get(
+    "/{investigation_id}/stream",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def stream_investigation(
+    request: Request,
+    investigation_id: uuid.UUID,
+    replay_delay_ms: int = Query(0, ge=0, le=2000, description="Pacing when replaying"),
+) -> StreamingResponse:
+    await run_in_threadpool(_load, investigation_id)  # 404 before the stream starts
+    return StreamingResponse(
+        _events(request, investigation_id, replay_delay_ms),
+        media_type="text/event-stream",
+        headers=SSE_HEADERS,
+    )

@@ -63,6 +63,7 @@ class AnswerClaim(BaseModel):
     epistemic_status: Epistemic
     citations: list[Citation]
     note: str | None = None
+    verdict: Literal["supported", "weak", "contradicted", "unsupported"] | None = None
 
 
 class RemovedClaim(BaseModel):
@@ -115,6 +116,7 @@ class QAResponse(BaseModel):
     abstained: bool = False
     abstention_reason: str | None = None
     removed_claims: list[RemovedClaim] = Field(default_factory=list)
+    faithfulness: float | None = None  # share of supported claims (light NLI verification)
     data: list[dict[str, Any]] = Field(default_factory=list)  # T0 rows
     filters: dict[str, Any] = Field(default_factory=dict)
     usage: Usage = Field(default_factory=Usage)

@@ -44,18 +44,33 @@ def run(
     ] = None,
 ) -> None:
     """Incremental enrichment of new or modified documents."""
+    import time
+
+    from sqlalchemy.exc import OperationalError
+
     from synoesis.core.telemetry import setup_telemetry
     from synoesis.enrich.runner import build_enrich_services, run_enrichment
 
     settings = get_settings()
     setup_telemetry("synoesis-enrich", settings)
-    stats = run_enrichment(
-        settings,
-        build_enrich_services(settings),
-        limit,
-        claims,
-        max_minutes * 60 if max_minutes else None,
-    )
+    services = build_enrich_services(settings)
+    deadline = time.monotonic() + max_minutes * 60 if max_minutes else None
+    # The pass is incremental: after a lost database connection it resumes where it stopped.
+    for attempt in range(1, 6):
+        left = deadline - time.monotonic() if deadline else None
+        if left is not None and left <= 0:
+            return
+        try:
+            stats = run_enrichment(settings, services, limit, claims, left)
+            break
+        except OperationalError as exc:
+            console.print(
+                f"[yellow]database unavailable ({type(exc.orig).__name__}), "
+                f"retry {attempt}/5 in 60 s[/yellow]"
+            )
+            time.sleep(60)
+    else:
+        raise typer.Exit(1)
     table = Table(title="enrichment")
     for name, value in vars(stats).items():
         if name != "errors":

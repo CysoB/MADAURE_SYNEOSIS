@@ -152,6 +152,7 @@ class Settings(BaseSettings):
     t2_max_workers: int = 4
     # The verifier uses another model than the writer (independent critic).
     verifier_model_tier: Literal["light", "heavy"] = "light"
+    t1_light_verification: bool = True
     nli_doubt_band: tuple[float, float] = (0.35, 0.7)
 
     # --- Forecasting (R8) ---------------------------------------------------------------

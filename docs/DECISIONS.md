@@ -191,3 +191,13 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : l'API ReliefWeb exige un appname approuvé (inaccessible à un développeur indépendant) et ses flux RSS publics répondent « 406 Blocked due to bot activity » à tout client automatisé ; l'IMAP Gmail demande une boîte dédiée jamais créée.
 - Choix : API ReliefWeb désactivée (`disabled_by_decision`) ; flux RSS déclarés mais désactivés (`blocked_by_publisher`, aucun contournement) ; contenu ReliefWeb collecté par Google News `site:reliefweb.int` (global + 13 pays des watchlists). Newsletters : RSS natif d'abord (13 sur 15), Kill the Newsletter pour Reuters Daily Briefing et The Japan Times (formulaire reproduit avec son en-tête `CSRF-Protection`, adresses et flux dans `newsletters.local.yaml`, ignoré par git). IMAP gardé dans le code, désactivé.
 - Conséquence : les deux inscriptions KTN sont manuelles (captcha chez Reuters, 403 chez Japan Times) et listées dans `var/local_setup.md` ; les e-mails de confirmation et administratifs vont en quarantaine, jamais à l'index.
+
+## D39 — Investigations T2 : exécution et vérification
+- Contexte : l'architecture prévoit un superviseur et des workers ; la machine (2 cœurs, ~1 Go de RAM libre) ne supporte pas plusieurs investigations simultanées avec le modèle NLI chargé.
+- Choix : une investigation à la fois (429 sinon), exécutée dans un fil de l'API ; chaque étape est ajoutée à `investigations.steps` (JSONB) et le flux SSE relit la base, ce qui rend toute investigation rejouable (`replay_delay_ms`) ; une investigation « running » dont le fil a disparu passe en `interrupted`. Le vérificateur utilise le modèle léger par défaut (le rédacteur utilise le lourd) ; T1 passe par le vérificateur en mode léger (NLI seul, juge absent → `weak`).
+- Conséquence : pas de file d'attente ni de reprise après redémarrage ; `T2_MAX_*` et `VERIFIER_MODEL_TIER` règlent budgets et modèle du critique.
+
+## D40 — Postgres : journaux hors du tube Docker, tâches longues reprenables
+- Contexte : VM Docker à 8 Go presque sans swap libre (~265 Mo sur 4 Go) avec les autres piles de l'utilisateur ; des processus serveur Postgres sont morts sur SIGPIPE puis sur « connection to client lost » (code 2), forçant un redémarrage complet et une récupération de plusieurs minutes.
+- Choix : `logging_collector=on` (journaux dans le volume, plus dans le tube de logs Docker), `log_checkpoints=off` ; `synoesis-enrich run` reprend après une perte de connexion (5 essais, 60 s), sans retraitement grâce aux empreintes d'étape.
+- Conséquence : les journaux Postgres se lisent avec `docker compose exec postgres ls /var/lib/postgresql/data/log` ; la cause profonde (mémoire de la VM partagée) reste à traiter par l'utilisateur (voir `var/local_setup.md`).

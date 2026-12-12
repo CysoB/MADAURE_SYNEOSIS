@@ -149,6 +149,7 @@ def supervisor_messages(question: str, limits: PlanLimits, context: str) -> tupl
 def default_plan(question: str, limits: PlanLimits) -> InvestigationPlan:
     """Deterministic plan used when the supervisor model fails or returns an invalid plan."""
     budget = min(limits.worker_max_tokens, 6000)
+    question = question.strip() if len(question.strip()) >= 3 else "analyst question"
     steps = [
         PlannedStep(
             id="facts",

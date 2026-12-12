@@ -26,6 +26,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
@@ -494,3 +495,188 @@ class LLMUsage(Base):
     ttft_ms: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str] = mapped_column(String(16))  # ok | rate_limited | error
     error: Mapped[str | None] = mapped_column(Text)
+
+
+# --- Session 3: investigations, forecasting, watchlists, alerts, physical signals --------
+
+
+class Investigation(Base):
+    """A T2 investigation, persisted with every emitted step so it can be replayed."""
+
+    __tablename__ = "investigations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    question: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="running", index=True)
+    route: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    plan_sha256: Mapped[str | None] = mapped_column(String(64))
+    steps: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    faithfulness: Mapped[float | None] = mapped_column(Float)
+    partial: Mapped[bool] = mapped_column(Boolean, default=False)
+    tokens: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ForecastQuestion(Base):
+    __tablename__ = "forecast_questions"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    title: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(32))  # count_at_least | above_p90
+    category: Mapped[str] = mapped_column(String(32))
+    country_code: Mapped[str] = mapped_column(String(2))
+    horizon_days: Mapped[int] = mapped_column(Integer)
+    threshold: Mapped[int | None] = mapped_column(Integer)
+    base_source: Mapped[str] = mapped_column(String(32))  # ucdp | events
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class Forecast(Base):
+    """Immutable once issued (a trigger refuses any change to the issued fields)."""
+
+    __tablename__ = "forecasts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    question_id: Mapped[str] = mapped_column(ForeignKey("forecast_questions.id"), index=True)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    resolves_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    model: Mapped[str] = mapped_column(String(32))
+    data_version: Mapped[str] = mapped_column(String(64))
+    forecastable: Mapped[bool] = mapped_column(Boolean, default=True)
+    probability: Mapped[float | None] = mapped_column(Float)
+    expected: Mapped[float | None] = mapped_column(Float)
+    interval_low: Mapped[float | None] = mapped_column(Float)
+    interval_high: Mapped[float | None] = mapped_column(Float)
+    distribution: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    details: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # Filled by the resolution task only.
+    outcome_count: Mapped[int | None] = mapped_column(Integer)
+    outcome: Mapped[float | None] = mapped_column(Float)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scores: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class Scenario(Base):
+    __tablename__ = "scenarios"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    investigation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("investigations.id", ondelete="SET NULL"), index=True
+    )
+    scope: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    kind: Mapped[str] = mapped_column(String(16))  # trend | escalation | deescalation
+    title: Mapped[str] = mapped_column(Text)
+    narrative: Mapped[str] = mapped_column(Text)
+    assumptions: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    indicators: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    probability_low: Mapped[float | None] = mapped_column(Float)
+    probability_high: Mapped[float | None] = mapped_column(Float)
+    forecast_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    evidence_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(epistemic_enum)
+    verdict: Mapped[str | None] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Watchlist(Base):
+    __tablename__ = "watchlists"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200), unique=True)
+    description: Mapped[str] = mapped_column(Text, default="")
+    entity_ids: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    countries: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    bbox: Mapped[list[float] | None] = mapped_column(JSONB)  # [west, south, east, north]
+    polygon: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # GeoJSON Polygon
+    zones: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # named bboxes
+    categories: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    keywords: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    signal_types: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    thresholds: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    rules: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)  # indicator rules
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    watchlist_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("watchlists.id", ondelete="CASCADE"), index=True
+    )
+    rule: Mapped[str] = mapped_column(String(48))
+    severity: Mapped[str] = mapped_column(String(16))  # info | warning | critical
+    dedup_key: Mapped[str] = mapped_column(String(300), index=True)
+    group_key: Mapped[str] = mapped_column(String(300), index=True)
+    title: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text, default="")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(16), default="new", index=True)
+    occurrences: Mapped[int] = mapped_column(Integer, default=1)
+    notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Signal(Base):
+    """Physical-signal time series (raw positions kept 7 days, aggregates kept)."""
+
+    __tablename__ = "signals"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(32))  # opensky | aisstream | ioda | portwatch
+    signal_type: Mapped[str] = mapped_column(String(48))
+    zone: Mapped[str] = mapped_column(String(128))
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    value: Mapped[float] = mapped_column(Float)
+    raw: Mapped[bool] = mapped_column(Boolean, default=False)
+    attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    geom: Mapped[Any] = mapped_column(Geometry("POINT", srid=4326), nullable=True)
+
+    __table_args__ = (
+        Index("ix_signals_series", "source", "signal_type", "zone", "ts"),
+        Index("ix_signals_raw_ts", "raw", "ts"),
+    )
+
+
+class SignalAnomaly(Base):
+    """An anomaly is an inference: it may be linked to an event, never confirm one alone."""
+
+    __tablename__ = "signal_anomalies"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    source: Mapped[str] = mapped_column(String(32))
+    signal_type: Mapped[str] = mapped_column(String(48))
+    zone: Mapped[str] = mapped_column(String(128), index=True)
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    value: Mapped[float] = mapped_column(Float)
+    baseline: Mapped[float | None] = mapped_column(Float)
+    score: Mapped[float] = mapped_column(Float)
+    description: Mapped[str] = mapped_column(Text)
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(
+        epistemic_enum, default=EpistemicStatus.inference
+    )
+    event_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("events.id", ondelete="SET NULL"), index=True
+    )
+    geom: Mapped[Any] = mapped_column(Geometry("POINT", srid=4326), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("source", "signal_type", "zone", "ts", name="uq_signal_anomaly"),
+    )

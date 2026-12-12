@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from pydantic import BaseModel, ConfigDict
 
 from synoesis.agents.prompts import new_nonce
+from synoesis.agents.schemas import AnswerClaim, QAResponse, RemovedClaim
 from synoesis.agents.t2.protocol import Evidence, T2Claim, Verdict
 from synoesis.enrich.nli import EntailmentModel
 from synoesis.llm.budgets import Budget
@@ -157,3 +158,51 @@ class Verifier:
         kept = [c.claim for c in checks if c.verdict != "unsupported"]
         removed = [c.claim for c in checks if c.verdict == "unsupported"]
         return Verification(kept, removed, checks)
+
+
+def verify_t1(response: QAResponse, texts: dict[str, str], verifier: Verifier) -> QAResponse:
+    """Light mode on T1 answers: NLI against the cited chunks, unsupported claims removed."""
+    if not response.claims:
+        return response
+    evidence: dict[str, Evidence] = {}
+    claims: list[T2Claim] = []
+    for claim in response.claims:
+        for c in claim.citations:
+            evidence[c.chunk_id] = Evidence(
+                id=c.chunk_id,
+                kind="chunk",
+                text=texts.get(c.chunk_id, c.excerpt),
+                source_id=c.source_id,
+                reliability=c.reliability,
+                published_at=c.published_at.isoformat() if c.published_at else None,
+            )
+        claims.append(
+            T2Claim(
+                text=claim.text,
+                evidence_ids=[c.chunk_id for c in claim.citations],
+                epistemic_status=claim.epistemic_status,
+            )
+        )
+    result = verifier.verify(claims, evidence)
+    kept: list[AnswerClaim] = []
+    removed = list(response.removed_claims)
+    for original, check in zip(response.claims, result.checks, strict=True):
+        if check.verdict == "unsupported":
+            removed.append(
+                RemovedClaim(
+                    text=original.text, invalid_chunk_ids=[], reason=check.claim.note or ""
+                )
+            )
+            continue
+        kept.append(
+            original.model_copy(
+                update={
+                    "verdict": check.verdict,
+                    "epistemic_status": check.claim.epistemic_status,
+                    "note": "; ".join(filter(None, [original.note, check.claim.note])),
+                }
+            )
+        )
+    return response.model_copy(
+        update={"claims": kept, "removed_claims": removed, "faithfulness": result.faithfulness}
+    )

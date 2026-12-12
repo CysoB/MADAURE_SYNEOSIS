@@ -222,8 +222,10 @@ class QAService:
         readonly_session: Callable[[], Any],
         budget_factory: Callable[[], Budget],
         event_lookup: EventLookup | None = None,
+        claim_check: Callable[[QAResponse], QAResponse] | None = None,
     ) -> None:
         self.agent = agent
+        self.claim_check = claim_check
         self.event_lookup = event_lookup
         self.t1 = build_t1_graph(agent, event_lookup)
         self.readonly_session = readonly_session
@@ -238,7 +240,7 @@ class QAService:
             query, r = apply_context(question.strip(), r, context)
             span.set_attribute(SYN_TIER, r.tier.value)
             span.set_attribute("synoesis.intent", r.intent.value if r.intent else "none")
-            response = self._dispatch(question.strip(), r, query)
+            response = self._checked(self._dispatch(question.strip(), r, query))
             response.trace_id = current_trace_id()
         ASK_TOTAL.labels(response.tier.value, str(response.abstained).lower()).inc()
         ASK_LATENCY.labels(response.tier.value).observe(time.monotonic() - started)
@@ -265,11 +267,21 @@ class QAService:
                 response = self._dispatch(question, r, query)
             else:
                 response = yield from self._t1_stream(question, query, r, span)
+            response = self._checked(response)
             response.trace_id = current_trace_id()
         ASK_TOTAL.labels(response.tier.value, str(response.abstained).lower()).inc()
         ASK_LATENCY.labels(response.tier.value).observe(time.monotonic() - started)
         yield {"type": "result", "response": response.model_dump(mode="json")}
         yield {"type": "done"}
+
+    def _checked(self, response: QAResponse) -> QAResponse:
+        if self.claim_check is None or response.tier != Tier.T1 or not response.claims:
+            return response
+        try:
+            return self.claim_check(response)
+        except Exception:  # verification must never break an answer
+            log.exception("T1 light verification failed")
+            return response
 
     def _t1_stream(
         self, question: str, query: str, r: Route, span: Any

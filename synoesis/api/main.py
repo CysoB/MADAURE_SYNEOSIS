@@ -19,6 +19,7 @@ from synoesis.api.routes import (
     entities,
     events,
     health,
+    investigations,
     sources,
     stream,
 )
@@ -43,7 +44,7 @@ def _operation_id(route: APIRoute) -> str:
 
 app = FastAPI(
     title="MADAURE SYNOESIS",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
     generate_unique_id_function=_operation_id,
 )
@@ -69,6 +70,17 @@ async def latency(
     return response
 
 
-for module in (health, sources, documents, ask, events, entities, analytics, stream, admin):
+for module in (
+    health,
+    sources,
+    documents,
+    ask,
+    events,
+    entities,
+    analytics,
+    stream,
+    admin,
+    investigations,
+):
     app.include_router(module.router)
 app.mount("/metrics", make_asgi_app())
