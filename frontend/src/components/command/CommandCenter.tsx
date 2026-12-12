@@ -7,10 +7,10 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { KpiTile } from "@/components/ui/kpi";
-import { Badge, Empty, Panel } from "@/components/ui/primitives";
+import { Badge, Empty, Panel, Tip } from "@/components/ui/primitives";
 import { Staggered } from "@/components/ui/Staggered";
 import { api, unwrap } from "@/lib/api";
-import { ageLabel } from "@/lib/format";
+import { ageLabel, formatNumber } from "@/lib/format";
 import { useKpi, useLiveFeed, useSources } from "@/lib/queries";
 import { ENTITY_TYPES, category } from "@/lib/taxonomy";
 
@@ -83,10 +83,10 @@ export function CommandCenter() {
           </span>
         </div>
         <div className="absolute bottom-3 left-3 flex flex-wrap gap-2 text-[11px]">
-          {(unusual.data ?? []).slice(0, 4).map((z) => (
+          {(unusual.data ?? []).filter((z) => z.status === "unusual").slice(0, 4).map((z) => (
             <Link key={z.country_code} href={`/map?country=${z.country_code}`} className="panel border-amber/40 px-2 py-1 text-amber">
               <AlertTriangle className="mr-1 inline size-3" />
-              {z.country_code} ×{z.ratio}
+              {z.country_code} · surprise {formatNumber(z.surprise * 100, 1)} %
             </Link>
           ))}
         </div>
@@ -123,14 +123,20 @@ export function CommandCenter() {
         <Staggered index={3}>
           <Panel title="Activité inhabituelle (24 h)">
             <ul className="max-h-36 overflow-y-auto p-1.5 text-xs">
-              {(unusual.data ?? []).length === 0 && <Empty>Aucune zone au-dessus de la base.</Empty>}
+              {(unusual.data ?? []).length === 0 && <Empty>Aucune zone au-dessus du taux de base.</Empty>}
               {(unusual.data ?? []).map((z) => (
                 <li key={z.country_code} className="flex items-center gap-2 px-1.5 py-1">
                   <span className="font-mono text-amber">{z.country_code}</span>
                   <span className="text-muted">
-                    {z.last_24h} docs vs {z.daily_mean}/j (σ {z.daily_std})
+                    {z.count} évén. · attendu {formatNumber(z.expected, 1)}
                   </span>
-                  <Badge tone="amber" className="ml-auto">×{z.ratio}</Badge>
+                  {z.status === "insufficient_history" ? (
+                    <Tip content={`${formatNumber(z.history_days, 1)} j d'historique : 7 j requis`}>
+                      <Badge className="ml-auto">historique insuffisant</Badge>
+                    </Tip>
+                  ) : (
+                    <Badge tone="amber" className="ml-auto">p = {z.p_value.toExponential(1)}</Badge>
+                  )}
                 </li>
               ))}
             </ul>

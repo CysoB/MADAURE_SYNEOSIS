@@ -4,7 +4,7 @@ COMPOSE := docker compose
 UV      := uv run
 FRONT   := pnpm --dir frontend
 
-.PHONY: up up-obs up-graph up-app down migrate seed ingest-once health enrich geonames \ doctor
+.PHONY: up up-obs up-graph up-app down migrate seed ingest-once health enrich geonames doctor \
 	graph-sync api worker front openapi demo test test-integration test-front test-e2e lint logs
 
 .env:

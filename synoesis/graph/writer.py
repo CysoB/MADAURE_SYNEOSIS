@@ -15,6 +15,9 @@ from synoesis.core.models import EpistemicStatus, Relation
 from synoesis.core.outbox import GRAPH_CHANGED, enqueue
 
 NodeRef = tuple[str, uuid.UUID]  # ("entity" | "event", id)
+# extractor, model, prompt_version of what produced the edge.
+Provenance = tuple[str, str | None, str | None]
+RULE_PROVENANCE: Provenance = ("rule", None, None)
 
 
 def _columns(prefix: str, ref: NodeRef) -> dict[str, uuid.UUID]:
@@ -35,6 +38,7 @@ def upsert_edge(
     epistemic_status: EpistemicStatus = EpistemicStatus.reported_claim,
     project: bool = False,
     key_suffix: str = "",
+    provenance: Provenance = RULE_PROVENANCE,
 ) -> None:
     key = f"{relation_type}:{src[1]}:{dst[1]}{key_suffix}"[:200]
     values = {
@@ -47,6 +51,9 @@ def upsert_edge(
         "recorded_from": datetime.now(UTC),
         "epistemic_status": epistemic_status,
         "claim_ids": [claim_id] if claim_id else [],
+        "extractor": provenance[0],
+        "model": provenance[1],
+        "prompt_version": provenance[2],
         **_columns("src", src),
         **_columns("dst", dst),
     }

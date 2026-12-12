@@ -44,7 +44,10 @@ class IngestServices:
 
 def build_services(settings: Settings, store: ObjectStore) -> IngestServices:
     detector = build_detector(
-        settings.prompt_guard_enabled, settings.prompt_guard_model, settings.injection_threshold
+        settings.prompt_guard_enabled,
+        settings.prompt_guard_model,
+        settings.injection_threshold,
+        settings.hf_token.get_secret_value(),
     )
     dedup = DedupIndex(settings.near_dup_threshold, settings.wire_dup_threshold)
     with session_scope() as session:

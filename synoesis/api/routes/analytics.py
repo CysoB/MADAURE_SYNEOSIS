@@ -3,7 +3,6 @@ documented SQL query; none is produced by an LLM."""
 
 from __future__ import annotations
 
-import statistics
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
@@ -14,7 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import Float, cast, func, select
 from sqlalchemy.orm import aliased
 
-from synoesis.agents.t0_queries import REF_DATE
+from synoesis.analytics.surprise import assess
 from synoesis.api.queries import EVENT_LAT, EVENT_LON, EventFilters, event_ref_date
 from synoesis.api.schemas import (
     KPI,
@@ -216,7 +215,7 @@ def kpi(days: int = Query(7, ge=1, le=90)) -> KPIResponse:
                 Document.published_at <= Document.collected_at,
             )
         )
-    unusual = unusual_zones(hours=24)
+    unusual = unusual_zones(hours=24, include_normal=False)
     return KPIResponse(
         period_days=days,
         computed_at=now,
@@ -255,12 +254,13 @@ def kpi(days: int = Query(7, ge=1, le=90)) -> KPIResponse:
             KPI(
                 key="unusual_activity",
                 label="Activité inhabituelle",
-                value=len(unusual),
+                value=len([z for z in unusual if z.status == "unusual"]),
                 unit="zones",
-                definition="Pays dont le nombre de documents des dernières 24 h dépasse la "
-                "moyenne journalière des 7 jours précédents de plus de deux écarts-types "
-                "(minimum 3 documents).",
-                breakdown={z.country_code: z.ratio for z in unusual},
+                definition="Pays dont le nombre d'événements des dernières 24 h est très "
+                "improbable (surprise de Poisson ≥ 0,99) au vu du taux de base des 28 jours "
+                "précédents ; au moins 3 événements et 7 jours d'historique, sinon "
+                "« historique insuffisant ».",
+                breakdown={z.country_code: z.surprise for z in unusual},
             ),
             KPI(
                 key="freshness",
@@ -282,52 +282,66 @@ def kpi(days: int = Query(7, ge=1, le=90)) -> KPIResponse:
 
 
 @router.get("/activity/unusual")
-def unusual_zones(hours: int = Query(24, ge=1, le=168)) -> list[UnusualZone]:
-    """Simple baseline for v0.2: last window vs daily counts of the 7 previous days."""
+def unusual_zones(
+    hours: int = Query(24, ge=1, le=168),
+    include_normal: bool = Query(False, description="Also return zones that are not unusual"),
+) -> list[UnusualZone]:
+    """Events per country in the window, scored by Poisson surprise against the base rate
+    of the 28 days before it. Fewer than 7 days of history: `insufficient_history`."""
+    settings = get_settings()
     now = datetime.now(UTC)
     window_start = now - timedelta(hours=hours)
-    baseline_start = window_start - timedelta(days=7)
-    country = func.unnest(Document.countries).label("country")
-    day = func.date_trunc("day", REF_DATE).label("day")
+    baseline_start = window_start - timedelta(days=28)
+    reported = Event.first_reported_at
     with session_scope(readonly=True) as session:
         recent: dict[str, int] = dict(
-            session.execute(
-                select(country, func.count())
-                .where(Document.duplicate_of.is_(None), window_start <= REF_DATE)
-                .group_by(country)
+            session.execute(  # type: ignore[arg-type]
+                select(Event.country_code, func.count())
+                .where(Event.country_code.is_not(None), reported >= window_start)
+                .group_by(Event.country_code)
             ).all()
         )
-        history = session.execute(
-            select(country, day, func.count())
-            .where(
-                Document.duplicate_of.is_(None),
-                baseline_start <= REF_DATE,
-                window_start > REF_DATE,
-            )
-            .group_by(country, day)
-        ).all()
-    daily: dict[str, list[int]] = defaultdict(list)
-    for code, _day, n in history:
-        daily[code].append(n)
+        history: dict[str, int] = dict(
+            session.execute(  # type: ignore[arg-type]
+                select(Event.country_code, func.count())
+                .where(reported >= baseline_start, reported < window_start)
+                .group_by(Event.country_code)
+            ).all()
+        )
+        data_start = session.scalar(select(func.min(Document.collected_at)))
+    history_days = (
+        min((window_start - data_start).total_seconds() / 86400, 28.0) if data_start else 0.0
+    )
     zones = []
     for code, count in recent.items():
-        counts = daily.get(code, []) + [0] * (7 - len(daily.get(code, [])))
-        mean = statistics.fmean(counts) * hours / 24
-        std = statistics.pstdev(counts) * hours / 24
-        if count >= 3 and count > mean + 2 * std:
-            point = centroid(code)
-            zones.append(
-                UnusualZone(
-                    country_code=code,
-                    last_24h=count,
-                    daily_mean=round(mean, 2),
-                    daily_std=round(std, 2),
-                    ratio=round(count / mean, 2) if mean else float(count),
-                    lat=point[0] if point else None,
-                    lon=point[1] if point else None,
-                )
+        result = assess(
+            count,
+            history.get(code, 0),
+            history_days,
+            hours,
+            min_history_days=settings.unusual_min_history_days,
+            min_events=settings.unusual_min_events,
+            threshold=settings.surprise_threshold,
+        )
+        if result.status == "normal" and not include_normal:
+            continue
+        if result.status == "insufficient_history" and count < settings.unusual_min_events:
+            continue
+        point = centroid(code)
+        zones.append(
+            UnusualZone(
+                country_code=code,
+                count=result.count,
+                expected=result.expected,
+                p_value=result.p_value,
+                surprise=result.surprise,
+                history_days=result.history_days,
+                status=result.status,
+                lat=point[0] if point else None,
+                lon=point[1] if point else None,
             )
-    return sorted(zones, key=lambda z: -z.ratio)
+        )
+    return sorted(zones, key=lambda z: (z.status != "unusual", -z.surprise, -z.count))
 
 
 @router.get("/entities-top")

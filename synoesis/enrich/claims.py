@@ -27,6 +27,13 @@ from synoesis.llm.provider import LLMError, LLMProvider
 
 log = logging.getLogger(__name__)
 PROMPT_VERSION = "claims-v1"
+
+
+def extractor_of(model: str) -> str:
+    """Provenance label of an extraction: the fake provider's output must stay purgeable."""
+    return "fake" if model == "fake" else "llm"
+
+
 Category = Literal[
     "political_violence",
     "protest",

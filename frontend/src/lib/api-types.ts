@@ -406,7 +406,8 @@ export interface paths {
         };
         /**
          * Unusual Zones
-         * @description Simple baseline for v0.2: last window vs daily counts of the 7 previous days.
+         * @description Events per country in the window, scored by Poisson surprise against the base rate
+         *     of the 28 days before it. Fewer than 7 days of history: `insufficient_history`.
          */
         get: operations["unusual_zones"];
         put?: never;
@@ -1419,18 +1420,28 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** UnusualZone */
+        /**
+         * UnusualZone
+         * @description Poisson surprise of the event count in the window, against the base rate before it.
+         */
         UnusualZone: {
             /** Country Code */
             country_code: string;
-            /** Last 24H */
-            last_24h: number;
-            /** Daily Mean */
-            daily_mean: number;
-            /** Daily Std */
-            daily_std: number;
-            /** Ratio */
-            ratio: number;
+            /** Count */
+            count: number;
+            /** Expected */
+            expected: number;
+            /** P Value */
+            p_value: number;
+            /** Surprise */
+            surprise: number;
+            /** History Days */
+            history_days: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unusual" | "normal" | "insufficient_history";
             /** Lat */
             lat: number | null;
             /** Lon */
@@ -2266,6 +2277,8 @@ export interface operations {
         parameters: {
             query?: {
                 hours?: number;
+                /** @description Also return zones that are not unusual */
+                include_normal?: boolean;
             };
             header?: never;
             path?: never;

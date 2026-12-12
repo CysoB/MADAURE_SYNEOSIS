@@ -134,12 +134,13 @@ class PromptGuardDetector:
 
     name = "prompt_guard"
 
-    def __init__(self, model_name: str, threshold: float = 0.5) -> None:
+    def __init__(self, model_name: str, threshold: float = 0.5, token: str | None = None) -> None:
         from transformers import pipeline
 
         self.threshold = threshold
+        # The token is passed explicitly: `.env` values are not exported to os.environ.
         self._pipe: Any = pipeline(
-            "text-classification", model=model_name, device=-1, truncation=True
+            "text-classification", model=model_name, device=-1, truncation=True, token=token
         )
 
     def scan(self, text: str) -> InjectionVerdict:
@@ -165,12 +166,14 @@ class CompositeDetector:
         return InjectionVerdict(suspected, best.score, detector, matches)
 
 
-def build_detector(enabled: bool, model_name: str, threshold: float) -> InjectionDetector:
+def build_detector(
+    enabled: bool, model_name: str, threshold: float, token: str | None = None
+) -> InjectionDetector:
     regex = RegexDetector(threshold)
     if not enabled:
         return regex
     try:
-        guard = PromptGuardDetector(model_name, threshold)
+        guard = PromptGuardDetector(model_name, threshold, token or None)
     except Exception as exc:  # gated model, missing token or missing ML extra
         log.warning(
             "Prompt Guard unavailable (%s: %s); falling back to regex-only injection scanning. "

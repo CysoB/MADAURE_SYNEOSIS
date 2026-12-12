@@ -332,6 +332,9 @@ class Claim(Base):
     entity_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
     embedding: Mapped[list[float] | None] = mapped_column(ARRAY(REAL))
     model: Mapped[str | None] = mapped_column(String(128))
+    # Provenance: llm | structured | fake (the fake provider only ever writes test databases).
+    extractor: Mapped[str] = mapped_column(String(32), default="llm", index=True)
+    prompt_version: Mapped[str | None] = mapped_column(String(32))
     extracted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -378,6 +381,10 @@ class Relation(Base):
     epistemic_status: Mapped[EpistemicStatus] = mapped_column(epistemic_enum)
     claim_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
     confidence: Mapped[float | None] = mapped_column(Float)
+    # Provenance of the claim (or rule) that created the edge.
+    extractor: Mapped[str | None] = mapped_column(String(32), index=True)
+    model: Mapped[str | None] = mapped_column(String(128))
+    prompt_version: Mapped[str | None] = mapped_column(String(32))
 
     __table_args__ = (
         Index(

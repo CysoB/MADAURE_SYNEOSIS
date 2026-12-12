@@ -156,3 +156,33 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : transformers 5.22 (imposé par GLiNER) embarque un fichier protobuf généré en 7.36, incompatible avec protobuf 6 exigé par OpenTelemetry 1.39 : le tokenizer mDeBERTa ne se chargeait pas. Par ailleurs, GLiNER et le NLI pèsent chacun ~1,1 Go en float32, au-delà de la mémoire libre de l'hôte.
 - Choix : versions figées OpenTelemetry 1.43.0 / conventions 0.64b0 (premières à accepter protobuf 7) et protobuf ≥ 7.36 ; `NER_DTYPE` : float32 par défaut, bfloat16 en option pour GLiNER et le NLI.
 - Conséquence : mêmes attributs `gen_ai.*`. Mesuré sur ce CPU : float32 0,56 s/doc pour GLiNER contre 0,90 s en bfloat16 (pas d'instructions bf16 natives), mais bfloat16 divise la mémoire par deux (~560 Mo) : à réserver aux hôtes à court de RAM.
+
+## D32 — MiniLM conservé au lieu de bge-m3
+- Contexte : bge-m3 (568 M paramètres) pèse 2,3 Go en float32 et 1,1 Go en bfloat16 ; mesuré au début de la session 3, l'hôte n'avait que 1,0 Go de RAM libre (15,7 Go au total, dont 3,4 Go compressés et 3,0 Go pris par la VM WSL), alors que GLiNER (~1,1 Go), le NLI (~1,1 Go) et l'API doivent cohabiter.
+- Choix : `paraphrase-multilingual-MiniLM-L12-v2` (118 M paramètres, 0,47 Go) reste le modèle d'embeddings ; `synoesis-ingest reembed --max-minutes` est prêt pour basculer dès que la mémoire le permet.
+- Conséquence : rappel sémantique inférieur à bge-m3 sur le japonais et les requêtes longues ; la recherche hybride (BM25 à 25 %) compense en partie. Bascule = une variable et une commande.
+
+## D33 — Secrets locaux et dépôt git
+- Contexte : `.env` reprenait les valeurs « change-me » de `.env.example` ; deux sessions sans commit.
+- Choix : mots de passe Postgres (propriétaire et lecteur) changés par `ALTER ROLE` et secrets Langfuse/ClickHouse/Grafana générés ; mot de passe MinIO conservé (rotation risquée sur un volume existant, ports liés à 127.0.0.1). Travail sur la branche `synoesis`, sans push.
+- Conséquence : aucun secret suivi par git (vérifié par recherche des valeurs de `.env` dans les fichiers suivis) ; `CONTACT_EMAIL` reste un exemple tant que l'utilisateur ne choisit pas une adresse publique.
+
+## D34 — Purge du LLM simulé et provenance
+- Contexte : 467 assertions et toutes les relations et contradictions qui en dérivent venaient du fournisseur `fake`.
+- Choix : colonnes `extractor`, `model`, `prompt_version` sur `claims` et `relations` ; `synoesis purge-fake` (après `synoesis backup`) supprime assertions, événements, contradictions et relations, puis l'enrichissement les recalcule avec Groq. Entités et mentions (GLiNER) sont conservées. `LLM_PROVIDER=fake` est refusé hors base dont le nom contient « test ».
+- Conséquence : événements et graphe repartent de zéro, au rythme du budget Groq quotidien.
+
+## D35 — Cause du repli Google News « non déclenché »
+- Contexte : 4 sources affichaient 5 à 8 échecs sans repli actif.
+- Choix : diagnostic : ces échecs venaient du worker v0.1 conteneurisé (image antérieure au code de repli), arrêté depuis ; aucun ordonnanceur n'avait relancé la collecte. Le worker tourne désormais nativement (`make worker`) et un test couvre 3 échecs → repli → collecte.
+- Conséquence : au premier passage, Japan Times et Marianne sont servis par Google News `site:` et TSA et GDELT ont retrouvé leur canal principal.
+
+## D36 — Activité inhabituelle par surprise de Poisson
+- Contexte : le ratio « ×35 » de la v0.2 explosait sur un historique de quelques heures.
+- Choix : comptes d'événements par pays dans la fenêtre comparés au taux de base des 28 jours précédents (lissé de +0,5), probabilité P(X ≥ k) ; « inhabituel » si 1 − p ≥ 0,99 et au moins 3 événements ; moins de 7 jours d'historique → badge « historique insuffisant ».
+- Conséquence : tant que la collecte a moins de 7 jours, aucune zone n'est signalée comme inhabituelle : c'est voulu.
+
+## D37 — Débit Groq piloté par les en-têtes
+- Contexte : le SDK ne réessaie qu'après un 429.
+- Choix : un hook httpx lit `x-ratelimit-remaining/reset-{requests,tokens}` ; avant chaque appel, attente jusqu'à la réinitialisation si le reste ne couvre pas l'appel (au plus 90 s) ; le 429 reste géré par le SDK avec `Retry-After`. Le compteur par agent est le champ `purpose` de `llm_usage`.
+- Conséquence : moins de 429 ; débit d'extraction limité par les quotas Groq plutôt que par les erreurs.

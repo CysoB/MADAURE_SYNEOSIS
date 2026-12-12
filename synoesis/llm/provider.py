@@ -24,6 +24,7 @@ from synoesis.core.telemetry import (
     get_tracer,
 )
 from synoesis.llm.budgets import Budget, BudgetExceeded, CircuitBreaker
+from synoesis.llm.ratelimit import RateLimitPacer
 from synoesis.llm.usage import UsageRecord, UsageRecorder, is_rate_limit
 
 log = logging.getLogger(__name__)
@@ -80,11 +81,13 @@ class LangChainProvider:
         models: dict[ModelTier, str],
         factory: Callable[[str, float], BaseChatModel],
         recorder: UsageRecorder | None = None,
+        pacer: RateLimitPacer | None = None,
     ) -> None:
         self.name = name
         self.models = models
         self.factory = factory
         self.recorder = recorder
+        self.pacer = pacer
 
     def _record(
         self,
@@ -131,6 +134,8 @@ class LangChainProvider:
     ) -> LLMResult[T]:
         budget.check()
         model = self.models[tier]
+        if self.pacer:
+            self.pacer.wait(model)
         chat = self.factory(model, budget.remaining_seconds).with_structured_output(
             schema, method="json_schema", include_raw=True
         )
@@ -159,6 +164,8 @@ class LangChainProvider:
     ) -> Iterator[str]:
         budget.check()
         model = self.models[tier]
+        if self.pacer:
+            self.pacer.wait(model)
         chat = self.factory(model, budget.remaining_seconds).bind(
             response_format={"type": "json_object"}
         )
@@ -251,6 +258,9 @@ def _groq(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvid
     if not key:
         raise LLMError("GROQ_API_KEY is not set (or use LLM_PROVIDER=openai_compatible)")
 
+    pacer = RateLimitPacer()
+    http_client = pacer.http_client()
+
     def factory(model: str, timeout: float) -> BaseChatModel:
         return ChatGroq(
             model_name=model,
@@ -258,13 +268,14 @@ def _groq(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvid
             temperature=0,
             timeout=timeout,
             max_retries=settings.llm_max_retries_429,
+            http_client=http_client,
         )
 
     models: dict[ModelTier, str] = {
         "light": settings.llm_model_light,
         "large": settings.llm_model_heavy,
     }
-    return LangChainProvider("groq", models, factory, recorder)
+    return LangChainProvider("groq", models, factory, recorder, pacer)
 
 
 def _openai_compatible(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvider:

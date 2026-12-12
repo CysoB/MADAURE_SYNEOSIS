@@ -37,7 +37,13 @@ from synoesis.core.models import (
     ProcessingStep,
     Source,
 )
-from synoesis.enrich.claims import ChunkInput, ClaimExtractor, ValidClaim
+from synoesis.enrich.claims import (
+    PROMPT_VERSION,
+    ChunkInput,
+    ClaimExtractor,
+    ValidClaim,
+    extractor_of,
+)
 from synoesis.enrich.events import (
     ClaimFeatures,
     EventFeatures,
@@ -50,7 +56,7 @@ from synoesis.enrich.linking import EntityLinker, LinkResult
 from synoesis.enrich.ner import PLACE_LABELS, NerModel
 from synoesis.enrich.nli import ClaimText, NliModel, find_contradictions
 from synoesis.enrich.text import context_window, norm_name
-from synoesis.graph.writer import upsert_edge
+from synoesis.graph.writer import Provenance, upsert_edge
 from synoesis.llm.budgets import Budget
 from synoesis.llm.fake import guess_category
 from synoesis.processing.embeddings import Embedder
@@ -392,6 +398,8 @@ class Enricher:
                 or sorted({m.entity_id for m in mentions if m.entity_id}, key=str)[:12],
                 embedding=vector,
                 model=model,
+                extractor="structured" if model == "structured" else extractor_of(model),
+                prompt_version=None if model == "structured" else PROMPT_VERSION,
             )
             session.add(claim)
             claims.append(claim)
@@ -582,6 +590,7 @@ class Enricher:
         created: bool,
     ) -> None:
         project = self.cfg.graph_backend == "neo4j"
+        prov = provenance_of(claim)
         entities = {
             e.id: e
             for e in session.scalars(select(Entity).where(Entity.id.in_(claim.entity_ids or [])))
@@ -597,6 +606,7 @@ class Enricher:
                     claim_id=claim.id,
                     valid_from=valid_from,
                     project=project,
+                    provenance=prov,
                 )
             else:
                 upsert_edge(
@@ -607,6 +617,7 @@ class Enricher:
                     claim_id=claim.id,
                     valid_from=valid_from,
                     project=project,
+                    provenance=prov,
                 )
         actors = sorted((e for e in entities if entities[e].entity_type != "place"), key=str)
         for a, b in itertools.combinations(actors, 2):
@@ -618,6 +629,7 @@ class Enricher:
                     ("entity", b),
                     valid_from=valid_from,
                     project=project,
+                    provenance=prov,
                 )
         self._claim_edge(session, claim, entities, project)
         if created:
@@ -629,6 +641,7 @@ class Enricher:
         """Typed edge subject -> object when both resolve to entities of the claim."""
         if not (claim.subject and claim.object and claim.predicate):
             return
+        prov = provenance_of(claim)
         by_name: dict[str, Entity] = {}
         for entity in entities.values():
             for name in (entity.name, *(entity.aliases or [])):
@@ -646,6 +659,7 @@ class Enricher:
                 valid_from=claim.time_from,
                 label=claim.predicate,
                 project=project,
+                provenance=prov,
                 key_suffix=f":{predicate}",
             )
 
@@ -677,6 +691,10 @@ class Enricher:
                     valid_from=event.time_from,
                     project=project,
                 )
+
+
+def provenance_of(claim: Claim) -> Provenance:
+    return (claim.extractor, claim.model, claim.prompt_version)
 
 
 def pending_entities(session: Session, limit: int) -> list[Document]:

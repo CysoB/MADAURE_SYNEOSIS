@@ -2014,7 +2014,7 @@
           "analytics"
         ],
         "summary": "Unusual Zones",
-        "description": "Simple baseline for v0.2: last window vs daily counts of the 7 previous days.",
+        "description": "Events per country in the window, scored by Poisson surprise against the base rate\nof the 28 days before it. Fewer than 7 days of history: `insufficient_history`.",
         "operationId": "unusual_zones",
         "parameters": [
           {
@@ -2028,6 +2028,18 @@
               "default": 24,
               "title": "Hours"
             }
+          },
+          {
+            "name": "include_normal",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Also return zones that are not unusual",
+              "default": false,
+              "title": "Include Normal"
+            },
+            "description": "Also return zones that are not unusual"
           }
         ],
         "responses": {
@@ -5157,21 +5169,34 @@
             "type": "string",
             "title": "Country Code"
           },
-          "last_24h": {
+          "count": {
             "type": "integer",
-            "title": "Last 24H"
+            "title": "Count"
           },
-          "daily_mean": {
+          "expected": {
             "type": "number",
-            "title": "Daily Mean"
+            "title": "Expected"
           },
-          "daily_std": {
+          "p_value": {
             "type": "number",
-            "title": "Daily Std"
+            "title": "P Value"
           },
-          "ratio": {
+          "surprise": {
             "type": "number",
-            "title": "Ratio"
+            "title": "Surprise"
+          },
+          "history_days": {
+            "type": "number",
+            "title": "History Days"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "unusual",
+              "normal",
+              "insufficient_history"
+            ],
+            "title": "Status"
           },
           "lat": {
             "anyOf": [
@@ -5199,14 +5224,17 @@
         "type": "object",
         "required": [
           "country_code",
-          "last_24h",
-          "daily_mean",
-          "daily_std",
-          "ratio",
+          "count",
+          "expected",
+          "p_value",
+          "surprise",
+          "history_days",
+          "status",
           "lat",
           "lon"
         ],
-        "title": "UnusualZone"
+        "title": "UnusualZone",
+        "description": "Poisson surprise of the event count in the window, against the base rate before it."
       },
       "Usage": {
         "properties": {

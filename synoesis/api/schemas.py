@@ -274,11 +274,15 @@ class KPIResponse(BaseModel):
 
 
 class UnusualZone(BaseModel):
+    """Poisson surprise of the event count in the window, against the base rate before it."""
+
     country_code: str
-    last_24h: int
-    daily_mean: float
-    daily_std: float
-    ratio: float
+    count: int
+    expected: float
+    p_value: float
+    surprise: float
+    history_days: float
+    status: Literal["unusual", "normal", "insufficient_history"]
     lat: float | None
     lon: float | None
 
