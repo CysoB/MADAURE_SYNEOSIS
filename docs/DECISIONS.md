@@ -206,3 +206,13 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : `ucdp.uu.se` expire depuis cette machine ; l'API HDX répond `406 Blocked due to bot activity`. Aucun contournement du blocage.
 - Choix : tenter HDX, puis l'archive officielle, puis des copies publiques CC-BY 4.0 du ZIP GED (même fichier, citation UCDP). Filtrer les 7 pays des watchlists et stocker un Parquet unique dans MinIO.
 - Conséquence : le Forecast Engine a un historique UCDP réel ; la provenance (miroir public) est journalisée, pas présentée comme un téléchargement HDX.
+
+## D42 — Front sur localhost, pas sur 127.0.0.1:3000
+- Contexte : `qa-frontend` publie déjà `127.0.0.1:3000`. Next.js de SYNOESIS écoute en IPv6 sur le même port.
+- Choix : ne pas arrêter le conteneur QA. Ouvrir le front SYNOESIS via `http://localhost:3000`.
+- Conséquence : `http://127.0.0.1:3000` affiche QA Agent RAG ; le CORS de l'API autorise les deux origines.
+
+## D43 — Prévision du jour en climatologie quand UCDP est en retard
+- Contexte : le GED s'arrête des semaines avant la date d'émission. Le backtest désigne souvent Poisson ou négative binomiale, mais ces modèles dépendent des semaines récentes.
+- Choix : si les données ont plus de deux horizons de retard, la prévision live est la climatologie, avec une note dans `details.note`. Le backtest reste stocké pour les scores.
+- Conséquence : l'écran Prospective affiche la climatologie et la note, et les scores Brier des quatre modèles à côté.

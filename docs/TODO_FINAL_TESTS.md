@@ -22,3 +22,8 @@
 | Performance du front | Objectif < 2 s par page en local | LCP < 2 s en build de production, 5 000 points sur la carte à 60 i/s |
 | Accessibilité | Contraste AA vérifié à la main seulement | 0 violation axe-core de niveau AA sur les 6 pages |
 | Repli Google News des sources bloquées sur 7 jours | Valider la reprise automatique du canal principal | bascule après 3 échecs, retour au statut antérieur dès que le canal répond |
+| Scan du bundle de production `.next/` | Le test unitaire ne lit que les sources | aucune clé Groq, jeton HF, topic ntfy ni URL Kill the Newsletter dans le build |
+| Investigation T2 de bout en bout dans le navigateur | Groq + NLI + mémoire de la machine | étapes allumées, réponse vérifiée, score de fidélité, rejeu SSE |
+| Résolution d'une prévision live | Les fenêtres émises le 13 décembre 2026 ne sont pas encore closes | Brier live calculé après `resolves_at`, comparé à la persistance et à la climatologie |
+| Couche navires TripsLayer | `AISSTREAM_API_KEY` absente | trajectoires colorées par type dès que la clé est posée |
+| Dessin de zone watchlist sur la carte | Le formulaire saisit une bbox texte | polygone dessiné, bbox écrite dans l'URL |

@@ -1,9 +1,10 @@
-# MADAURE SYNOESIS — v0.2
+# MADAURE SYNOESIS — v0.3
 
 Plateforme OSINT multi-agentique et prospective (prototype de portfolio, **sans usage commercial**).
 
 - **v0.1 (R0–R3)** : registre de sources → collecte multicanal → brut immuable (MinIO) → normalisation, assainissement, scan d'injection, déduplication par origine → PostgreSQL (+ outbox) → Weaviate → réponses aux citations vérifiées par code.
 - **v0.2 (R4, R5, R7)** : les documents deviennent des **entités** (GLiNER, Wikidata), des **assertions** (LLM léger, sortie typée) et des **événements géolocalisés** (GeoNames hors ligne), avec niveau de confirmation indépendante et contradictions (NLI). Un **graphe temporel** bi-temporel relie entités et événements. L'API les expose, et un **front Next.js** remplace Streamlit : globe, carte animée dans le temps, explorateur d'événements, graphe, question en streaming, santé des sources.
+- **v0.3** : investigations T2 (plan figé, outils en liste blanche, enveloppes HMAC, vérificateur), Forecast Engine déterministe et scénarios Foresight, watchlists, alertes ntfy, signaux OpenSky / AIS / IODA / PortWatch. Le front ajoute Investigations, Prospective, Watchlists et Alertes.
 
 Architecture de référence : [docs/architecture.md](docs/architecture.md).
 Écarts assumés : [docs/DECISIONS.md](docs/DECISIONS.md). Tests reportés : [docs/TODO_FINAL_TESTS.md](docs/TODO_FINAL_TESTS.md).
@@ -30,6 +31,8 @@ make enrich                     # entités, assertions, événements, graphe (in
 make api                        # API sur http://127.0.0.1:28000 (autre terminal)
 cd frontend && pnpm install && cd ..
 make front                      # front sur http://localhost:3000 (autre terminal)
+                                 # sous Windows, ouvrir localhost et non 127.0.0.1:3000
+                                 # si un autre projet publie déjà ce port en IPv4
 ```
 
 `frontend/.env.local` ne contient que `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:28000` : aucune clé n'atteint le navigateur.
@@ -65,18 +68,24 @@ make front                      # front sur http://localhost:3000 (autre termina
 
 ## Le front
 
-Six pages et un panneau de question ancré partout :
+Dix pages (raccourcis `Alt+1` … `Alt+9` et `Alt+0`) et un panneau de question ancré partout :
 
 | Page | Contenu |
 |---|---|
-| Command Center | globe des dernières 24 h, KPI (avec définition au survol), fil live, zones d'activité inhabituelle, entités les plus citées, santé des sources |
-| Carte et chronologie | carte pleine page (heatmap, points par catégorie, arcs, zones imprécises hachurées), timeline avec fenêtre, lecture ×1–×16, modes Historique et Live |
+| Command Center | globe des dernières 24 h, tuiles alertes / investigations / indicateurs, fil live, zones d'activité inhabituelle, entités les plus citées, santé des sources |
+| Carte et chronologie | heatmap, événements, arcs, zones imprécises, avions, navires, connectivité IODA, détroits PortWatch, timeline |
 | Événements | liste virtualisée filtrable ; fiche : trois dates, sources groupées par origine, confirmation, contradictions, entités, assertions citées, historique |
 | Graphe | Sigma.js, profondeur 1–2, filtres par relation, curseur « état au » |
-| Sources | registre, statut, erreurs, repli actif, fiabilité expliquée, ajout puis test d'une source |
-| Administration | jetons LLM par jour, latences, TTFT, réponses 429, traces récentes |
+| Investigations | plan d'agents, réponse en flux, badge de verdict, preuves, rejeu des investigations passées |
+| Prospective | questions suivies, bandes de probabilité, scores Brier, scénarios Foresight, bouton « surveiller cet indicateur » |
+| Watchlists | trois listes par défaut et création par pays et bbox ; la liste choisie est dans l'URL (`?id=`) |
+| Alertes | filtres de statut, indicateur ntfy, cloche avec compteur dans la barre |
+| Sources | registre, section Newsletters (sans URL), ReliefWeb affiché comme RSS |
+| Administration | jetons LLM par jour et par agent, latences, TTFT, réponses 429, traces récentes |
 
-Raccourcis : `Ctrl K` palette, `Ctrl J` question, `Alt 1…6` pages, `[` barre latérale, `Espace` lecture de la timeline. Le contexte (zone, période, catégories, entité, événement) vit dans l'URL : une vue = un lien.
+Raccourcis : `Ctrl K` palette, `Ctrl J` question, `Alt+0` … `Alt+9` pages, `[` barre latérale, `Espace` lecture de la timeline. Le contexte (zone, période, catégories, entité, événement) vit dans l'URL : une vue = un lien.
+
+`synoesis doctor` vérifie chaque clé sans jamais afficher sa valeur. `AISSTREAM_API_KEY` vide désactive le connecteur navires (`disabled_missing_credentials`). Les actions manuelles (abonnement ntfy, inscriptions newsletters) sont dans `var/local_setup.md`, ignoré par git.
 
 Après un changement de l'API : `make openapi` régénère `frontend/src/lib/api-types.ts`.
 

@@ -36,4 +36,22 @@ describe("collected content", () => {
     // A non-http(s) URL is never turned into a link.
     expect(container.querySelector('a[href^="javascript"]')).toBeNull();
   });
+
+  it("shows the verifier verdict next to the claim", () => {
+    const claim: AnswerClaim = {
+      text: "Le port d'Oran reste ouvert.",
+      epistemic_status: "reported_claim",
+      verdict: "supported",
+      citations: [],
+    };
+    render(
+      <Tooltip.Provider>
+        <ul>
+          <ClaimItem claim={claim} number={() => 1} />
+        </ul>
+      </Tooltip.Provider>,
+    );
+    expect(screen.getByText("supported")).toBeTruthy();
+    expect(screen.getByTestId("claim-text").textContent).toBe("Le port d'Oran reste ouvert.");
+  });
 });
