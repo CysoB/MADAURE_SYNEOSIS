@@ -11,6 +11,8 @@ from typing import Any
 
 from prometheus_client import start_http_server
 
+from synoesis.alerts.runner import run_cycle as run_alerts
+from synoesis.alerts.runner import send_digest
 from synoesis.core.config import Settings, get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.jobs import get_redis, pop_job, set_status
@@ -18,6 +20,7 @@ from synoesis.core.logging import setup_logging
 from synoesis.core.models import Source
 from synoesis.core.storage import MinioObjectStore
 from synoesis.core.telemetry import setup_telemetry
+from synoesis.forecast.runner import run_cycle as run_forecast
 from synoesis.ingest.core.models import SourceConfig
 from synoesis.ingest.core.runner import (
     IngestServices,
@@ -116,6 +119,22 @@ def main(settings: Settings | None = None) -> None:
         )
     if settings.graph_backend == "neo4j":
         scheduler.schedule_interval("graph-outbox", 30, partial(sync_graph, settings))
+    if settings.alert_interval_s > 0:
+        scheduler.schedule_interval(
+            "alerts",
+            settings.alert_interval_s,
+            lambda: log.info("alerts: %s", run_alerts(settings)),
+        )
+        scheduler.schedule_interval(
+            "alert-digest",
+            24 * 3600,
+            lambda: log.info("alert digest: %s", send_digest(settings)),
+        )
+    scheduler.schedule_interval(
+        "forecast",
+        24 * 3600,
+        lambda: log.info("forecast: %s", run_forecast(settings)),
+    )
     scheduler.start()
 
     stop = threading.Event()

@@ -136,5 +136,30 @@ def forecast_foresight(country: str = "ML") -> None:
     console.print(f"{len(rows)} scénario(s) pour {country.upper()}")
 
 
+alerts_app = typer.Typer(help="Watchlists and deterministic alerts", no_args_is_help=True)
+app.add_typer(alerts_app, name="alerts")
+
+
+@alerts_app.command("seed")
+def alerts_seed() -> None:
+    """Create the three default watchlists if they are missing."""
+    from synoesis.alerts.runner import seed_watchlists
+    from synoesis.core.db import session_scope
+
+    with session_scope() as session:
+        created = seed_watchlists(session)
+    console.print(f"{created} watchlist(s) créée(s)")
+
+
+@alerts_app.command("run")
+def alerts_run(notify: bool = True) -> None:
+    """Evaluate watchlist rules and notify critical alerts."""
+    from synoesis.alerts.runner import run_cycle
+
+    stats = run_cycle(get_settings(), notify=notify)
+    for name, value in stats.items():
+        console.print(f"{name}: {value}")
+
+
 if __name__ == "__main__":
     app()
