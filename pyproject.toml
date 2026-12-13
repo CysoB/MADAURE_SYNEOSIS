@@ -43,6 +43,7 @@ dependencies = [
     "shapely>=2.0",
     "neo4j>=5.27",
     "qrcode>=8.0",
+    "pyarrow>=18",
 ]
 
 [project.optional-dependencies]

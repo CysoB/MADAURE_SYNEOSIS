@@ -1,0 +1,74 @@
+# Predictable questions. UCDP questions use historical political-violence counts;
+# `events` questions use SYNOESIS's own events and stay "not forecastable" until
+# the local history is long enough.
+- id: ml-violence-7d
+  title: "Au moins 8 événements de violence politique au Mali sur les 7 prochains jours"
+  kind: count_at_least
+  category: political_violence
+  country_code: ML
+  horizon_days: 7
+  threshold: 8
+  base_source: ucdp
+- id: bf-violence-7d
+  title: "Au moins 6 événements de violence politique au Burkina Faso sur les 7 prochains jours"
+  kind: count_at_least
+  category: political_violence
+  country_code: BF
+  horizon_days: 7
+  threshold: 6
+  base_source: ucdp
+- id: ne-violence-7d
+  title: "Au moins 4 événements de violence politique au Niger sur les 7 prochains jours"
+  kind: count_at_least
+  category: political_violence
+  country_code: NE
+  horizon_days: 7
+  threshold: 4
+  base_source: ucdp
+- id: td-violence-7d
+  title: "Au moins 2 événements de violence politique au Tchad sur les 7 prochains jours"
+  kind: count_at_least
+  category: political_violence
+  country_code: TD
+  horizon_days: 7
+  threshold: 2
+  base_source: ucdp
+- id: ly-violence-7d
+  title: "Au moins 2 événements de violence politique en Libye sur les 7 prochains jours"
+  kind: count_at_least
+  category: political_violence
+  country_code: LY
+  horizon_days: 7
+  threshold: 2
+  base_source: ucdp
+- id: dz-violence-30d
+  title: "Au moins 1 événement de violence politique en Algérie sur les 30 prochains jours"
+  kind: count_at_least
+  category: political_violence
+  country_code: DZ
+  horizon_days: 30
+  threshold: 1
+  base_source: ucdp
+- id: ye-violence-7d
+  title: "Au moins 10 événements de violence politique au Yémen sur les 7 prochains jours"
+  kind: count_at_least
+  category: political_violence
+  country_code: YE
+  horizon_days: 7
+  threshold: 10
+  base_source: ucdp
+- id: ml-violence-p90-7d
+  title: "Le nombre d'événements de violence politique au Mali la semaine prochaine dépasse-t-il le 90e percentile historique ?"
+  kind: above_p90
+  category: political_violence
+  country_code: ML
+  horizon_days: 7
+  base_source: ucdp
+- id: dz-protest-7d
+  title: "Au moins 1 manifestation en Algérie sur les 7 prochains jours"
+  kind: count_at_least
+  category: protest
+  country_code: DZ
+  horizon_days: 7
+  threshold: 1
+  base_source: events

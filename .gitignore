@@ -5,6 +5,7 @@
 frontend/.env.local
 *.local.yaml
 synoesis/ingest/sources/local.yaml
+synoesis/ingest/sources/newsletters.local.yaml
 
 # Runtime data: logs, traces, backups, local setup notes, dumps
 var/
@@ -30,6 +31,9 @@ __pycache__/
 .dist/
 dist/
 *.egg-info/
+
+# Graphify knowledge graph (regenerated locally, AST-only)
+graphify-out/
 
 # Front
 node_modules/

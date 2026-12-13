@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 import typer
 from rich.console import Console
 
+from synoesis.core.config import get_settings
 from synoesis.doctor import doctor
 
 app = typer.Typer(help="SYNOESIS maintenance commands", no_args_is_help=True)
@@ -88,6 +89,51 @@ def fix_entities() -> None:
             reembed_stale(session, embedder, batch_size=len(fixed))
         drain_outbox(settings)
     console.print(f"{len(fixed)} chunk(s) decoded and re-indexed")
+
+
+forecast_app = typer.Typer(help="Forecast Engine (deterministic, no LLM)", no_args_is_help=True)
+app.add_typer(forecast_app, name="forecast")
+
+
+@forecast_app.command("load-ucdp")
+def forecast_load_ucdp() -> None:
+    """Download UCDP GED (per-country files on HDX) once and store it as Parquet in MinIO."""
+    from synoesis.core.storage import MinioObjectStore
+    from synoesis.forecast.data import download_ucdp
+
+    settings = get_settings()
+    count = download_ucdp(MinioObjectStore(settings), settings.user_agent)
+    console.print(f"UCDP GED: {count} events stored")
+
+
+@forecast_app.command("run")
+def forecast_run() -> None:
+    """Sync questions, backtest, issue today's forecasts and resolve due ones."""
+    from synoesis.forecast.runner import run_cycle
+
+    stats = run_cycle(get_settings())
+    for name, value in vars(stats).items():
+        console.print(f"{name}: {value}")
+
+
+@forecast_app.command("foresight")
+def forecast_foresight(country: str = "ML") -> None:
+    """Write three Foresight scenarios for a country from the latest forecasts."""
+    from synoesis.agents.foresight import generate
+    from synoesis.agents.verification import Verifier
+    from synoesis.core.db import session_scope
+    from synoesis.llm.provider import build_provider
+    from synoesis.llm.usage import sql_recorder
+
+    settings = get_settings()
+    provider = None
+    try:
+        provider = build_provider(settings, sql_recorder())
+    except Exception as exc:
+        console.print(f"LLM indisponible ({type(exc).__name__}) : scénarios de repli")
+    with session_scope() as session:
+        rows = generate(session, country.upper(), provider, Verifier(None))
+    console.print(f"{len(rows)} scénario(s) pour {country.upper()}")
 
 
 if __name__ == "__main__":

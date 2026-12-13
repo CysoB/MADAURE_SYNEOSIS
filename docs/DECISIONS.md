@@ -201,3 +201,8 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : VM Docker à 8 Go presque sans swap libre (~265 Mo sur 4 Go) avec les autres piles de l'utilisateur ; des processus serveur Postgres sont morts sur SIGPIPE puis sur « connection to client lost » (code 2), forçant un redémarrage complet et une récupération de plusieurs minutes.
 - Choix : `logging_collector=on` (journaux dans le volume, plus dans le tube de logs Docker), `log_checkpoints=off` ; `synoesis-enrich run` reprend après une perte de connexion (5 essais, 60 s), sans retraitement grâce aux empreintes d'étape.
 - Conséquence : les journaux Postgres se lisent avec `docker compose exec postgres ls /var/lib/postgresql/data/log` ; la cause profonde (mémoire de la VM partagée) reste à traiter par l'utilisateur (voir `var/local_setup.md`).
+
+## D41 — UCDP GED : HDX bloqué, archives publiques CC-BY
+- Contexte : `ucdp.uu.se` expire depuis cette machine ; l'API HDX répond `406 Blocked due to bot activity`. Aucun contournement du blocage.
+- Choix : tenter HDX, puis l'archive officielle, puis des copies publiques CC-BY 4.0 du ZIP GED (même fichier, citation UCDP). Filtrer les 7 pays des watchlists et stocker un Parquet unique dans MinIO.
+- Conséquence : le Forecast Engine a un historique UCDP réel ; la provenance (miroir public) est journalisée, pas présentée comme un téléchargement HDX.

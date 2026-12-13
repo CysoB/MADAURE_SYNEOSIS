@@ -1,0 +1,35 @@
+# Secrets and local runtime
+.env
+.env.bak
+.env.*.local
+frontend/.env.local
+*.local.yaml
+var/
+data/
+
+# Generated / vendor
+.venv/
+node_modules/
+frontend/.next/
+frontend/out/
+frontend/test-results/
+frontend/playwright-report/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.dist/
+dist/
+*.egg-info/
+uv.lock
+frontend/pnpm-lock.yaml
+
+# Large generated types and dumps
+frontend/src/lib/api-types.ts
+frontend/openapi.json
+*.dump
+*.parquet
+
+# Graphify output itself
+graphify-out/
