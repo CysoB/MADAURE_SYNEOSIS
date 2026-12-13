@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import ColumnElement, Float, cast, func, select
 from sqlalchemy.orm import InstrumentedAttribute
 
-from synoesis.api.schemas import LLMUsageDay, LLMUsageOut, TraceSpan
+from synoesis.api.schemas import LLMUsageAgent, LLMUsageDay, LLMUsageOut, TraceSpan
 from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import AuditLog, LLMUsage
@@ -55,6 +55,12 @@ def llm_usage(days: int = Query(14, ge=1, le=90)) -> LLMUsageOut:
         ttft = session.scalar(
             select(client_ttft).where(AuditLog.action == "qa.client_timing", AuditLog.at >= since)
         )
+    by_agent: dict[str, list[int]] = {}
+    for row in rows:
+        bucket = by_agent.setdefault(row[2], [0, 0, 0])
+        bucket[0] += int(row[3])
+        bucket[1] += int(row[4])
+        bucket[2] += int(row[5])
     return LLMUsageOut(
         daily_budget=get_settings().llm_daily_token_budget,
         used_today=used,
@@ -62,6 +68,12 @@ def llm_usage(days: int = Query(14, ge=1, le=90)) -> LLMUsageOut:
             r[6] for r in rows if r[0] >= (datetime.now(UTC) - timedelta(days=7)).strftime("%F")
         ),
         client_ttft_p50_ms=ttft,
+        by_agent=[
+            LLMUsageAgent(
+                purpose=purpose, calls=vals[0], input_tokens=vals[1], output_tokens=vals[2]
+            )
+            for purpose, vals in sorted(by_agent.items())
+        ],
         days=[
             LLMUsageDay(
                 day=r[0],

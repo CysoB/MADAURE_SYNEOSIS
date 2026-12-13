@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { Layers } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import type { LayerToggles } from "@/components/map/layers";
 import type { ViewChange } from "@/components/map/OpsMap";
 import { Timeline } from "@/components/timeline/Timeline";
 import { Panel } from "@/components/ui/primitives";
+import { api, unwrap } from "@/lib/api";
 import { useAnalystContext } from "@/lib/context";
 import { useEvents, useHistogram, useLiveFeed, useMapData } from "@/lib/queries";
 import { useUi } from "@/lib/store";
@@ -22,12 +24,30 @@ const LAYER_LABELS: Record<keyof LayerToggles, string> = {
   points: "Événements",
   arcs: "Liens entre événements",
   zones: "Localisations imprécises",
+  aircraft: "Avions (OpenSky)",
+  ships: "Navires (AIS)",
+  ioda: "Connectivité IODA",
+  chokepoints: "Détroits (PortWatch)",
 };
 
 function MapView() {
   const [ctx, setCtx] = useAnalystContext();
   const [zoom, setZoom] = useState(1.6);
-  const [toggles, setToggles] = useState<LayerToggles>({ heatmap: true, points: true, arcs: true, zones: true });
+  const [toggles, setToggles] = useState<LayerToggles>({
+    heatmap: true,
+    points: true,
+    arcs: true,
+    zones: true,
+    aircraft: true,
+    ships: true,
+    ioda: true,
+    chokepoints: true,
+  });
+  const signals = useQuery({
+    queryKey: ["map-signals", zoom],
+    queryFn: () => unwrap(api.GET("/map/signals" as never, { params: { query: { zoom } } } as never)) as Promise<{ features: { geometry: { coordinates: number[] }; properties: Record<string, unknown> }[] }>,
+    refetchInterval: 60_000,
+  });
   const live = useUi((s) => s.live);
   const setLive = useUi((s) => s.setLive);
   useLiveFeed(live);
@@ -65,6 +85,7 @@ function MapView() {
             selected={ctx.event}
             onPick={(id) => void setCtx({ event: id })}
             onViewChange={onView}
+            signals={signals.data?.features ?? []}
           />
           <div className="panel absolute top-3 left-3 w-60 space-y-2 p-2.5 text-xs">
             <p className="flex items-center gap-1.5 text-muted">
@@ -74,7 +95,7 @@ function MapView() {
               <label key={key} className="flex items-center gap-2">
                 <input
                   type="checkbox"
-                  checked={toggles[key]}
+                  checked={Boolean(toggles[key])}
                   onChange={(e) => setToggles((t) => ({ ...t, [key]: e.target.checked }))}
                 />
                 {LAYER_LABELS[key]}
@@ -83,6 +104,9 @@ function MapView() {
             <p className="font-mono text-[10px] text-faint">
               {map.features.data?.total ?? 0} points
               {map.features.data?.aggregated && ` · H3 r${map.features.data.h3_resolution}`}
+            </p>
+            <p className="font-mono text-[10px] text-faint">
+              Signaux · OpenSky / AIS / IODA / PortWatch · {signals.data?.features.length ?? 0} objets
             </p>
           </div>
           <div className="absolute right-14 bottom-3 left-3 sm:right-auto">

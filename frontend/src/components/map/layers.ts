@@ -12,7 +12,20 @@ export type MapFeature = {
   properties: Record<string, unknown>;
 };
 export type MapArc = { source: number[]; target: number[]; weight: number };
-export type LayerToggles = { heatmap: boolean; points: boolean; arcs: boolean; zones: boolean };
+export type LayerToggles = {
+  heatmap: boolean;
+  points: boolean;
+  arcs: boolean;
+  zones: boolean;
+  aircraft?: boolean;
+  ships?: boolean;
+  ioda?: boolean;
+  chokepoints?: boolean;
+};
+export type SignalFeature = {
+  geometry: { coordinates: number[] };
+  properties: Record<string, unknown>;
+};
 
 const CONFIRMATION_RADIUS: Record<string, number> = {
   single_source: 4,
@@ -58,8 +71,9 @@ export function buildLayers(opts: {
   pulse: number;
   selected?: string | null;
   onPick?: (id: string) => void;
+  signals?: SignalFeature[];
 }): Layer[] {
-  const { features, aggregated, heat, arcs, toggles, pulse, selected, onPick } = opts;
+  const { features, aggregated, heat, arcs, toggles, pulse, selected, onPick, signals = [] } = opts;
   const now = new Date();
   const layers: Layer[] = [];
   if (toggles.heatmap && heat.length) {
@@ -173,6 +187,60 @@ export function buildLayers(opts: {
         }),
       );
     }
+  }
+  if (toggles.aircraft) {
+    layers.push(
+      new ScatterplotLayer<SignalFeature>({
+        id: "aircraft",
+        data: signals.filter((f) => f.properties.layer === "aircraft"),
+        getPosition: (f) => f.geometry.coordinates as [number, number],
+        getRadius: 5,
+        radiusUnits: "pixels",
+        getFillColor: [125, 232, 247, 220],
+      }),
+    );
+  }
+  if (toggles.ships) {
+    layers.push(
+      new ScatterplotLayer<SignalFeature>({
+        id: "ships",
+        data: signals.filter((f) => f.properties.layer === "ship"),
+        getPosition: (f) => f.geometry.coordinates as [number, number],
+        getRadius: 5,
+        radiusUnits: "pixels",
+        getFillColor: [251, 146, 60, 220],
+      }),
+    );
+  }
+  if (toggles.ioda) {
+    layers.push(
+      new ScatterplotLayer<SignalFeature>({
+        id: "ioda",
+        data: signals.filter((f) => f.properties.layer === "ioda"),
+        getPosition: (f) => f.geometry.coordinates as [number, number],
+        getRadius: 18,
+        radiusUnits: "pixels",
+        getFillColor: [139, 92, 246, 90],
+        stroked: true,
+        getLineColor: [139, 92, 246, 200],
+      }),
+    );
+  }
+  if (toggles.chokepoints) {
+    layers.push(
+      new ScatterplotLayer<SignalFeature>({
+        id: "chokepoints",
+        data: signals.filter((f) => f.properties.layer === "chokepoint"),
+        getPosition: (f) => f.geometry.coordinates as [number, number],
+        getRadius: () => 10 + pulse * 10,
+        radiusUnits: "pixels",
+        filled: false,
+        stroked: true,
+        getLineColor: [244, 63, 94, 220],
+        lineWidthMinPixels: 2,
+        updateTriggers: { getRadius: pulse },
+      }),
+    );
   }
   return layers;
 }

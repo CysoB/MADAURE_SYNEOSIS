@@ -10,6 +10,7 @@ import { Kbd } from "@/components/ui/primitives";
 import { useUi } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
+import { AlertBell } from "./AlertBell";
 import { CommandPalette } from "./CommandPalette";
 import { NAV } from "./nav";
 
@@ -26,9 +27,10 @@ function useShortcuts() {
       } else if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPaletteOpen(true);
-      } else if (!typing && e.altKey && /^[1-6]$/.test(e.key)) {
+      } else if (!typing && e.altKey && /^[0-9]$/.test(e.key)) {
         e.preventDefault();
-        router.push(NAV[Number(e.key) - 1].href);
+        const item = NAV.find((n) => n.key === e.key);
+        if (item) router.push(item.href);
       } else if (!typing && e.key === "[") {
         toggleSidebar();
       }
@@ -62,7 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {!collapsed && (
             <span className="leading-tight">
               <span className="block text-xs font-semibold tracking-[0.2em]">SYNOESIS</span>
-              <span className="block font-mono text-[10px] text-faint">MADAURE · v0.2</span>
+              <span className="block font-mono text-[10px] text-faint">MADAURE · v0.3</span>
             </span>
           )}
         </div>
@@ -89,6 +91,7 @@ export function Shell({ children }: { children: ReactNode }) {
           );
         })}
         <div className="mt-auto space-y-1">
+          <AlertBell collapsed={collapsed} />
           <button
             onClick={() => setPaletteOpen(true)}
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-muted hover:text-fg"

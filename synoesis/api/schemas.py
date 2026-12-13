@@ -308,12 +308,20 @@ class LLMUsageDay(BaseModel):
     ttft_p50_ms: float | None
 
 
+class LLMUsageAgent(BaseModel):
+    purpose: str
+    calls: int
+    input_tokens: int
+    output_tokens: int
+
+
 class LLMUsageOut(BaseModel):
     daily_budget: int
     used_today: int
     rate_limited_7d: int
     client_ttft_p50_ms: float | None
     days: list[LLMUsageDay]
+    by_agent: list[LLMUsageAgent] = []
 
 
 class TraceSpan(BaseModel):

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Schemas } from "@/lib/api";
 
 import { basemapFromEnv } from "./basemap";
-import { type LayerToggles, type MapArc, type MapFeature, buildLayers } from "./layers";
+import { type LayerToggles, type MapArc, type MapFeature, type SignalFeature, buildLayers } from "./layers";
 
 export type ViewChange = { bbox: string; zoom: number };
 
@@ -26,6 +26,7 @@ type Props = {
   selected?: string | null;
   onPick?: (id: string) => void;
   onViewChange?: (view: ViewChange) => void;
+  signals?: SignalFeature[];
 };
 
 
@@ -49,6 +50,7 @@ export function OpsMap({
   selected,
   onPick,
   onViewChange,
+  signals = [],
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -152,9 +154,9 @@ export function OpsMap({
 
   useEffect(() => {
     overlay.current?.setProps({
-      layers: buildLayers({ features, aggregated, heat, arcs, toggles, pulse, selected, onPick }),
+      layers: buildLayers({ features, aggregated, heat, arcs, toggles, pulse, selected, onPick, signals }),
     });
-  }, [features, aggregated, heat, arcs, toggles, pulse, selected, onPick, ready]);
+  }, [features, aggregated, heat, arcs, toggles, pulse, selected, onPick, signals, ready]);
 
   // MapLibre sets `position: relative` on its container: size it from a positioned wrapper.
   return (

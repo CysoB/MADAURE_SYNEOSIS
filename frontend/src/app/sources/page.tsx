@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -122,9 +122,27 @@ export default function Page() {
   const sources = useSources();
   const client = useQueryClient();
   const rows = sources.data ?? [];
+  const newsletters = useQuery({
+    queryKey: ["newsletters"],
+    queryFn: () => unwrap(api.GET("/sources/newsletters" as never)) as Promise<{ id: string; name: string; status: string; channel: string }[]>,
+  });
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3">
       <AddSource onDone={() => void client.invalidateQueries({ queryKey: ["sources"] })} />
+      <Panel title="Newsletters">
+        <ul className="space-y-1 p-3 text-xs">
+          {(newsletters.data ?? []).map((n) => (
+            <li key={n.id} className="flex items-center justify-between gap-2">
+              <span>{n.name}</span>
+              <Badge>{n.status}</Badge>
+            </li>
+          ))}
+          <li className="flex items-center justify-between gap-2">
+            <span>ReliefWeb</span>
+            <Badge tone="cyan">RSS via Google News</Badge>
+          </li>
+        </ul>
+      </Panel>
       <Panel title={`Registre · ${rows.length} sources`}>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">

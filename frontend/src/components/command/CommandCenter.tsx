@@ -43,6 +43,19 @@ export function CommandCenter() {
     queryKey: ["top-entities"],
     queryFn: () => unwrap(api.GET("/entities-top", { params: { query: { days: 7, limit: 12 } } })),
   });
+  const alerts = useQuery({
+    queryKey: ["cc-alerts"],
+    queryFn: () => unwrap(api.GET("/alerts" as never)) as Promise<{ open: number; items: { title: string }[] }>,
+    refetchInterval: 15_000,
+  });
+  const investigations = useQuery({
+    queryKey: ["cc-investigations"],
+    queryFn: () => unwrap(api.GET("/investigations" as never)) as Promise<{ items: { id: string; question: string; status: string }[] }>,
+  });
+  const scenarios = useQuery({
+    queryKey: ["cc-scenarios"],
+    queryFn: () => unwrap(api.GET("/scenarios" as never)) as Promise<{ indicators: unknown[] }[]>,
+  });
 
   const health = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -54,6 +67,14 @@ export function CommandCenter() {
   return (
     <div className="grid h-full grid-cols-1 gap-3 overflow-y-auto p-3 xl:grid-cols-[1fr_360px] xl:grid-rows-[auto_1fr] xl:overflow-hidden">
       <Staggered index={0} className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-7 xl:col-span-2">
+        <KpiTile label="Alertes ouvertes" value={alerts.data?.open ?? null} unit="" definition="Alertes au statut nouveau" />
+        <KpiTile label="Investigations récentes" value={investigations.data?.items.length ?? null} unit="" definition="Investigations T2 persistées" />
+        <KpiTile
+          label="Indicateurs suivis"
+          value={(scenarios.data ?? []).reduce((n, s) => n + (s.indicators?.length ?? 0), 0)}
+          unit=""
+          definition="Indicateurs Foresight attachés aux scénarios"
+        />
         {(kpi.data?.kpis ?? []).map((k) => (
           <KpiTile
             key={k.key}

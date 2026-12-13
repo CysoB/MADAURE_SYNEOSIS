@@ -13,15 +13,20 @@ from prometheus_client import make_asgi_app
 
 from synoesis.api.routes import (
     admin,
+    alerts,
     analytics,
     ask,
     documents,
     entities,
     events,
+    forecasts,
     health,
     investigations,
+    scenarios,
+    signals,
     sources,
     stream,
+    watchlists,
 )
 from synoesis.core.config import get_settings
 from synoesis.core.logging import setup_logging
@@ -51,7 +56,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,
-    allow_methods=["GET", "POST", "PATCH"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Content-Type"],
 )
 
@@ -81,6 +86,11 @@ for module in (
     stream,
     admin,
     investigations,
+    forecasts,
+    scenarios,
+    watchlists,
+    alerts,
+    signals,
 ):
     app.include_router(module.router)
 app.mount("/metrics", make_asgi_app())

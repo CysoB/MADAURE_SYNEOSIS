@@ -25,6 +25,46 @@ from synoesis.ingest.core.runner import config_from_row
 router = APIRouter(tags=["sources"])
 
 
+class NewsletterStatus(BaseModel):
+    id: str
+    name: str
+    status: str
+    channel: str
+
+
+@router.get("/sources/newsletters")
+def newsletter_status() -> list[NewsletterStatus]:
+    """Newsletter statuses only: feed URLs and Kill-the-Newsletter addresses stay private."""
+    import yaml
+
+    settings = get_settings()
+    items: list[NewsletterStatus] = []
+    rss = settings.sources_dir / "newsletters_rss.yaml"
+    if rss.exists():
+        for entry in yaml.safe_load(rss.read_text(encoding="utf-8")) or []:
+            items.append(
+                NewsletterStatus(
+                    id=str(entry.get("id")),
+                    name=str(entry.get("name")),
+                    status="rss_natif",
+                    channel="rss",
+                )
+            )
+    local = settings.sources_dir / "newsletters.local.yaml"
+    if local.exists():
+        for entry in yaml.safe_load(local.read_text(encoding="utf-8")) or []:
+            params = entry.get("params") or {}
+            items.append(
+                NewsletterStatus(
+                    id=str(entry.get("id")),
+                    name=str(entry.get("name")),
+                    status=str(params.get("nl_status") or "en_attente_confirmation"),
+                    channel="newsletter_feed",
+                )
+            )
+    return items
+
+
 def _reliability_counts(session: Session) -> dict[str, tuple[int, int]]:
     corroborated = func.count(Claim.id).filter(Event.independent_origins >= 2)
     rows = session.execute(

@@ -1,5 +1,5 @@
 import { EpistemicBadge } from "@/components/ui/badges";
-import { ExternalLink, Tip } from "@/components/ui/primitives";
+import { Badge, ExternalLink, Tip } from "@/components/ui/primitives";
 import type { AnswerClaim, Citation } from "@/lib/api";
 import { formatUtc } from "@/lib/format";
 
@@ -37,6 +37,11 @@ export function ClaimItem({ claim, number }: { claim: AnswerClaim; number: (chun
     <li className="space-y-1 rounded-lg border border-line bg-raised/60 px-2.5 py-2">
       <div className="flex flex-wrap items-center gap-1.5">
         <EpistemicBadge status={claim.epistemic_status} />
+        {claim.verdict && (
+          <Badge tone={claim.verdict === "supported" ? "green" : claim.verdict === "unsupported" ? "red" : "amber"}>
+            {claim.verdict}
+          </Badge>
+        )}
         {claim.citations.map((c) => (
           <CitationChip key={c.chunk_id} citation={c} index={number(c.chunk_id)} />
         ))}
