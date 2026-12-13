@@ -31,6 +31,7 @@ from synoesis.ingest.core.runner import (
 )
 from synoesis.ingest.core.scheduler import APSchedulerScheduler, Scheduler
 from synoesis.projections.weaviate_sync import drain_outbox, reconcile_projection
+from synoesis.signals.runner import run_cycle as run_signals
 
 log = logging.getLogger("synoesis.worker")
 _ingest_lock = threading.Lock()
@@ -134,6 +135,11 @@ def main(settings: Settings | None = None) -> None:
         "forecast",
         24 * 3600,
         lambda: log.info("forecast: %s", run_forecast(settings)),
+    )
+    scheduler.schedule_interval(
+        "signals",
+        min(settings.opensky_interval_s, settings.ioda_interval_s),
+        lambda: log.info("signals: %s", run_signals(settings)),
     )
     scheduler.start()
 

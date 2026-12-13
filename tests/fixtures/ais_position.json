@@ -1,0 +1,19 @@
+{
+  "MessageType": "PositionReport",
+  "MetaData": {
+    "MMSI": 636019825,
+    "ShipName": "TEST VESSEL",
+    "latitude": 12.58,
+    "longitude": 43.33,
+    "ShipType": 70
+  },
+  "Message": {
+    "PositionReport": {
+      "Latitude": 12.58,
+      "Longitude": 43.33,
+      "Cog": 145.2,
+      "Sog": 12.4,
+      "UserID": 636019825
+    }
+  }
+}

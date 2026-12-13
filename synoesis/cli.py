@@ -161,5 +161,19 @@ def alerts_run(notify: bool = True) -> None:
         console.print(f"{name}: {value}")
 
 
+signals_app = typer.Typer(help="Physical signal connectors", no_args_is_help=True)
+app.add_typer(signals_app, name="signals")
+
+
+@signals_app.command("run")
+def signals_run() -> None:
+    """Collect OpenSky, AISStream, IODA and PortWatch once."""
+    from synoesis.signals.runner import run_cycle
+
+    stats = run_cycle(get_settings())
+    for name, value in stats.items():
+        console.print(f"{name}: {value}")
+
+
 if __name__ == "__main__":
     app()
