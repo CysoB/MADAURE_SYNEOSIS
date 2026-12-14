@@ -1,11 +1,17 @@
 export const CATEGORIES = {
-  political_violence: { label: "Violence politique", color: "#F43F5E" },
+  political_violence: { label: "Conflits et sécurité", color: "#F43F5E" },
   protest: { label: "Manifestation", color: "#F59E0B" },
   diplomacy: { label: "Diplomatie", color: "#8B5CF6" },
-  economy: { label: "Économie", color: "#22D3EE" },
+  domestic_politics: { label: "Politique intérieure", color: "#A78BFA" },
+  defense: { label: "Défense", color: "#FB7185" },
+  economy: { label: "Économie et finance", color: "#22D3EE" },
+  energy: { label: "Énergie", color: "#FBBF24" },
+  technology: { label: "Technologie", color: "#38BDF8" },
+  cyber: { label: "Cybersécurité", color: "#10B981" },
+  sport: { label: "Sport", color: "#4ADE80" },
   natural_disaster: { label: "Catastrophe naturelle", color: "#FB923C" },
-  cyber: { label: "Cyber", color: "#10B981" },
   health: { label: "Santé", color: "#F472B6" },
+  society: { label: "Société et environnement", color: "#F59E0B" },
   other: { label: "Autre", color: "#94A3B8" },
 } as const;
 
@@ -38,6 +44,7 @@ export const ENTITY_TYPES: Record<string, { label: string; color: string }> = {
   person: { label: "Personne", color: "#22D3EE" },
   organization: { label: "Organisation", color: "#8B5CF6" },
   armed_group: { label: "Groupe armé", color: "#F43F5E" },
+  place: { label: "Lieu", color: "#10B981" },
   location: { label: "Lieu", color: "#10B981" },
   city: { label: "Ville", color: "#10B981" },
   country: { label: "Pays", color: "#34D399" },
@@ -51,4 +58,5 @@ export const RELATION_TYPES: Record<string, string> = {
   co_mentioned: "co-mentionné",
   related_event: "événement lié",
   claim: "assertion",
+  stance: "posture",
 };

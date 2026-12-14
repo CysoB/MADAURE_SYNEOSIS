@@ -29,18 +29,19 @@ export function AnimatedNumber({ value, digits = 0 }: { value: number | null; di
   return <span ref={ref}>{value === null ? "—" : formatNumber(0, digits)}</span>;
 }
 
-export function KpiTile({ label, value, unit, definition, digits = 0 }: {
+export function KpiTile({ label, value, unit, definition, digits = 0, compact = false }: {
   label: string;
   value: number | null;
   unit: string;
   definition: string;
   digits?: number;
+  compact?: boolean;
 }) {
   return (
     <Tip content={<span className="text-muted">{definition}</span>}>
-      <div className="panel flex min-w-0 flex-col gap-1 px-3 py-2.5" tabIndex={0}>
-        <span className="truncate text-[11px] tracking-wide text-muted uppercase">{label}</span>
-        <span className="font-mono text-2xl font-semibold text-fg tabular-nums">
+      <div className={compact ? "panel flex min-w-0 w-full flex-col gap-0.5 px-2.5 py-1.5" : "panel flex min-w-0 flex-col gap-1 px-3 py-2.5"} tabIndex={0}>
+        <span className="line-clamp-2 text-[10px] leading-snug text-muted">{label}</span>
+        <span className={compact ? "font-mono text-lg font-semibold text-fg tabular-nums" : "font-mono text-2xl font-semibold text-fg tabular-nums"}>
           <AnimatedNumber value={value} digits={digits} />
           <span className="ml-1 text-xs font-normal text-faint">{unit}</span>
         </span>

@@ -55,6 +55,44 @@ def create_watchlist(body: WatchlistIn) -> WatchlistOut:
         return WatchlistOut.model_validate(row, from_attributes=True)
 
 
+@router.get("/{watchlist_id}/matches")
+def watchlist_matches(watchlist_id: uuid.UUID, limit: int = 30) -> list[dict]:
+    from synoesis.alerts.engine import matches_watchlist
+    from synoesis.alerts.runner import _event_point
+    from synoesis.core.models import Event
+
+    with session_scope(readonly=True) as session:
+        row = session.get(Watchlist, watchlist_id)
+        if row is None:
+            raise HTTPException(404, "watchlist not found")
+        events = list(session.scalars(select(Event).order_by(Event.time_from.desc()).limit(200)))
+        matched = []
+        for event in events:
+            lon, lat = _event_point(event)
+            if matches_watchlist(
+                row,
+                country=event.country_code,
+                category=event.category,
+                title=event.title,
+                lon=lon,
+                lat=lat,
+                entity_ids=[str(item) for item in (event.entity_ids or [])],
+                confidence=event.confidence,
+            ):
+                matched.append(
+                    {
+                        "id": str(event.id),
+                        "title": event.title,
+                        "category": event.category,
+                        "country_code": event.country_code,
+                        "time": event.time_from.isoformat() if event.time_from else None,
+                    }
+                )
+            if len(matched) >= limit:
+                break
+        return matched
+
+
 @router.get("/{watchlist_id}")
 def get_watchlist(watchlist_id: uuid.UUID) -> WatchlistOut:
     with session_scope(readonly=True) as session:

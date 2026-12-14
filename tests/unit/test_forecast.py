@@ -5,7 +5,13 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from synoesis.agents.foresight import clamp_band, fallback_scenarios, probability_band
+from synoesis.agents.foresight import (
+    assign_kind_probabilities,
+    clamp_band,
+    fallback_scenarios,
+    kind_shares,
+    probability_band,
+)
 from synoesis.core.models import Forecast
 from synoesis.forecast.data import Series
 from synoesis.forecast.engine import (
@@ -133,3 +139,30 @@ def test_foresight_bands_come_from_forecasts() -> None:
         assert draft.probability_low <= draft.probability_high
         assert 0.0 <= draft.probability_low <= 1.0
     assert clamp_band(0.9, 0.2, 0.1, 0.8) == (0.2, 0.8)
+
+
+def test_kind_shares_do_not_split_a_distribution_into_three_equal_parts() -> None:
+    quiet = kind_shares([0.99, 0.01], 2)
+    assert quiet["escalation"] == 0.0
+    assert quiet["deescalation"] > quiet["trend"]
+    assert abs(sum(quiet.values()) - 1.0) < 0.01
+    surge = kind_shares([0.02, 0.03, 0.05, 0.1, 0.2, 0.6], 2)
+    assert surge["escalation"] > surge["deescalation"]
+    assert surge["escalation"] != surge["trend"]
+    assert abs(sum(surge.values()) - 1.0) < 0.01
+
+
+def test_active_forecast_indicator_uses_the_point_share() -> None:
+    forecast = Forecast(
+        question_id="bf-violence-7d",
+        probability=0.689,
+        forecastable=True,
+        distribution={"pmf": [0.1, 0.211, 0.689]},
+        details={"event_threshold": 2},
+    )
+    drafts = fallback_scenarios([forecast], [], "BF")  # type: ignore[arg-type]
+    assert assign_kind_probabilities(drafts, [forecast])  # type: ignore[arg-type]
+    escalation = next(draft for draft in drafts if draft.kind == "escalation")
+    indicator = next(item for item in escalation.indicators if item.name == "prévision active")
+    assert indicator.threshold == f"{escalation.probability_low:.0%}"
+    assert "–" not in indicator.threshold

@@ -84,6 +84,9 @@ class EventOut(BaseModel):
     title: str
     description: str | None
     category: str
+    lexical_category: str | None = None
+    llm_category: str | None = None
+    category_status: str | None = None
     place_name: str | None
     country_code: str | None
     precision: Precision | None
@@ -250,6 +253,8 @@ class HeatPoint(BaseModel):
 class HistogramBin(BaseModel):
     start: datetime
     count: int
+    # Widely reported, or confirmed by at least three independent origins.
+    major: int = 0
 
 
 class Histogram(BaseModel):

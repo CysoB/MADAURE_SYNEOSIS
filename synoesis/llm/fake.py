@@ -24,29 +24,43 @@ _CHUNK = re.compile(r'<chunk id="([0-9a-f-]{36})"[^>]*title="([^"]*)"')
 _CHUNK_BODY = re.compile(r'<chunk id="([^"]+)"[^>]*>\n(.*?)\n</chunk>', re.S)
 _SENTENCE = re.compile(r"(.+?[.!?。])(\s|$)", re.S)
 _CATEGORY_HINTS: list[tuple[str, str]] = [
+    (r"cyber|hack|ransomware|piratage|malware", "cyber"),
+    (r"football|soccer|olymp|coupe du monde|championnat|tennis|\bsport\b|\bboxe\b|\bboxing\b", "sport"),
+    (r"pétrole|petrole|\boil\b|\bgaz\b|\bgas\b|opep|énergie|energie|uranium|lithium", "energy"),
+    (r"puce|semiconductor|intelligence artificielle|\blogiciel\b|satellite|technolog", "technology"),
+    (r"élection|election|parlement|parlementaire|\bmairie\b|maire|syndical", "domestic_politics"),
+    (r"armée|armee|military|défense|defense|missile|\bdrone\b", "defense"),
     (
-        r"séisme|earthquake|tremblement|地震|flood|inondation|cyclone|typhoon|wildfire|incendie|"
-        r"volcan|tsunami|storm|tempête",
+        r"séisme|earthquake|tremblement|secousse|sismolog|magnitude|地震|flood|inondation|cyclone|typhoon|wildfire|incendie|"
+        r"volcan|tsunami|tempête",
         "natural_disaster",
     ),
-    (r"manifest|protest|grève|strike|rassemblement|デモ", "protest"),
-    (
-        r"attaque|attack|frappe|strike on|bomb|explosion|tué|killed|armed|armée|military|"
-        r"militaire|drone|missile",
-        "political_violence",
-    ),
-    (r"ministre|minister|sommet|summit|ambassad|diplomat|accord|treaty|visite|talks", "diplomacy"),
-    (r"économ|econom|inflation|marché|market|bourse|trade|commerce|prix|price|budget", "economy"),
-    (r"cyber|hack|ransomware|piratage", "cyber"),
-    (r"santé|health|épidémie|epidemic|virus|hôpital|hospital|vaccin", "health"),
+    (r"manifest|protest|grève|rassemblement|デモ", "protest"),
+    (r"attaque|attack|frappe|bomb|explosion|offensive|tué|killed|\barmed\b", "political_violence"),
+    (r"ministre|minister|sommet|summit|ambassad|diplomat|accord|treaty|\btalks\b", "diplomacy"),
+    (r"économ|econom|inflation|marché|market|bourse|\btrade\b|commerce|\bprix\b|price|budget", "economy"),
+    (r"santé|health|épidémie|epidemic|\bvirus\b|hôpital|hospital|vaccin", "health"),
+    (r"\bclimat\b|pollution|environnement|sécheresse|drought", "society"),
 ]
 
 
-def guess_category(text: str) -> str:
+def match_categories(text: str) -> list[str]:
+    """Every taxonomy cue present in the text, most specific first. Empty input stays other."""
+    found: list[str] = []
     for pattern, category in _CATEGORY_HINTS:
-        if re.search(pattern, text, re.I):
-            return category
-    return "other"
+        if category not in found and re.search(pattern, text, re.I):
+            found.append(category)
+    return found or ["other"]
+
+
+def guess_category(text: str) -> str:
+    if re.search(r"restriction", text, re.I) and re.search(r"donn[ée]es|data cent", text, re.I):
+        return "economy"
+    if re.search(r"prime minister|premier ministre", text, re.I) and not re.search(
+        r"sommet|summit|ambassad|treaty|accord", text, re.I
+    ):
+        return "domestic_politics"
+    return match_categories(text)[0]
 
 
 def _fake_answer(user: str) -> dict[str, Any]:

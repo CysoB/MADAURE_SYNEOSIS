@@ -20,7 +20,7 @@ const TOGGLES = { heatmap: true, points: true, arcs: false, zones: false };
 const STATUS_TONE = { active: "green", probation: "cyan", degraded: "amber", retired: "muted" } as const;
 
 export function CommandCenter() {
-  const [since] = useState(() => new Date(Date.now() - 24 * 3600_000).toISOString());
+  const [since] = useState(() => new Date(Date.now() - 7 * 24 * 3600_000).toISOString());
   const kpi = useKpi(7);
   const live = useLiveFeed();
   const sources = useSources();
@@ -65,11 +65,12 @@ export function CommandCenter() {
   const failing = (sources.data ?? []).filter((s) => s.status === "degraded" || s.consecutive_failures > 0);
 
   return (
-    <div className="grid h-full grid-cols-1 gap-3 overflow-y-auto p-3 xl:grid-cols-[1fr_360px] xl:grid-rows-[auto_1fr] xl:overflow-hidden">
-      <Staggered index={0} className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-7 xl:col-span-2">
-        <KpiTile label="Alertes ouvertes" value={alerts.data?.open ?? null} unit="" definition="Alertes au statut nouveau" />
-        <KpiTile label="Investigations récentes" value={investigations.data?.items.length ?? null} unit="" definition="Investigations T2 persistées" />
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden p-3">
+      <Staggered index={0} className="relative z-10 grid shrink-0 grid-cols-2 gap-2 pb-1 sm:grid-cols-3 xl:grid-cols-6">
+        <KpiTile compact label="Alertes ouvertes" value={alerts.data?.open ?? null} unit="" definition="Alertes au statut nouveau" />
+        <KpiTile compact label="Investigations récentes" value={investigations.data?.items.length ?? null} unit="" definition="Investigations T2 persistées" />
         <KpiTile
+          compact
           label="Indicateurs suivis"
           value={(scenarios.data ?? []).reduce((n, s) => n + (s.indicators?.length ?? 0), 0)}
           unit=""
@@ -77,6 +78,7 @@ export function CommandCenter() {
         />
         {(kpi.data?.kpis ?? []).map((k) => (
           <KpiTile
+            compact
             key={k.key}
             label={k.label}
             value={k.value ?? null}
@@ -87,7 +89,12 @@ export function CommandCenter() {
         ))}
       </Staggered>
 
-      <Staggered index={1} className="relative min-h-[420px] overflow-hidden rounded-[12px] border border-line">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="relative flex min-h-[280px] flex-col overflow-hidden rounded-[12px] border border-line">
+        <p className="shrink-0 px-3 py-1.5 text-xs text-muted">
+          7 derniers jours · <span className="font-mono text-cyan">{map.data?.total ?? 0}</span> événements
+        </p>
+        <div className="relative min-h-0 flex-1">
         <OpsMap
           features={map.data?.features ?? []}
           aggregated={map.data?.aggregated}
@@ -96,14 +103,7 @@ export function CommandCenter() {
           autoRotate
           initialZoom={1.4}
         />
-        <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2">
-          <span className="panel px-2.5 py-1 text-xs">
-            <span className="text-muted">Dernières 24 h · </span>
-            <span className="font-mono text-cyan">{map.data?.total ?? 0}</span>
-            <span className="text-muted"> événements</span>
-          </span>
-        </div>
-        <div className="absolute bottom-3 left-3 flex flex-wrap gap-2 text-[11px]">
+        <div className="absolute right-3 bottom-12 left-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2 text-[11px]">
           {(unusual.data ?? []).filter((z) => z.status === "unusual").slice(0, 4).map((z) => (
             <Link key={z.country_code} href={`/map?country=${z.country_code}`} className="panel border-amber/40 px-2 py-1 text-amber">
               <AlertTriangle className="mr-1 inline size-3" />
@@ -111,9 +111,10 @@ export function CommandCenter() {
             </Link>
           ))}
         </div>
-      </Staggered>
+        </div>
+      </div>
 
-      <div className="flex min-h-0 flex-col gap-3">
+      <div className="flex min-h-[240px] flex-col gap-3 overflow-y-auto xl:min-h-0">
         <Staggered index={2} className="min-h-0 flex-[1.4]">
           <Panel title="Fil live" live={live.connected} className="h-full">
             <ul className="h-full space-y-px overflow-y-auto p-1.5">
@@ -146,17 +147,17 @@ export function CommandCenter() {
             <ul className="max-h-36 overflow-y-auto p-1.5 text-xs">
               {(unusual.data ?? []).length === 0 && <Empty>Aucune zone au-dessus du taux de base.</Empty>}
               {(unusual.data ?? []).map((z) => (
-                <li key={z.country_code} className="flex items-center gap-2 px-1.5 py-1">
+                <li key={z.country_code} className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-1.5 py-1">
                   <span className="font-mono text-amber">{z.country_code}</span>
-                  <span className="text-muted">
+                  <span className="min-w-0 text-muted">
                     {z.count} évén. · attendu {formatNumber(z.expected, 1)}
                   </span>
                   {z.status === "insufficient_history" ? (
                     <Tip content={`${formatNumber(z.history_days, 1)} j d'historique : 7 j requis`}>
-                      <Badge className="ml-auto">historique insuffisant</Badge>
+                      <Badge className="col-start-2 max-w-full whitespace-normal">historique insuffisant</Badge>
                     </Tip>
                   ) : (
-                    <Badge tone="amber" className="ml-auto">p = {z.p_value.toExponential(1)}</Badge>
+                    <Badge tone="amber" className="col-start-2 max-w-full">p = {z.p_value.toExponential(1)}</Badge>
                   )}
                 </li>
               ))}
@@ -199,6 +200,7 @@ export function CommandCenter() {
             </div>
           </Panel>
         </Staggered>
+      </div>
       </div>
     </div>
   );

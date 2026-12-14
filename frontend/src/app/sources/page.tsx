@@ -10,7 +10,8 @@ import { api, type SourceOut, unwrap } from "@/lib/api";
 import { ageLabel, formatUtc } from "@/lib/format";
 import { useSources } from "@/lib/queries";
 
-const STATUS_TONE = { active: "green", probation: "cyan", degraded: "amber", retired: "muted" } as const;
+const STATUS_TONE = { active: "green", probation: "cyan", degraded: "amber", retired: "muted", disabled_missing_credentials: "amber" } as const;
+const STATUS_LABEL: Record<string, string> = { disabled_missing_credentials: "désactivé, clé absente" };
 
 type TestResult = { ok: boolean; error?: string | null; items: { title: string; url: string }[] };
 
@@ -121,7 +122,11 @@ function StatusToggle({ source }: { source: SourceOut }) {
 export default function Page() {
   const sources = useSources();
   const client = useQueryClient();
-  const rows = sources.data ?? [];
+  const [filter, setFilter] = useState("");
+  const rows = (sources.data ?? []).filter((source) => {
+    const hay = `${source.name} ${source.id} ${source.status}`.toLowerCase();
+    return hay.includes(filter.trim().toLowerCase());
+  });
   const newsletters = useQuery({
     queryKey: ["newsletters"],
     queryFn: () => unwrap(api.GET("/sources/newsletters" as never)) as Promise<{ id: string; name: string; status: string; channel: string }[]>,
@@ -131,6 +136,9 @@ export default function Page() {
       <AddSource onDone={() => void client.invalidateQueries({ queryKey: ["sources"] })} />
       <Panel title="Newsletters">
         <ul className="space-y-1 p-3 text-xs">
+          <li className="text-[11px] text-faint">
+            L’inscription des newsletters reste manuelle : Kill the Newsletter demande une confirmation par e-mail. Aucune clé n’est inventée pour AIS ; sans clé le signal reste désactivé.
+          </li>
           {(newsletters.data ?? []).map((n) => (
             <li key={n.id} className="flex items-center justify-between gap-2">
               <span>{n.name}</span>
@@ -143,7 +151,17 @@ export default function Page() {
           </li>
         </ul>
       </Panel>
-      <Panel title={`Registre · ${rows.length} sources`}>
+      <Panel
+        title={`Registre · ${rows.length} sources`}
+        actions={
+          <input
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            placeholder="Filtrer une source"
+            className="rounded-md border border-line bg-raised px-2 py-0.5 text-xs"
+          />
+        }
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="text-left text-[10px] tracking-wide text-faint uppercase">
@@ -158,6 +176,7 @@ export default function Page() {
                 <tr key={s.id} className="border-b border-line/60 hover:bg-raised/60">
                   <td className="px-3 py-1.5">
                     <p>{s.name}</p>
+                    <a href={`/events?source=${s.id}`} className="text-[11px] text-cyan hover:underline">événements</a>
                     <p className="font-mono text-[10px] text-faint">
                       {s.id} · {s.language ?? "—"} · {s.country ?? "—"}
                     </p>
@@ -165,7 +184,7 @@ export default function Page() {
                   <td className="px-3 py-1.5 font-mono text-muted">{s.kind}</td>
                   <td className="px-3 py-1.5">
                     <div className="flex flex-wrap gap-1">
-                      <Badge tone={STATUS_TONE[s.status as keyof typeof STATUS_TONE] ?? "muted"}>{s.status}</Badge>
+                      <Badge tone={STATUS_TONE[s.status as keyof typeof STATUS_TONE] ?? "muted"}>{STATUS_LABEL[s.status] ?? s.status}</Badge>
                       {s.fallback_active && <Badge tone="amber">repli actif</Badge>}
                     </div>
                   </td>

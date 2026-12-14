@@ -7,8 +7,9 @@ import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 
 import { api, unwrap } from "@/lib/api";
+import { CORPUS_START } from "@/lib/corpus";
 import { useUi } from "@/lib/store";
-import { ENTITY_TYPES } from "@/lib/taxonomy";
+import { CATEGORIES, ENTITY_TYPES } from "@/lib/taxonomy";
 
 import { NAV } from "./nav";
 
@@ -71,6 +72,18 @@ export function CommandPalette() {
                 >
                   Poser une question…
                 </Command.Item>
+              </Command.Group>
+              <Command.Group heading="Catégories depuis septembre 2026" className="text-[11px] text-faint">
+                {Object.entries(CATEGORIES).map(([key, value]) => (
+                  <Command.Item
+                    key={key}
+                    onSelect={() => go(`/map?cat=${key}&from=${encodeURIComponent(CORPUS_START.toISOString())}`)}
+                    className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-fg data-[selected=true]:bg-cyan/10"
+                  >
+                    <span className="size-2 rounded-full" style={{ background: value.color }} />
+                    {value.label}
+                  </Command.Item>
+                ))}
               </Command.Group>
               {!!entities.data?.items.length && (
                 <Command.Group heading="Entités" className="text-[11px] text-faint">

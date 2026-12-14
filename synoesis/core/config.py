@@ -137,7 +137,7 @@ class Settings(BaseSettings):
 
     # --- API / UI ----------------------------------------------------------------
     api_base_url: str = "http://localhost:28000"
-    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    cors_origins: list[str] = ["http://localhost:3200", "http://127.0.0.1:3200"]
     map_h3_threshold: int = 2000
     outbox_poll_interval_s: float = 5.0
     # Worker: incremental enrichment every N seconds (0 disables it).
@@ -164,7 +164,7 @@ class Settings(BaseSettings):
     ntfy_base_url: str = "https://ntfy.sh"
     ntfy_topic: SecretStr = SecretStr("")
     ntfy_max_per_hour: int = 30
-    app_public_url: str = "http://localhost:3000"
+    app_public_url: str = "http://127.0.0.1:3200"
     alert_cooldown_minutes: int = 360
     alert_interval_s: float = 300.0
     surprise_threshold: float = 0.99
@@ -172,6 +172,9 @@ class Settings(BaseSettings):
     unusual_min_events: int = 3
 
     # --- Newsletters (Kill the Newsletter Atom feeds; URLs are semi-private) --------------
+    translate_on_ingest: bool = True
+    translate_max_per_run: int = 15
+    classify_max_calls: int = 20
     newsletter_feeds: str = ""
     newsletter_stale_days: int = 14
 

@@ -153,9 +153,22 @@ class LangChainProvider:
             span.set_attribute(GEN_AI_OUTPUT_TOKENS, tokens[1])
         budget.record(*tokens)
         parsed = result.get("parsed")
-        if result.get("parsing_error") or not isinstance(parsed, schema):
+        if (result.get("parsing_error") or not isinstance(parsed, schema)) and schema.__name__ == "LLMAnswer":
+            raw = result.get("raw")
+            content = getattr(raw, "content", "") if raw is not None else ""
+            if isinstance(content, str) and content.strip():
+                from synoesis.agents.structured import parse_answer
+
+                repaired, trace = parse_answer(content)
+                if repaired is not None:
+                    log.info("structured output repaired purpose=%s repair=%s", purpose, trace.get("repair"))
+                    parsed = repaired
+        if result.get("parsing_error") and not isinstance(parsed, schema):
             self._record(model, purpose, tokens, started, "error", error="invalid output")
-            raise LLMError(f"invalid structured output: {result.get('parsing_error')}")
+            raise LLMError("invalid structured output")
+        if not isinstance(parsed, schema):
+            self._record(model, purpose, tokens, started, "error", error="invalid output")
+            raise LLMError("invalid structured output")
         self._record(model, purpose, tokens, started, "ok")
         return LLMResult(parsed, tokens[0], tokens[1], model, self.name, time.monotonic() - started)
 

@@ -67,6 +67,95 @@ probabilité : tu recopies les plages fournies. Tu cites les forecast_id. Statut
 hypothesis ou prediction. Réponds uniquement avec l'objet JSON demandé."""
 
 
+def _quantile(probs: list[float], q: float) -> int:
+    total = 0.0
+    for index, weight in enumerate(probs):
+        total += weight
+        if total >= q:
+            return index
+    return max(len(probs) - 1, 0)
+
+
+def kind_shares(probs: list[float], threshold: int) -> dict[str, float]:
+    """Split one issued count distribution into three exclusive shares.
+
+    Escalation is the mass at or above the question threshold. De-escalation is the
+    mass at or below the lower quartile, and only below that threshold. Continuation
+    is whatever remains. A single shared band is not split into three equal parts.
+    """
+    total = sum(probs)
+    if total <= 0:
+        return {"trend": 0.0, "escalation": 0.0, "deescalation": 0.0}
+    weights = [weight / total for weight in probs]
+    level = max(int(threshold), 0)
+    escalation = sum(weights[level:]) if level < len(weights) else 0.0
+    low_cut = _quantile(weights, 0.25)
+    quiet_end = min(low_cut, level - 1) if level > 0 else -1
+    deescalation = sum(weights[: quiet_end + 1]) if quiet_end >= 0 else 0.0
+    trend = max(0.0, 1.0 - escalation - deescalation)
+    shares = {"escalation": escalation, "deescalation": deescalation, "trend": trend}
+    return {kind: round(value, 3) for kind, value in shares.items()}
+
+
+def _forecast_pmf(forecast: Forecast) -> list[float]:
+    distribution = getattr(forecast, "distribution", None) or {}
+    probs = distribution.get("pmf") if isinstance(distribution, dict) else None
+    if not probs:
+        return []
+    return [float(weight) for weight in probs]
+
+
+def _forecast_threshold(forecast: Forecast) -> int | None:
+    details = getattr(forecast, "details", None) or {}
+    raw = details.get("event_threshold") if isinstance(details, dict) else None
+    if raw is None:
+        return None
+    return int(raw)
+
+
+def primary_forecast(forecasts: list[Forecast]) -> Forecast | None:
+    """The operational count question, not a second percentile question on the same country."""
+    usable = [item for item in forecasts if item.forecastable and _forecast_pmf(item) and _forecast_threshold(item) is not None]
+    if not usable:
+        return None
+    plain = [item for item in usable if "p90" not in (item.question_id or "")]
+    return (plain or usable)[0]
+
+
+SHARE_NOTE = (
+    "La probabilité est une part de la distribution déjà émise. "
+    "L'escalade est la masse au-dessus du seuil de la question, "
+    "la désescalade la masse sous le quartile bas et sous ce seuil, "
+    "la poursuite est le reste. Les trois parts ne sont pas égales par construction."
+)
+
+
+def assign_kind_probabilities(drafts: list[ScenarioDraft], forecasts: list[Forecast]) -> bool:
+    chosen = primary_forecast(forecasts)
+    if chosen is None:
+        return False
+    threshold = _forecast_threshold(chosen)
+    assert threshold is not None
+    shares = kind_shares(_forecast_pmf(chosen), threshold)
+    for draft in drafts:
+        share = shares.get(draft.kind)
+        if share is None:
+            continue
+        draft.probability_low = share
+        draft.probability_high = share
+        draft.indicators = [
+            indicator.model_copy(update={"threshold": f"{share:.0%}"})
+            if indicator.name == "prévision active"
+            else indicator.model_copy()
+            for indicator in draft.indicators
+        ]
+        if SHARE_NOTE not in draft.assumptions:
+            draft.assumptions.append(SHARE_NOTE)
+        if str(chosen.id) not in draft.forecast_ids:
+            draft.forecast_ids.append(str(chosen.id))
+    return True
+
+
 def probability_band(forecasts: list[Forecast]) -> tuple[float, float]:
     values = [f.probability for f in forecasts if f.forecastable and f.probability is not None]
     if not values:
@@ -140,7 +229,7 @@ def fallback_scenarios(
                 title=titles[kind],
                 narrative=narratives[kind],
                 assumptions=["Les prévisions émises restent la seule source de probabilité."],
-                indicators=indicators,
+                indicators=[item.model_copy() for item in indicators],
                 probability_low=plo,
                 probability_high=phi,
                 forecast_ids=ids,
@@ -256,14 +345,17 @@ def generate(
             log.warning(
                 "foresight LLM unavailable (%s); using forecast-bound fallback", type(exc).__name__
             )
-    low, high = probability_band(forecasts)
+    separated = assign_kind_probabilities(drafts, forecasts)
+    if not separated:
+        low, high = probability_band(forecasts)
+        for draft in drafts:
+            draft.probability_low, draft.probability_high = clamp_band(
+                draft.probability_low,
+                draft.probability_high,
+                max(0.0, low - 0.15),
+                min(1.0, high + 0.15),
+            )
     for draft in drafts:
-        draft.probability_low, draft.probability_high = clamp_band(
-            draft.probability_low,
-            draft.probability_high,
-            max(0.0, low - 0.15),
-            min(1.0, high + 0.15),
-        )
         draft.forecast_ids = draft.forecast_ids or [str(f.id) for f in forecasts]
     stored: list[Scenario] = []
     for draft, verdict in verify_scenarios(drafts, forecasts, verifier):
@@ -302,3 +394,61 @@ def run_for_countries(
             continue
         counts[country] = len(generate(session, country, provider, verifier))
     return counts
+
+
+def retune_scenarios(session: Session) -> dict[str, int]:
+    """Give every forecasted country three shares of its issued distribution.
+
+    Countries that already have scenarios keep their narratives. The probability
+    columns are replaced. Countries with a forecast and no scenario get the
+    forecast-bound fallback, without a model call.
+    """
+    questions = {row.id: row for row in session.scalars(select(ForecastQuestion))}
+    issued = list(
+        session.scalars(
+            select(Forecast)
+            .where(Forecast.details["mode"].astext == "live", Forecast.forecastable.is_(True))
+            .order_by(Forecast.issued_at.desc())
+        )
+    )
+    latest: dict[str, Forecast] = {}
+    for row in issued:
+        latest.setdefault(row.question_id, row)
+    by_country: dict[str, list[Forecast]] = {}
+    for row in latest.values():
+        question = questions.get(row.question_id)
+        if question is None:
+            continue
+        by_country.setdefault(question.country_code, []).append(row)
+    updated = 0
+    created = 0
+    for country, forecasts in sorted(by_country.items()):
+        chosen = primary_forecast(forecasts)
+        if chosen is None:
+            continue
+        threshold = _forecast_threshold(chosen)
+        assert threshold is not None
+        shares = kind_shares(_forecast_pmf(chosen), threshold)
+        existing = list(session.scalars(select(Scenario).where(Scenario.scope["country"].astext == country)))
+        if not existing:
+            created += len(generate(session, country))
+            continue
+        for row in existing:
+            share = shares.get(row.kind)
+            if share is None:
+                continue
+            row.probability_low = share
+            row.probability_high = share
+            indicators = []
+            for item in row.indicators or []:
+                packed = dict(item)
+                if packed.get("name") == "prévision active":
+                    packed["threshold"] = f"{share:.0%}"
+                indicators.append(packed)
+            row.indicators = indicators
+            assumptions = list(row.assumptions or [])
+            if SHARE_NOTE not in assumptions:
+                assumptions.append(SHARE_NOTE)
+            row.assumptions = assumptions
+            updated += 1
+    return {"updated": updated, "created": created}

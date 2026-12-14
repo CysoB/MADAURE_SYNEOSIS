@@ -6,6 +6,7 @@ import { useRef } from "react";
 import { CategoryBadge, ConfirmationBadge } from "@/components/ui/badges";
 import { Empty } from "@/components/ui/primitives";
 import type { EventOut } from "@/lib/api";
+import { isMajor } from "@/lib/corpus";
 import { formatUtc, isFresh } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +46,9 @@ export function EventList({ events, selected, onSelect }: {
               </span>
               <span className="flex items-center gap-2">
                 <CategoryBadge value={ev.category} />
+                {isMajor(ev.confirmation_level, ev.independent_origins) && (
+                  <span className="font-mono text-[10px] text-cyan">majeur</span>
+                )}
                 <ConfirmationBadge level={ev.confirmation_level} origins={ev.independent_origins} />
                 <span className="ml-auto truncate font-mono text-[10px] text-faint">
                   {ev.place_name ?? ev.country_code ?? "—"} · {formatUtc(ev.event_time ?? ev.first_reported_at)}

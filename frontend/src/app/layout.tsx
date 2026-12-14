@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   title: "MADAURE SYNOESIS",
   description: "Plateforme OSINT multi-agentique et prospective (prototype)",
   robots: { index: false, follow: false },
+  icons: { icon: "/favicon.svg" },
+  applicationName: "Madaure Syneosis",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

@@ -33,7 +33,7 @@ Puis lire seulement les lignes indiquées. Le graphe date d'avant les fichiers v
 
 ## Ce qui tourne
 
-Services de données Docker du projet, ports liés à `127.0.0.1` : Postgres `25432`, MinIO `29000`, Redis `26379`, Weaviate `28080`. API uvicorn native : `127.0.0.1:28000`, version `0.3.0`. Front Next : `http://localhost:3000` (voir D42).
+Services de données Docker du projet, ports liés à `127.0.0.1` : Postgres `25432`, MinIO `29000`, Redis `26379`, Weaviate `28080`. API uvicorn native : `127.0.0.1:28000`, version `0.3.0`. Front Next : `http://127.0.0.1:3200` (voir D44).
 
 Chiffres relevés le 13 décembre 2026 :
 
@@ -54,7 +54,7 @@ Chiffres relevés le 13 décembre 2026 :
 
 ## Front vérifié
 
-Ouvrir `http://localhost:3000`, pas `http://127.0.0.1:3000` (ce dernier est QA Agent RAG, conteneur `qa-frontend`).
+Ouvrir `http://127.0.0.1:3200`. Le port 3000 appartient à QA Agent RAG (`qa-frontend`) : `localhost:3000` et `127.0.0.1:3000` ne sont pas SYNOESIS.
 
 Parcours contrôlé : Command Center (28 alertes, 15 indicateurs, globe, fil live), Prospective (9 questions, scores Brier, 9 scénarios), Alertes (filtre, ntfy connecté, passage en `read`), Carte (couches avions, navires, IODA, détroits, 108 points, 28 signaux), Watchlists (3 listes), Sources (newsletters et registre), Investigations (plan à six agents, formulaire). `pnpm typecheck` et `pnpm lint` étaient verts avant les derniers ajustements de cloche et de preuves ; relancer `pnpm typecheck` et `pnpm lint` au début de la reprise.
 

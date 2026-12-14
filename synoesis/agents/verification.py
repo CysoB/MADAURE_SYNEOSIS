@@ -127,7 +127,15 @@ class Verifier:
     def check(self, claim: T2Claim, evidence: dict[str, Evidence]) -> ClaimCheck:
         cited = [evidence[i] for i in claim.evidence_ids if i in evidence]
         if not cited or len(cited) != len(claim.evidence_ids):
-            return ClaimCheck(claim, "unsupported", 0, ["cites evidence that was not provided"])
+            missing = [item for item in claim.evidence_ids if item not in evidence]
+            state = "invalid_reference" if missing else "insufficient"
+            checked = claim.model_copy(
+                update={
+                    "verdict": "unsupported",
+                    "note": f"{state}: cited evidence was not collected ({', '.join(missing) or 'none'})",
+                }
+            )
+            return ClaimCheck(checked, "unsupported", 0, [checked.note or state])
         verdict, why = self._support(claim, cited)
         reasons = [why]
         origins = max(

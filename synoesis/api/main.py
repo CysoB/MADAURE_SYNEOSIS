@@ -14,15 +14,20 @@ from prometheus_client import make_asgi_app
 from synoesis.api.routes import (
     admin,
     alerts,
+    analysis,
     analytics,
     ask,
+    dashboard,
     documents,
     entities,
     events,
     forecasts,
     health,
+    hypergraph,
     investigations,
+    reading,
     scenarios,
+    search,
     signals,
     sources,
     stream,
@@ -39,6 +44,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     setup_logging(settings.log_level)
     setup_telemetry("synoesis-api", settings)
+    if settings.env != "test":
+        import threading
+
+        def warm() -> None:
+            try:
+                from synoesis.api.deps import get_qa_service
+
+                get_qa_service().agent.retriever.embedder.embed(["synoesis"])
+            except Exception:
+                return
+
+        threading.Thread(target=warm, daemon=True, name="embedder-warm").start()
     yield
 
 
@@ -77,17 +94,22 @@ async def latency(
 
 for module in (
     health,
+    hypergraph,
     sources,
     documents,
     ask,
     events,
     entities,
     analytics,
+    dashboard,
     stream,
     admin,
     investigations,
+    reading,
+    analysis,
     forecasts,
     scenarios,
+    search,
     watchlists,
     alerts,
     signals,

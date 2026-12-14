@@ -30,16 +30,14 @@ make ingest-once                # collecte, traitement, projection Weaviate
 make enrich                     # entités, assertions, événements, graphe (incrémental)
 make api                        # API sur http://127.0.0.1:28000 (autre terminal)
 cd frontend && pnpm install && cd ..
-make front                      # front sur http://localhost:3000 (autre terminal)
-                                 # sous Windows, ouvrir localhost et non 127.0.0.1:3000
-                                 # si un autre projet publie déjà ce port en IPv4
+make front                      # front sur http://127.0.0.1:3200 (autre terminal)
 ```
 
 `frontend/.env.local` ne contient que `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:28000` : aucune clé n'atteint le navigateur.
 
 | Service | URL locale |
 |---|---|
-| Front (Next.js) | http://localhost:3000 |
+| Front (Next.js) | http://127.0.0.1:3200 |
 | API (FastAPI, `/docs`, `/metrics`) | http://127.0.0.1:28000 |
 | Console MinIO | http://127.0.0.1:29001 |
 | Neo4j (profil `graph`) | http://127.0.0.1:27474 |

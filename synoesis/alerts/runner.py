@@ -91,17 +91,37 @@ def collect_candidates(session: Session, watchlist: Watchlist, since: datetime) 
             title=event.title,
             lon=lon,
             lat=lat,
+            entity_ids=[str(item) for item in (event.entity_ids or [])],
+            confidence=event.confidence,
         ):
             continue
+        from synoesis.alerts.severity import confidence_of, severity_of, urgency_of
+
         out.append(
             Candidate(
                 rule="new_event",
-                severity="warning" if event.category == "political_violence" else "info",
+                severity=severity_of(
+                    category=event.category,
+                    confirmation=event.confirmation_level,
+                    origins=event.independent_origins or 0,
+                    contradictions=event.contradiction_count or 0,
+                ),
                 dedup_key=f"event:{watchlist.id}:{event.id}",
-                group_key=f"{watchlist.id}:{event.country_code}:{event.category}",
+                group_key=f"event:{event.id}",
                 title=event.title,
-                body=f"Nouvel événement suivi ({event.country_code or 'zone'}).",
-                payload={"event_id": str(event.id)},
+                body=(
+                    f"{event.title}. Pays {event.country_code or 'non établi'}. "
+                    f"{event.independent_origins or 0} origine(s) indépendante(s). "
+                    f"Confirmation {event.confirmation_level}."
+                ),
+                payload={
+                    "event_id": str(event.id),
+                    "country": event.country_code,
+                    "category": event.category,
+                    "confidence": confidence_of(event.confirmation_level, event.independent_origins or 0),
+                    "urgency": urgency_of(event.last_reported_at or event.first_reported_at),
+                    "reason": "Événement retenu par la zone, les entités ou les mots-clés de la watchlist.",
+                },
             )
         )
     updates = session.execute(

@@ -18,6 +18,7 @@ export const contextParsers = {
   dateField: parseAsStringLiteral(["event", "published"] as const).withDefault("event"),
   entity: parseAsString,
   event: parseAsString,
+  id: parseAsString,
 };
 
 export function useAnalystContext() {

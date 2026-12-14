@@ -125,6 +125,28 @@ def _run_one(
                 for claim in enricher.enrich_claims(session, document, stats, tokens_left):
                     with tracer.start_as_current_span("enrich.event"):
                         enricher.attach(session, claim, stats)
+                _translate_new(session, document, stats)
     except Exception as exc:
         log.exception("enrichment failed for %s", doc_id)
         stats.errors.append(f"{doc_id}: {type(exc).__name__}: {str(exc)[:160]}")
+
+
+def _translate_new(session, document: Document, stats: EnrichStats) -> None:
+    """Interface languages only, and only up to the per-run cap. Original text stays."""
+    from synoesis.core.config import get_settings
+
+    settings = get_settings()
+    if not settings.translate_on_ingest or stats.translations >= settings.translate_max_per_run:
+        return
+    language = (document.language or "").lower()
+    if language.startswith("fr"):
+        return
+    from synoesis.analysis.translate import BudgetExceeded, LLMError, ensure_translation
+
+    try:
+        rendered = ensure_translation(session, document, settings, "fr")
+    except (LLMError, BudgetExceeded):
+        stats.errors.append(f"{document.id}: translation unavailable")
+        return
+    if rendered.get("translated"):
+        stats.translations += 1

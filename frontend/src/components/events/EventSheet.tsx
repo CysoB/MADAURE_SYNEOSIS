@@ -1,15 +1,17 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, MapPin, X } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 
 import { CategoryBadge, ConfirmationBadge, EpistemicBadge } from "@/components/ui/badges";
 import { ThreeDates } from "@/components/ui/dates";
 import { Badge, Button, Empty, ExternalLink } from "@/components/ui/primitives";
-import { api, unwrap } from "@/lib/api";
+import { API_BASE, api, unwrap } from "@/lib/api";
 import { formatUtc } from "@/lib/format";
-import { ENTITY_TYPES } from "@/lib/taxonomy";
+import { useUi } from "@/lib/store";
+import { ENTITY_TYPES, category } from "@/lib/taxonomy";
 
 const PRECISION: Record<string, string> = {
   point: "point exact",
@@ -25,10 +27,32 @@ const HISTORY: Record<string, string> = {
   contradiction: "Contradiction détectée",
 };
 
+type Reading = {
+  tones: { source_name: string; language: string | null; tone: string; score: number; claims: number }[];
+  cross_category: { event_id: string; title: string; category: string }[];
+  comparison?: { note: string; shared_entities: string[]; divergent_tones: boolean; arguments: string[] };
+};
+
+const TONE: Record<string, string> = {
+  negative: "critique",
+  positive: "favorable",
+  mixed: "partagé",
+  neutral: "neutre",
+};
+
 export function EventSheet({ id, onClose }: { id: string; onClose: () => void }) {
+  const locale = useUi((s) => s.locale);
   const { data: ev, isLoading, error } = useQuery({
     queryKey: ["event", id],
     queryFn: () => unwrap(api.GET("/events/{event_id}", { params: { path: { event_id: id } } })),
+  });
+  const reading = useQuery({
+    queryKey: ["reading", id],
+    queryFn: async (): Promise<Reading> => {
+      const response = await fetch(`${API_BASE}/events/${id}/reading`);
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json();
+    },
   });
 
   return (
@@ -38,6 +62,8 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
           {ev && (
             <div className="flex flex-wrap items-center gap-1.5">
               <CategoryBadge value={ev.category} />
+              {(ev as { category_status?: string }).category_status ? <Badge>{(ev as { category_status?: string }).category_status}</Badge> : null}
+              {(ev as { lexical_category?: string }).lexical_category ? <Badge>lexical {(ev as { lexical_category?: string }).lexical_category}</Badge> : null}
               <ConfirmationBadge level={ev.confirmation_level} origins={ev.independent_origins} />
               <EpistemicBadge status={ev.epistemic_status} />
               {ev.contradiction_count > 0 && (
@@ -71,6 +97,7 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
           <ThreeDates
             dates={{ event_time: ev.event_time, published_at: ev.first_reported_at, collected_at: ev.created_at }}
           />
+          <p className="font-mono text-[11px] text-faint">Détection {formatUtc(ev.created_at)} · dernière mise à jour {formatUtc(ev.updated_at)}</p>
 
           <section className="space-y-1.5">
             <h3 className="text-[11px] tracking-wide text-muted uppercase">
@@ -87,6 +114,7 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
                   {group.documents.map((d) => (
                     <li key={d.id} className="text-xs">
                       <ExternalLink href={d.url}>{d.title}</ExternalLink>
+                      <TranslationLine documentId={d.id} language={d.language} locale={locale} />
                       <span className="ml-1 font-mono text-[10px] text-faint">
                         {d.source_name} · {d.reliability} · {formatUtc(d.published_at)}
                       </span>
@@ -106,6 +134,40 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
                   <p className="my-1 font-mono text-[10px] text-red">contredit (score {c.score.toFixed(2)})</p>
                   <p>« {c.text_b} »</p>
                 </div>
+              ))}
+            </section>
+          )}
+
+          {reading.data && (reading.data.tones.length > 0 || reading.data.cross_category.length > 0) && (
+            <section className="space-y-1.5">
+              <h3 className="text-[11px] tracking-wide text-muted uppercase">Lecture des sources · inférence lexicale</h3>
+              {reading.data.tones.map((row) => (
+                <p key={row.source_name} className="text-xs">
+                  {row.source_name}
+                  <span className="text-faint"> · {row.language ?? "?"} · </span>
+                  <span className="text-cyan">{TONE[row.tone] ?? row.tone}</span>
+                  <span className="font-mono text-[10px] text-faint"> {row.score.toFixed(2)} · {row.claims} assertion(s)</span>
+                </p>
+              ))}
+              {reading.data.comparison && (
+                <p className="text-[11px] text-faint">
+                  {reading.data.comparison.note}
+                  {reading.data.comparison.divergent_tones ? " Les sources n'ont pas le même ton." : ""}
+                  {reading.data.comparison.arguments.length > 0
+                    ? ` Arguments cités : ${reading.data.comparison.arguments.slice(0, 3).join(" · ")}`
+                    : ""}
+                </p>
+              )}
+              <Link href={`/correlations?event=${id}`} className="block text-xs text-cyan hover:underline">
+                Voir les corrélations de cet événement
+              </Link>
+              <Link href={`/media?event=${id}`} className="block text-xs text-cyan hover:underline">
+                Comparer les sources
+              </Link>
+              {reading.data.cross_category.map((link) => (
+                <Link key={link.event_id} href={`/events?event=${link.event_id}`} className="block text-xs text-cyan hover:underline">
+                  {category(link.category).label} · {link.title}
+                </Link>
               ))}
             </section>
           )}
@@ -166,5 +228,37 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
         </div>
       )}
     </aside>
+  );
+}
+
+function TranslationLine({ documentId, language, locale }: { documentId: string; language: string | null; locale: "fr" | "en" }) {
+  const client = useQueryClient();
+  const [shown, setShown] = useState<{ title: string; summary: string } | null>(null);
+  const same = (language ?? "").toLowerCase().startsWith(locale);
+  const translate = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`${API_BASE}/documents/${documentId}/translate?lang=${locale}`, { method: "POST" });
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json() as Promise<{ title: string; summary: string; translated: boolean }>;
+    },
+    onSuccess: (data) => {
+      setShown({ title: data.title, summary: data.summary });
+      void client.invalidateQueries({ queryKey: ["event"] });
+    },
+  });
+  if (same) return null;
+  return (
+    <span className="mt-0.5 block">
+      <button type="button" className="text-[10px] text-cyan" onClick={() => translate.mutate()} disabled={translate.isPending}>
+        {translate.isPending ? "Traduction…" : `Traduire en ${locale === "fr" ? "français" : "anglais"}`}
+      </button>
+      {shown && (
+        <span className="mt-0.5 block text-[11px] text-muted">
+          {shown.title}
+          {shown.summary ? ` — ${shown.summary}` : ""}
+        </span>
+      )}
+      {translate.isError && <span className="block text-[10px] text-amber">Traduction indisponible. Le titre original est conservé.</span>}
+    </span>
   );
 }

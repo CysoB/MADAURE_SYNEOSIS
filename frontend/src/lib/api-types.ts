@@ -1554,6 +1554,8 @@ export interface components {
             start: string;
             /** Count */
             count: number;
+            /** Widely reported, or confirmed by at least three independent origins. */
+            major?: number;
         };
         /** IngestRequest */
         IngestRequest: {

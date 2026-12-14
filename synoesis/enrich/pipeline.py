@@ -137,6 +137,7 @@ class EnrichStats:
     contradictions: int = 0
     cached: int = 0
     rejected: int = 0
+    translations: int = 0
     errors: list[str] = field(default_factory=list)
 
 

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Schemas } from "@/lib/api";
 
 import { basemapFromEnv } from "./basemap";
-import { type LayerToggles, type MapArc, type MapFeature, type SignalFeature, buildLayers } from "./layers";
+import { type HeatBand, type LayerToggles, type MapArc, type MapFeature, type SignalFeature, buildLayers } from "./layers";
 
 export type ViewChange = { bbox: string; zoom: number };
 
@@ -18,6 +18,7 @@ type Props = {
   features: MapFeature[];
   aggregated?: boolean;
   heat?: Schemas["HeatPoint"][];
+  bands?: HeatBand[];
   arcs?: MapArc[];
   toggles: LayerToggles;
   autoRotate?: boolean;
@@ -42,6 +43,7 @@ export function OpsMap({
   features,
   aggregated = false,
   heat = [],
+  bands = [],
   arcs = [],
   toggles,
   autoRotate = false,
@@ -56,13 +58,15 @@ export function OpsMap({
   const mapRef = useRef<MapLibreMap | null>(null);
   const overlay = useRef<MapboxOverlay | null>(null);
   const viewCallback = useRef(onViewChange);
+  const pickCallback = useRef(onPick);
   const [ready, setReady] = useState(false);
   const [pulse, setPulse] = useState(0);
   const reduced = useReducedMotion();
 
   useEffect(() => {
     viewCallback.current = onViewChange;
-  }, [onViewChange]);
+    pickCallback.current = onPick;
+  }, [onViewChange, onPick]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -103,6 +107,16 @@ export function OpsMap({
       map.on("moveend", () => {
         if (map) viewCallback.current?.({ bbox: bboxOf(map), zoom: map.getZoom() });
       });
+      map.on("click", (event) => {
+        const picked = overlay.current?.pickObject({
+          x: event.point.x,
+          y: event.point.y,
+          radius: 8,
+        });
+        const object = picked?.object as { source_id?: string; properties?: { id?: string } } | undefined;
+        const id = object?.source_id || object?.properties?.id;
+        if (id) pickCallback.current?.(id);
+      });
     })();
     return () => {
       disposed = true;
@@ -111,6 +125,19 @@ export function OpsMap({
       map?.remove();
     };
   }, [initialZoom, interactive]);
+
+  // The globe is created before the flex layout settles. Without resize(), it stays
+  // pinned to a corner of a container that later grows. A CSS transform on an
+  // ancestor (entrance animation) has the same effect, so the map sits in a plain div.
+  useEffect(() => {
+    const el = container.current;
+    const map = mapRef.current;
+    if (!ready || !el || !map) return;
+    const observer = new ResizeObserver(() => map.resize());
+    observer.observe(el);
+    map.resize();
+    return () => observer.disconnect();
+  }, [ready]);
 
   // Slow rotation of the globe (Command Center), paused while the user interacts.
   useEffect(() => {
@@ -154,9 +181,9 @@ export function OpsMap({
 
   useEffect(() => {
     overlay.current?.setProps({
-      layers: buildLayers({ features, aggregated, heat, arcs, toggles, pulse, selected, onPick, signals }),
+      layers: buildLayers({ features, aggregated, heat, bands, arcs, toggles, pulse, selected, onPick, signals }),
     });
-  }, [features, aggregated, heat, arcs, toggles, pulse, selected, onPick, signals, ready]);
+  }, [features, aggregated, heat, bands, arcs, toggles, pulse, selected, onPick, signals, ready]);
 
   // MapLibre sets `position: relative` on its container: size it from a positioned wrapper.
   return (

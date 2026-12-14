@@ -38,10 +38,16 @@ Category = Literal[
     "political_violence",
     "protest",
     "diplomacy",
+    "domestic_politics",
+    "defense",
     "economy",
+    "energy",
+    "technology",
     "natural_disaster",
     "cyber",
+    "sport",
     "health",
+    "society",
     "other",
 ]
 CATEGORIES: tuple[str, ...] = Category.__args__  # type: ignore[attr-defined]
@@ -59,8 +65,10 @@ For each claim:
 - quote: an EXACT, contiguous excerpt (max 300 characters) of the chunk that states the
   claim, copied character for character;
 - chunk_id: the `id` of the chunk containing the quote, copied exactly;
-- category: one of political_violence, protest, diplomacy, economy, natural_disaster,
-  cyber, health, other.
+- category: one of political_violence, protest, diplomacy, domestic_politics, defense,
+  economy, energy, technology, natural_disaster, cyber, sport, health, society, other.
+  Choose from the claim's content, not from a single keyword in the title. A claim may
+  sit in the closest single category.
 Skip opinions, forecasts and background facts. If nothing qualifies, return no claims."""
 
 

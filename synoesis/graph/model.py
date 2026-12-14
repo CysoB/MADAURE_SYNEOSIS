@@ -7,7 +7,14 @@ from datetime import datetime
 from typing import Any, Literal
 
 NodeKind = Literal["entity", "event"]
-RELATION_TYPES = ("participant_in", "located_in", "co_mentioned", "related_event", "claim")
+RELATION_TYPES = (
+    "participant_in",
+    "located_in",
+    "co_mentioned",
+    "related_event",
+    "claim",
+    "stance",
+)
 
 
 @dataclass(frozen=True)

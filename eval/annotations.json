@@ -1,0 +1,26 @@
+{
+  "annotator": "lecture manuelle des titres, 13 et 14 décembre 2026. Les 7 derniers titres ont été ajoutés après la révision des règles, sans nouveau réglage.",
+  "classification": [
+    {"event_id": "5818def5-8fc5-41e1-a08e-ef6288483aaa", "category": "natural_disaster", "note": "séisme nommé dans le titre"},
+    {"event_id": "d0235cdf-193e-4f8e-a6da-71df81694aed", "category": "economy", "note": "restrictions et secteur des centres de données"},
+    {"event_id": "2bb14480-39fd-48a0-ba39-11a77d325bb6", "category": "political_violence", "note": "offensive et civils"},
+    {"event_id": "0c79e608-8638-4c74-8af2-8b857f1730c7", "category": "other", "note": "déflagration dans une usine, pas un conflit établi par le titre"},
+    {"event_id": "81e3e58e-d7b3-4901-8777-ccc0a510391e", "category": "natural_disaster", "note": "secousse sismique"},
+    {"event_id": "9f440dde-a6a3-410b-bc41-f7a8599f6c6b", "category": "domestic_politics", "note": "décision de la mairie"},
+    {"event_id": "8908a8df-e2b5-4779-8617-c30ef96c9a98", "category": "political_violence", "note": "attaque décrite dans le titre"},
+    {"event_id": "f0b3145f-75fc-4da2-b341-eb74fe58bfb6", "category": "domestic_politics", "note": "vision intérieure du premier ministre"},
+    {"event_id": "276d5e79-e47a-4971-81f0-ab5934d2c1f6", "category": "sport", "note": "combat de boxe"},
+    {"event_id": "89296644-bc0b-4e21-b63e-1c9c00e2e0b9", "category": "domestic_politics", "note": "mobilisation syndicale à Niamey"},
+    {"event_id": "19967390-3b65-48f8-8b77-c7fc460e1552", "category": "sport", "note": "tirage de la Coupe du monde féminine"},
+    {"event_id": "1b46f492-8dc9-4525-bae7-fd35a5b65c49", "category": "sport", "note": "slalom de ski"},
+    {"event_id": "cab4ddaf-e195-4325-a5d2-e603ebacfea6", "category": "other", "note": "anniversaire d'un restaurant"},
+    {"event_id": "620def33-6826-411d-b502-4c1d2eb25b12", "category": "sport", "note": "propos d'un footballeur"},
+    {"event_id": "a4252083-589e-4063-a49c-2ef6c229e5a7", "category": "economy", "note": "budget de la sécurité sociale"},
+    {"event_id": "2a0d51f3-6122-45ec-8919-4a3c685059a7", "category": "political_violence", "note": "agression décrite dans le titre"},
+    {"event_id": "0f3e68cf-bbb1-42c1-8401-724cdf0342f0", "category": "health", "note": "inauguration d'un centre hospitalier"}
+  ],
+  "search": [
+    {"query": "Mali", "must_contain": "mali"},
+    {"query": "séisme", "must_contain": "séisme"}
+  ]
+}

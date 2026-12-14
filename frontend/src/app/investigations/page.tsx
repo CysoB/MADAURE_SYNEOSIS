@@ -1,11 +1,11 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { API_BASE, api, unwrap } from "@/lib/api";
+import { useAnalystContext } from "@/lib/context";
 import { readSse } from "@/lib/sse";
 
 type Investigation = {
@@ -18,14 +18,17 @@ type Investigation = {
   steps?: { kind: string; data?: Record<string, unknown> }[];
   result?: {
     answer?: string;
-    claims?: { text: string; verdict?: string; epistemic_status: string }[];
+    claims?: { text: string; verdict?: string; epistemic_status: string; note?: string }[];
+    removed_claims?: { text: string; verdict?: string; note?: string; evidence_ids?: string[] }[];
     evidence?: { id: string; text: string; kind?: string }[];
   } | null;
 };
 
+const OPEN_INVESTIGATION = "synoesis.investigation";
+
 function InvestigationsView() {
-  const params = useSearchParams();
-  const selected = params.get("id");
+  const [ctx, setCtx] = useAnalystContext();
+  const selected = ctx.id;
   const client = useQueryClient();
   const [question, setQuestion] = useState("Compare la situation sécuritaire au Mali et au Niger depuis un mois");
   const [liveSteps, setLiveSteps] = useState<Investigation["steps"]>([]);
@@ -39,6 +42,7 @@ function InvestigationsView() {
     enabled: !!selected,
     queryFn: () =>
       unwrap(api.GET("/investigations/{investigation_id}" as never, { params: { path: { investigation_id: selected } } } as never)) as Promise<Investigation>,
+    refetchInterval: (query) => (query.state.data?.status === "running" ? 2_000 : false),
   });
   const start = useMutation({
     mutationFn: async () => {
@@ -48,26 +52,42 @@ function InvestigationsView() {
       return created.id;
     },
     onSuccess: (id) => {
+      sessionStorage.setItem(OPEN_INVESTIGATION, id);
+      void setCtx({ id });
       void client.invalidateQueries({ queryKey: ["investigations"] });
-      window.history.replaceState(null, "", `/investigations?id=${id}`);
     },
   });
+
+  useEffect(() => {
+    if (selected) {
+      sessionStorage.setItem(OPEN_INVESTIGATION, selected);
+      return;
+    }
+    const stored = sessionStorage.getItem(OPEN_INVESTIGATION);
+    if (stored) void setCtx({ id: stored });
+  }, [selected, setCtx]);
 
   useEffect(() => {
     if (!selected) return;
     const abort = new AbortController();
     void (async () => {
-      const response = await fetch(`${API_BASE}/investigations/${selected}/stream?replay_delay_ms=120`, {
-        signal: abort.signal,
-      });
-      const collected: NonNullable<Investigation["steps"]> = [];
-      for await (const message of readSse(response)) {
-        if (message.event === "done") {
-          void client.invalidateQueries({ queryKey: ["investigation", selected] });
-          break;
+      try {
+        const response = await fetch(`${API_BASE}/investigations/${selected}/stream?replay_delay_ms=0`, {
+          signal: abort.signal,
+        });
+        if (!response.ok) return;
+        const collected: NonNullable<Investigation["steps"]> = [];
+        for await (const message of readSse(response)) {
+          if (abort.signal.aborted) return;
+          if (message.event === "done") {
+            void client.invalidateQueries({ queryKey: ["investigation", selected] });
+            break;
+          }
+          collected.push({ kind: message.event, data: message.data as Record<string, unknown> });
+          setLiveSteps([...collected]);
         }
-        collected.push({ kind: message.event, data: message.data as Record<string, unknown> });
-        setLiveSteps([...collected]);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
       }
     })();
     return () => abort.abort();
@@ -78,6 +98,7 @@ function InvestigationsView() {
     [liveSteps, detail.data?.steps],
   );
   const claims = detail.data?.result?.claims ?? [];
+  const removed = detail.data?.result?.removed_claims ?? [];
   const agents = useMemo(() => {
     const names = ["supervisor", "research", "correlation", "foresight", "reporter", "verifier"];
     return names.map((name) => ({
@@ -87,7 +108,7 @@ function InvestigationsView() {
   }, [steps]);
 
   return (
-    <div className="grid h-full grid-cols-1 gap-3 overflow-hidden p-3 lg:grid-cols-[240px_minmax(0,1fr)_280px]">
+    <div className="grid h-full min-h-0 grid-cols-1 gap-3 overflow-y-auto p-3 lg:grid-cols-[minmax(0,240px)_minmax(0,1fr)_minmax(0,280px)] lg:overflow-hidden">
       <Panel title="Plan" className="min-h-0 overflow-y-auto">
         <form
           className="space-y-2 p-2"
@@ -148,6 +169,23 @@ function InvestigationsView() {
                   </li>
                 ))}
               </ul>
+              {removed.length > 0 && (
+                <section className="space-y-2">
+                  <h2 className="text-[11px] text-muted">Assertions retirées</h2>
+                  {removed.map((claim, i) => (
+                    <article key={i} className="rounded-lg border border-line px-2.5 py-2 text-sm">
+                      <Badge tone="red">{claim.verdict ?? "unsupported"}</Badge>
+                      <p className="mt-1">{claim.text}</p>
+                      <p className="mt-1 text-[11px] text-faint">
+                        {(claim.evidence_ids ?? []).some((id) => !(detail.data?.result?.evidence ?? []).some((item) => item.id === id))
+                          ? "Référence invalide : la preuve citée n'est pas dans les preuves collectées."
+                          : claim.note || "Preuve insuffisante ou non vérifiable."}
+                      </p>
+                      {claim.note && <p className="mt-1 text-[11px] text-faint">{claim.note}</p>}
+                    </article>
+                  ))}
+                </section>
+              )}
             </>
           )}
         </div>

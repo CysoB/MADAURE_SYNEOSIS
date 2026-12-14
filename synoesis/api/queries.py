@@ -6,10 +6,10 @@ from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import HTTPException, Query
-from sqlalchemy import ColumnElement, Select, func, or_
+from sqlalchemy import ColumnElement, Select, func, or_, select
 
 from synoesis.api.schemas import EntityOut, EventOut
-from synoesis.core.models import Entity, Event
+from synoesis.core.models import Claim, Document, Entity, Event
 
 DateField = Literal["event", "published"]
 
@@ -50,6 +50,8 @@ class EventFilters:
         date_to: datetime | None = None,
         date_field: DateField = "event",
         q: str | None = Query(None, max_length=200),
+        source_id: str | None = Query(None),
+        tone: str | None = Query(None),
     ) -> None:
         self.bbox = bbox
         self.country = country or []
@@ -59,6 +61,8 @@ class EventFilters:
         self.date_to = date_to
         self.date_field: DateField = date_field
         self.q = q
+        self.source_id = source_id
+        self.tone = tone
 
     def apply(self, query: Select[Any]) -> Select[Any]:
         ref = event_ref_date(self.date_field)
@@ -75,6 +79,15 @@ class EventFilters:
             query = query.where(ref >= self.date_from)
         if self.date_to:
             query = query.where(ref <= self.date_to)
+        if self.source_id:
+            linked = (
+                select(Claim.event_id)
+                .join(Document, Document.id == Claim.document_id)
+                .where(Document.source_id == self.source_id, Claim.event_id.is_not(None))
+            )
+            query = query.where(Event.id.in_(linked))
+        if self.tone:
+            query = query.where(Event.tone == self.tone)
         if self.q:
             pattern = f"%{self.q}%"
             query = query.where(or_(Event.title.ilike(pattern), Event.description.ilike(pattern)))
@@ -87,6 +100,9 @@ def event_out(ev: Event, lat: float | None, lon: float | None) -> EventOut:
         title=ev.title,
         description=ev.description,
         category=ev.category,
+        lexical_category=ev.lexical_category,
+        llm_category=ev.llm_category,
+        category_status=ev.category_status,
         place_name=ev.place_name,
         country_code=ev.country_code,
         precision=ev.precision,

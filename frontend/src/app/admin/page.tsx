@@ -8,9 +8,10 @@ import { CanvasRenderer } from "echarts/renderers";
 import { useEffect, useMemo, useRef } from "react";
 
 import { KpiTile } from "@/components/ui/kpi";
-import { Badge, Empty, Panel } from "@/components/ui/primitives";
-import { api, unwrap } from "@/lib/api";
+import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
+import { API_BASE, api, unwrap } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
+import { useUi } from "@/lib/store";
 
 echarts.use([BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
 
@@ -56,8 +57,30 @@ export default function Page() {
     refetchInterval: 30_000,
   });
   const u = usage.data;
+  const quality = useQuery({
+    queryKey: ["quality"],
+    queryFn: async () => {
+      const response = await fetch(`${API_BASE}/quality`);
+      if (!response.ok) throw new Error(String(response.status));
+      return response.json() as Promise<{ notes: string; metrics: null | { classification?: { lexical_precision?: number | null; llm_precision?: number | null }; investigations?: { mean_faithfulness?: number | null; t2_zero?: { faithfulness?: number | null; removed?: { text: string; note?: string | null; missing_evidence?: string[] }[] } } } }>;
+    },
+  });
+  const locale = useUi((s) => s.locale);
+  const setLocale = useUi((s) => s.setLocale);
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3">
+      <Panel title="Langue">
+        <div className="flex flex-wrap items-center gap-2 p-3 text-xs">
+          {(["fr", "en"] as const).map((code) => (
+            <Button key={code} tone={locale === code ? "primary" : "ghost"} onClick={() => setLocale(code)}>
+              {code === "fr" ? "Français" : "English"}
+            </Button>
+          ))}
+          <p className="text-muted">
+            La préférence change la navigation. Les titres et citations des sources restent dans leur langue d&apos;origine.
+          </p>
+        </div>
+      </Panel>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <KpiTile label="Jetons aujourd'hui" value={u?.used_today ?? null} unit="jetons" definition="Somme des jetons LLM (entrée + sortie) depuis minuit UTC." />
         <KpiTile
@@ -105,6 +128,30 @@ export default function Page() {
               ))}
             </tbody>
           </table>
+        </div>
+      </Panel>
+      <Panel title="Qualité analytique">
+        <div className="space-y-1 p-3 text-xs">
+          {!quality.data?.metrics && <p className="text-faint">{quality.data?.notes ?? "Évaluation en cours de lecture."}</p>}
+          {quality.data?.metrics && (
+            <>
+              <p>Précision lexicale sur le jeu annoté : {quality.data.metrics.classification?.lexical_precision ?? "—"}</p>
+              <p>Précision du modèle : {quality.data.metrics.classification?.llm_precision ?? "pas encore de lot modèle"}</p>
+              <p>Fidélité moyenne des investigations : {quality.data.metrics.investigations?.mean_faithfulness ?? "—"}</p>
+              {quality.data.metrics.investigations?.t2_zero && (
+                <div className="space-y-1 pt-1">
+                  <p>Investigation à fidélité {quality.data.metrics.investigations.t2_zero.faithfulness}. Les critères de vérification n'ont pas été assouplis.</p>
+                  {(quality.data.metrics.investigations.t2_zero.removed ?? []).map((claim) => (
+                    <p key={claim.text} className="text-faint">
+                      {claim.text} {claim.note ? `· ${claim.note}` : ""}
+                      {claim.missing_evidence?.length ? ` · preuve absente : ${claim.missing_evidence.join(", ")}` : ""}
+                    </p>
+                  ))}
+                </div>
+              )}
+              <p className="text-faint">{quality.data.notes}</p>
+            </>
+          )}
         </div>
       </Panel>
       <Panel title="Traces récentes (exportateur JSONL)">

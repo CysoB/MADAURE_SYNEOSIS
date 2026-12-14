@@ -102,6 +102,7 @@ class AskContext(BaseModel):
     date_from: datetime | None = None
     date_to: datetime | None = None
     entity_name: str | None = Field(default=None, max_length=200)
+    focus: str | None = Field(default=None, max_length=240)
 
 
 class QAResponse(BaseModel):

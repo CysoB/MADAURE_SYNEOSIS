@@ -13,10 +13,16 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from sqlalchemy import func
+
+from synoesis.agents.answer_cache import AnswerCache
 from synoesis.agents.schemas import AskContext, QAResponse
 from synoesis.api.deps import get_qa_service
+from synoesis.api.qa_session import close_turn, open_turn
 from synoesis.api.routes.ask import persist_trace
+from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
+from synoesis.core.jobs import get_redis
 from synoesis.core.models import Document, Event
 
 router = APIRouter(tags=["stream"])
@@ -34,18 +40,123 @@ class AskStreamRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     include_probation: bool = False
     context: AskContext | None = None
+    regenerate: bool = False
+    session_id: str | None = Field(default=None, max_length=64)
+    user_id: str = Field(default="local", max_length=64)
+
+
+def _stamp() -> str:
+    with session_scope(readonly=True) as session:
+        latest = session.scalar(select(func.max(Event.updated_at)))
+    return latest.isoformat() if latest else ""
+
+
+def _cache() -> AnswerCache:
+    settings = get_settings()
+
+    def embed(question: str) -> list[float]:
+        return get_qa_service().agent.retriever.embedder.embed([question])[0]
+
+    rerank = None
+    if settings.rerank_enabled:
+        def rerank(left: str, right: str) -> bool:
+            from synoesis.retrieval.rerank import CrossEncoderReranker
+
+            model = CrossEncoderReranker(settings.rerank_model)
+            score = float(model._model.predict([(left, right)])[0])
+            return score >= 0.5
+
+    return AnswerCache(get_redis(settings.redis_url), embed=embed, rerank=rerank)
+
+
+def _cache_lookup(request: AskStreamRequest) -> dict[str, Any] | None:
+    try:
+        context = request.context.model_dump(mode="json") if request.context else None
+        hit = _cache().lookup(request.question, context, _stamp())
+    except Exception:
+        return None
+    if not hit:
+        return None
+    response = dict(hit.get("response") or {})
+    response["cache"] = hit.get("cache")
+    return response
+
+
+def _cache_store(request: AskStreamRequest, response: dict[str, Any]) -> None:
+    try:
+        context = request.context.model_dump(mode="json") if request.context else None
+        _cache().store(request.question, context, response, _stamp())
+    except Exception:
+        return
+
+
+@router.post("/ask/cache/reject")
+def reject_cached(request: AskStreamRequest) -> dict[str, str]:
+    _cache().reject(request.question, request.question)
+    return {"status": "invalidated"}
+
+
+@router.get("/ask/cache/metrics")
+def cache_metrics() -> dict[str, int]:
+    return _cache().metrics()
 
 
 def ask_events(request: AskStreamRequest) -> Iterator[str]:
     """Message order: meta, token*, (error), result, done."""
     service = get_qa_service()
+    stamp = _stamp()
+    context, early, resolution = open_turn(
+        request.question, request.context, request.session_id, request.user_id, stamp
+    )
+    if early is not None:
+        yield sse("meta", {"tier": early.tier.value, "intent": None, "trace_id": None, "memory": "clarify"})
+        yield sse("result", {"response": early.model_dump(mode="json")})
+        yield sse("done", {})
+        return
+    request = request.model_copy(update={"context": context})
+    cached = None if request.regenerate else _cache_lookup(request)
+    if cached is not None:
+        close_turn(
+            request.question,
+            QAResponse.model_validate(cached),
+            request.session_id,
+            request.user_id,
+            resolution,
+            stamp,
+        )
+        yield sse(
+            "meta",
+            {
+                "tier": cached.get("tier"),
+                "intent": cached.get("intent"),
+                "trace_id": cached.get("trace_id"),
+                "cache": cached.get("cache"),
+                "memory": resolution.relation if resolution else None,
+                "stale": bool(resolution and resolution.stale),
+            },
+        )
+        yield sse("result", {"response": cached})
+        yield sse("done", {})
+        return
     for message in service.ask_stream(request.question, request.include_probation, request.context):
+        if message["type"] == "result":
+            _cache_store(request, message["response"])
+            close_turn(
+                request.question,
+                QAResponse.model_validate(message["response"]),
+                request.session_id,
+                request.user_id,
+                resolution,
+                stamp,
+            )
         if message["type"] == "result":
             persist_trace(
                 request.question,
                 QAResponse.model_validate(message["response"]),
                 {"include_probation": request.include_probation, "streamed": True},
             )
+        if message["type"] == "meta" and resolution is not None:
+            message = {**message, "memory": resolution.relation, "stale": resolution.stale}
         yield sse(message["type"], message)
 
 

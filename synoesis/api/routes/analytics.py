@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 import h3
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import Float, cast, func, select
+from sqlalchemy import Float, cast, func, or_, select
 from sqlalchemy.orm import aliased
 
 from synoesis.analytics.surprise import assess
@@ -33,6 +33,9 @@ from synoesis.core.geo import centroid
 from synoesis.core.models import Document, Entity, Event, Relation
 
 router = APIRouter(tags=["analytics"])
+# The chronology the product explores. Earlier rows remain stored and queryable
+# on /events when the client sends an explicit earlier date_from.
+CORPUS_START = datetime(2026, 9, 1, tzinfo=UTC)
 
 Filters = Annotated[EventFilters, Depends()]
 MAX_MAP_POINTS = 20_000
@@ -161,14 +164,35 @@ def map_heatmap(filters: Filters) -> list[HeatPoint]:
 def timeline_histogram(
     filters: Filters, interval: Literal["hour", "day", "week"] = "day"
 ) -> Histogram:
-    bucket = func.date_trunc(interval, event_ref_date(filters.date_field)).label("bucket")
-    query = filters.apply(select(bucket, func.count())).group_by(bucket).order_by(bucket)
+    """Daily (or weekly) counts from 1 September 2026. `major` is the widely reported share."""
+    start = filters.date_from
+    if start is not None and start.tzinfo is None:
+        start = start.replace(tzinfo=UTC)
+    if start is None or start < CORPUS_START:
+        filters.date_from = CORPUS_START
+    # A mis-extracted future date would stretch the brush across empty months.
+    horizon = datetime.now(UTC) + timedelta(days=2)
+    end = filters.date_to
+    if end is not None and end.tzinfo is None:
+        end = end.replace(tzinfo=UTC)
+    if end is None or end > horizon:
+        filters.date_to = horizon
+    ref = event_ref_date(filters.date_field)
+    bucket = func.date_trunc(interval, ref).label("bucket")
+    major = func.count().filter(
+        or_(Event.confirmation_level == "widely_reported", Event.independent_origins >= 3)
+    )
+    query = filters.apply(select(bucket, func.count(), major)).group_by(bucket).order_by(bucket)
     with session_scope(readonly=True) as session:
         rows = session.execute(query).all()
     return Histogram(
         interval=interval,
         date_field=filters.date_field,
-        bins=[HistogramBin(start=start, count=n) for start, n in rows if start is not None],
+        bins=[
+            HistogramBin(start=start_at, count=n, major=maj)
+            for start_at, n, maj in rows
+            if start_at is not None
+        ],
     )
 
 

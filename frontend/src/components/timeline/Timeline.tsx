@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button, Kbd } from "@/components/ui/primitives";
 import type { Schemas } from "@/lib/api";
+import { CORPUS_START } from "@/lib/corpus";
 import { formatUtc } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -34,10 +35,9 @@ export function Timeline({ bins, from, to, onWindow, dateField, onDateField, liv
   const onWindowRef = useRef(onWindow);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
-  const [now] = useState(() => Date.now());
   const times = bins.map((b) => Date.parse(b.start));
-  const min = times.length ? Math.min(...times) : now - 7 * 86400_000;
-  const max = times.length ? Math.max(...times) + 86400_000 : now;
+  const min = CORPUS_START.getTime();
+  const max = Math.max(times.length ? Math.max(...times) + 86400_000 : Date.now(), Date.now());
 
   useEffect(() => {
     onWindowRef.current = onWindow;
@@ -88,9 +88,19 @@ export function Timeline({ bins, from, to, onWindow, dateField, onDateField, liv
       yAxis: { type: "value", show: false },
       series: [
         {
+          name: "Majeurs",
           type: "bar",
-          data: bins.map((b) => [Date.parse(b.start), b.count]),
-          itemStyle: { color: "rgba(34,211,238,0.55)", borderRadius: [2, 2, 0, 0] },
+          stack: "events",
+          data: bins.map((b) => [Date.parse(b.start), b.major ?? 0]),
+          itemStyle: { color: "#22D3EE" },
+          barMaxWidth: 14,
+        },
+        {
+          name: "Secondaires",
+          type: "bar",
+          stack: "events",
+          data: bins.map((b) => [Date.parse(b.start), Math.max(0, b.count - (b.major ?? 0))]),
+          itemStyle: { color: "rgba(34,211,238,0.28)" },
           barMaxWidth: 14,
         },
       ],
@@ -210,7 +220,11 @@ export function Timeline({ bins, from, to, onWindow, dateField, onDateField, liv
             <option value="published">de publication</option>
           </select>
         </label>
-        <span className="hidden text-faint md:inline">
+        <span className="hidden items-center gap-2 text-[10px] text-faint md:inline-flex">
+          <span className="inline-block size-2 rounded-sm bg-cyan" /> majeurs
+          <span className="inline-block size-2 rounded-sm bg-cyan/30" /> secondaires
+        </span>
+        <span className="hidden text-faint lg:inline">
           <Kbd>Espace</Kbd> lecture
         </span>
       </div>

@@ -264,6 +264,16 @@ class Event(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
     category: Mapped[str] = mapped_column(String(64), index=True)
+    prior_category: Mapped[str | None] = mapped_column(String(64))
+    categories: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
+    tone: Mapped[str | None] = mapped_column(String(16))
+    tone_score: Mapped[float | None] = mapped_column(Float)
+    # Language-model category, kept beside `category` so the lexical label stays comparable.
+    llm_category: Mapped[str | None] = mapped_column(String(64))
+    # Original lexical label, kept even if `category` is later revised.
+    lexical_category: Mapped[str | None] = mapped_column(String(64))
+    # automatic | validated | uncertain
+    category_status: Mapped[str] = mapped_column(String(16), default="automatic")
     title: Mapped[str] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
     geom: Mapped[Any] = mapped_column(Geometry("GEOMETRY", srid=4326), nullable=True)
@@ -391,6 +401,84 @@ class Relation(Base):
         Index(
             "uq_relations_open_edge",
             "edge_key",
+            unique=True,
+            postgresql_where="recorded_to IS NULL",
+        ),
+    )
+
+
+class FactionHypothesis(Base):
+    """Analytical grouping. Always a hypothesis until an analyst corroborates it.
+    `signature` is the stable identity of the member set; closing `recorded_to` keeps history."""
+
+    __tablename__ = "faction_hypotheses"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    signature: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(32))
+    label: Mapped[str] = mapped_column(String(32))
+    member_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    central_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    claim_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    event_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    cohesion: Mapped[float] = mapped_column(Float, default=0.0)
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    valid_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    recorded_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    method: Mapped[str] = mapped_column(String(64), default="recurrent-stance")
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(
+        epistemic_enum, default=EpistemicStatus.hypothesis
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_faction_open_signature",
+            "signature",
+            unique=True,
+            postgresql_where="recorded_to IS NULL",
+        ),
+    )
+
+
+class Hyperedge(Base):
+    """Collective interaction: one event whose claims cite three or more entities together.
+
+    Binary graph edges are not copied here. A closed `recorded_to` keeps the previous version.
+    """
+
+    __tablename__ = "hyperedges"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    signature: Mapped[str] = mapped_column(String(200))
+    event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id"), index=True)
+    interaction_type: Mapped[str] = mapped_column(String(32), index=True)
+    category: Mapped[str | None] = mapped_column(String(64))
+    country_code: Mapped[str | None] = mapped_column(String(2))
+    title: Mapped[str] = mapped_column(Text)
+    member_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    roles: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    claim_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    document_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    valid_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recorded_from: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    recorded_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(
+        epistemic_enum, default=EpistemicStatus.reported_claim
+    )
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+
+    __table_args__ = (
+        Index(
+            "uq_hyperedges_open_signature",
+            "signature",
             unique=True,
             postgresql_where="recorded_to IS NULL",
         ),
@@ -680,3 +768,61 @@ class SignalAnomaly(Base):
     __table_args__ = (
         UniqueConstraint("source", "signal_type", "zone", "ts", name="uq_signal_anomaly"),
     )
+
+
+class EventCorrelation(Base):
+    """A sourced link between two events. Similarity is never stored as causality."""
+
+    __tablename__ = "event_correlations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    signature: Mapped[str] = mapped_column(String(200))
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    left_event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    right_event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    confidence: Mapped[float] = mapped_column(Float)
+    explanation: Mapped[str] = mapped_column(Text)
+    shared_entity_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    source_ids: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
+    claim_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(epistemic_enum, default=EpistemicStatus.inference)
+    method: Mapped[str] = mapped_column(String(64), default="correlate-v1")
+    recorded_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    recorded_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index(
+            "uq_correlation_open_signature",
+            "signature",
+            unique=True,
+            postgresql_where="recorded_to IS NULL",
+        ),
+    )
+
+
+class AnalysisJob(Base):
+    """Resumable batch. Progress is the number of items already written, not a guess."""
+
+    __tablename__ = "analysis_jobs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    kind: Mapped[str] = mapped_column(String(32), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="running")
+    processed: Mapped[int] = mapped_column(Integer, default=0)
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    skipped: Mapped[int] = mapped_column(Integer, default=0)
+    errors: Mapped[int] = mapped_column(Integer, default=0)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class QualityRun(Base):
+    """One evaluation pass. Scores come from stored annotations and corpus checks."""
+
+    __tablename__ = "quality_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    notes: Mapped[str] = mapped_column(Text, default="")

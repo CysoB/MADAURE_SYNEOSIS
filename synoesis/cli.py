@@ -91,6 +91,115 @@ def fix_entities() -> None:
     console.print(f"{len(fixed)} chunk(s) decoded and re-indexed")
 
 
+@app.command("reclassify")
+def reclassify_command(limit: int = typer.Option(0, help="0 means every event not yet on taxonomy-v2")) -> None:
+    """Assign the current taxonomy. The previous category is kept on the event and in its history."""
+    from synoesis.analysis.reclassify import reclassify_events
+    from synoesis.core.db import session_scope
+
+    with session_scope() as session:
+        stats = reclassify_events(session, None if limit == 0 else limit)
+    console.print(stats)
+
+
+@app.command("materialize-graph")
+def materialize_graph_command() -> None:
+    """Store stance versions and faction hypotheses. Safe to run again."""
+    from synoesis.analysis.persist import materialize_factions, materialize_stances
+    from synoesis.core.db import session_scope
+
+    with session_scope() as session:
+        stances = materialize_stances(session)
+        factions = materialize_factions(session)
+    console.print({"stances": stances, "factions": factions})
+
+
+@app.command("correlate")
+def correlate_command() -> None:
+    """Store cross-domain event links. Similarity is never written as causality."""
+    from synoesis.analysis.correlate import materialize_correlations
+    from synoesis.core.db import session_scope
+
+    with session_scope() as session:
+        stats = materialize_correlations(session)
+    console.print(stats)
+
+
+@app.command("communities")
+def communities_command() -> None:
+    """Detect graph communities. A weak partition writes no group."""
+    from synoesis.analysis.communities import materialize_communities
+    from synoesis.core.db import session_scope
+
+    with session_scope() as session:
+        stats = materialize_communities(session)
+    console.print(stats)
+
+
+@app.command("classify-llm")
+def classify_llm_command(limit: int = typer.Option(0, help="0 uses classify_max_calls")) -> None:
+    """Classify a batch with the language model. The lexical category stays in place."""
+    from synoesis.analysis.classify_llm import classify_batch
+    from synoesis.core.db import session_scope
+
+    settings = get_settings()
+    with session_scope() as session:
+        stats = classify_batch(session, settings, None if limit == 0 else limit)
+    console.print(stats)
+
+
+@app.command("translate-missing")
+def translate_missing_command(
+    limit: int = typer.Option(15, help="Maximum new translations"),
+    lang: str = typer.Option("fr"),
+) -> None:
+    """Translate documents that have no cached translation. Cached rows are skipped."""
+    from synoesis.analysis.translate import cached_translation, ensure_translation
+    from synoesis.core.db import session_scope
+    from synoesis.core.models import Document
+    from synoesis.llm.budgets import BudgetExceeded
+    from synoesis.llm.provider import LLMError
+    from sqlalchemy import select
+
+    settings = get_settings()
+    done = skipped = errors = 0
+    with session_scope() as session:
+        for document in session.scalars(select(Document).order_by(Document.collected_at.desc())):
+            if cached_translation(document, lang) is not None:
+                skipped += 1
+                continue
+            if done >= limit:
+                break
+            try:
+                ensure_translation(session, document, settings, lang)
+            except (LLMError, BudgetExceeded):
+                errors += 1
+                break
+            done += 1
+    console.print({"translated": done, "skipped": skipped, "errors": errors})
+
+
+@app.command("reclassify-lexical")
+def reclassify_lexical() -> None:
+    """Revise operational categories with taxonomy-v3. The original lexical label is kept."""
+    from synoesis.analysis.reclassify import revise_lexical
+    from synoesis.core.db import session_scope
+
+    with session_scope() as session:
+        console.print(revise_lexical(session))
+
+
+@app.command("quality")
+def quality_command() -> None:
+    """Score classification, relations, correlations, communities, investigations, translations and search."""
+    from synoesis.analysis.quality import evaluate
+    from synoesis.core.db import session_scope
+
+    with session_scope() as session:
+        metrics = evaluate(session)
+    console.print(metrics)
+
+
 forecast_app = typer.Typer(help="Forecast Engine (deterministic, no LLM)", no_args_is_help=True)
 app.add_typer(forecast_app, name="forecast")
 

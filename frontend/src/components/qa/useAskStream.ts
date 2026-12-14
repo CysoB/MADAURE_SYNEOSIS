@@ -12,7 +12,13 @@ export type AskContext = {
   entity_name?: string | null;
 };
 
-type Meta = { tier: string; intent: string | null; trace_id: string | null };
+type Meta = {
+  tier: string;
+  intent: string | null;
+  trace_id: string | null;
+  memory?: string | null;
+  stale?: boolean;
+};
 
 export function useAskStream() {
   const [text, setText] = useState("");
@@ -23,7 +29,13 @@ export function useAskStream() {
   const [ttft, setTtft] = useState<number | null>(null);
   const abort = useRef<AbortController | null>(null);
 
-  const ask = useCallback(async (question: string, context: AskContext, includeProbation: boolean) => {
+  const ask = useCallback(async (
+    question: string,
+    context: AskContext,
+    includeProbation: boolean,
+    regenerate = false,
+    sessionId?: string,
+  ) => {
     abort.current?.abort();
     const controller = new AbortController();
     abort.current = controller;
@@ -40,7 +52,14 @@ export function useAskStream() {
       const response = await fetch(`${API_BASE}/ask/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, include_probation: includeProbation, context }),
+        body: JSON.stringify({
+          question,
+          include_probation: includeProbation,
+          context,
+          regenerate,
+          session_id: sessionId,
+          user_id: "local",
+        }),
         signal: controller.signal,
       });
       if (!response.ok) throw new Error(`API ${response.status}`);
@@ -48,7 +67,13 @@ export function useAskStream() {
         const data = message.data as Record<string, unknown>;
         if (message.event === "meta") {
           traceId = (data.trace_id as string | null) ?? null;
-          setMeta({ tier: String(data.tier), intent: (data.intent as string | null) ?? null, trace_id: traceId });
+          setMeta({
+            tier: String(data.tier),
+            intent: (data.intent as string | null) ?? null,
+            trace_id: traceId,
+            memory: (data.memory as string | null) ?? null,
+            stale: Boolean(data.stale),
+          });
         } else if (message.event === "token") {
           if (first === null) {
             first = performance.now() - started;

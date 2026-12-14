@@ -56,7 +56,7 @@ openapi:  ## Export the OpenAPI schema and regenerate the TypeScript client
 	$(UV) python scripts/export_openapi.py frontend/openapi.json
 	$(FRONT) gen:api
 
-front:  ## Next.js front in development mode (http://localhost:3000)
+front:  ## Next.js front in development mode (http://127.0.0.1:3200)
 	$(FRONT) dev
 
 demo:  ## Three prepared questions plus one out of scope

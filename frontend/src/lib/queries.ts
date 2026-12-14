@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { API_BASE, api, unwrap } from "./api";
 import { type AnalystContext, eventParams } from "./context";
+import { CORPUS_START } from "./corpus";
 
 export function useKpi(days = 7) {
   return useQuery({
@@ -35,8 +36,13 @@ export function useMapData(ctx: AnalystContext, zoom: number, withBbox = true) {
 }
 
 export function useHistogram(ctx: AnalystContext, interval: "hour" | "day" | "week") {
-  // The histogram ignores the time window itself (it is the brush's background).
-  const query = { ...eventParams(ctx), date_from: undefined, date_to: undefined, interval };
+  // The brush background is the whole corpus since September 2026, not the selected window.
+  const query = {
+    ...eventParams(ctx),
+    date_from: CORPUS_START.toISOString(),
+    date_to: undefined,
+    interval,
+  };
   return useQuery({
     queryKey: ["histogram", query],
     queryFn: () => unwrap(api.GET("/timeline/histogram", { params: { query } })),
@@ -44,11 +50,13 @@ export function useHistogram(ctx: AnalystContext, interval: "hour" | "day" | "we
   });
 }
 
-export function useEvents(ctx: AnalystContext, extra: { q?: string; confirmation?: string[]; limit?: number } = {}) {
+export function useEvents(ctx: AnalystContext, extra: { q?: string; confirmation?: string[]; source?: string; tone?: string; limit?: number } = {}) {
   const query = {
     ...eventParams(ctx),
     q: extra.q || undefined,
     confirmation_level: extra.confirmation?.length ? extra.confirmation : undefined,
+    source_id: extra.source || undefined,
+    tone: extra.tone || undefined,
     limit: extra.limit ?? 500,
   };
   return useQuery({

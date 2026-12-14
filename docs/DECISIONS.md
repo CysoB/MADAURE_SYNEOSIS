@@ -212,6 +212,11 @@ Format : **contexte** / **choix** / **conséquence**.
 - Choix : ne pas arrêter le conteneur QA. Ouvrir le front SYNOESIS via `http://localhost:3000`.
 - Conséquence : `http://127.0.0.1:3000` affiche QA Agent RAG ; le CORS de l'API autorise les deux origines.
 
+## D44 — Front SYNOESIS sur le port 3200
+- Contexte : partager le port 3000 avec `qa-frontend` faisait ouvrir la mauvaise interface, et `localhost` / `127.0.0.1` ne montraient pas la même application.
+- Choix : Next.js écoute sur `127.0.0.1:3200`. Le CORS et `APP_PUBLIC_URL` suivent. Le healthcheck Grafana interne (port 3000 du conteneur) n'est pas modifié.
+- Conséquence : l'interface est http://127.0.0.1:3200. Le port 3000 reste à l'autre projet.
+
 ## D43 — Prévision du jour en climatologie quand UCDP est en retard
 - Contexte : le GED s'arrête des semaines avant la date d'émission. Le backtest désigne souvent Poisson ou négative binomiale, mais ces modèles dépendent des semaines récentes.
 - Choix : si les données ont plus de deux horizons de retard, la prévision live est la climatologie, avec une note dans `details.note`. Le backtest reste stocké pour les scores.

@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from synoesis.agents.citations import VerifiedAnswer
 from synoesis.agents.evidence import EventLookup, chunk_notes, group_by_event
 from synoesis.agents.prompts import unescape_answer
+from synoesis.agents.structured import parse_answer
 from synoesis.agents.router import Route, route
 from synoesis.agents.schemas import (
     AskContext,
@@ -103,9 +104,9 @@ def build_t1_graph(agent: ResearchAgent, lookup: EventLookup | None = None) -> A
                     state["budget"],
                     chunk_notes(state.get("index") or {}),
                 )
-            except (LLMError, BudgetExceeded) as exc:
-                log.warning("generation failed: %s", exc)
-                return {"llm_answer": None, "error": f"{type(exc).__name__}: {exc}"}
+            except (LLMError, BudgetExceeded, ValidationError) as exc:
+                log.warning("generation failed agent=research step=generate error=%s", type(exc).__name__)
+                return {"llm_answer": None, "error": "la génération n'a pas produit de réponse validée"}
         usage = Usage(
             input_tokens=result.input_tokens,
             output_tokens=result.output_tokens,
@@ -181,14 +182,17 @@ def apply_context(question: str, r: Route, context: AskContext | None) -> tuple[
     if context is None:
         return question, r
     f = r.filters
+    carried = [c.upper() for c in context.countries]
+    countries = list(dict.fromkeys([*carried, *f.countries])) if context.focus else (f.countries or carried)
     filters = f.model_copy(
         update={
-            "countries": f.countries or [c.upper() for c in context.countries],
+            "countries": countries,
             "date_from": f.date_from or context.date_from,
             "date_to": f.date_to or context.date_to,
         }
     )
-    query = f"{question} {context.entity_name}" if context.entity_name else question
+    extra = " ".join(part for part in (context.entity_name, context.focus) if part)
+    query = f"{question} {extra}".strip() if extra else question
     return query, r.model_copy(update={"filters": filters})
 
 
@@ -303,11 +307,40 @@ class QAService:
                             first_token = time.monotonic()
                             span.set_attribute(SYN_TTFT_MS, (first_token - started) * 1000)
                         yield {"type": "token", "text": text}
-            answer = unescape_answer(LLMAnswer.model_validate_json(streamer.buffer))
+            answer, trace = parse_answer(streamer.buffer)
+            if answer is None:
+                log.warning(
+                    "qa validation failed agent=research step=stream schema=LLMAnswer errors=%s repair=%s",
+                    trace.get("errors"),
+                    trace.get("repair"),
+                )
+                try:
+                    result = self.agent.generate(question, state["chunks"], budget, notes)
+                    answer = unescape_answer(result.output)
+                    trace["retry"] = "regenerated"
+                    log.info("qa validation retry succeeded agent=research")
+                except (LLMError, BudgetExceeded, ValidationError) as retry_exc:
+                    log.warning(
+                        "qa validation retry failed agent=research error=%s",
+                        type(retry_exc).__name__,
+                    )
+                    yield {"type": "error", "message": "La génération a échoué."}
+                    return _t1_response(
+                        question,
+                        r,
+                        {**state, "error": "sortie du modèle non conforme au schéma attendu"},
+                    )
         except (LLMError, BudgetExceeded, ValidationError) as exc:
-            log.warning("streamed generation failed: %s", type(exc).__name__)
+            log.warning(
+                "streamed generation failed agent=research step=stream error=%s",
+                type(exc).__name__,
+            )
             yield {"type": "error", "message": "La génération a échoué."}
-            return _t1_response(question, r, {**state, "error": type(exc).__name__})
+            return _t1_response(
+                question,
+                r,
+                {**state, "error": "la génération n'a pas produit de réponse validée"},
+            )
         span.set_attribute(SYN_BUDGET_LEFT, max(budget.max_tokens - budget.tokens, 0))
         usage = Usage(
             input_tokens=budget.input_tokens,

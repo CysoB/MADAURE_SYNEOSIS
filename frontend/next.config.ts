@@ -12,7 +12,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${tiles}`,
   "font-src 'self' data:",
-  `connect-src 'self' ${api} ${tiles}${dev ? " ws://localhost:3000 ws://127.0.0.1:3000" : ""}`,
+  `connect-src 'self' ${api} ${tiles}${dev ? " ws://127.0.0.1:3200" : ""}`,
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
   "object-src 'none'",
@@ -24,6 +24,7 @@ const csp = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  devIndicators: false,
   turbopack: {
     rules: {
       "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },

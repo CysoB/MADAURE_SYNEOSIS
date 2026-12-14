@@ -11,7 +11,13 @@ export type MapFeature = {
   geometry: { coordinates: number[] };
   properties: Record<string, unknown>;
 };
-export type MapArc = { source: number[]; target: number[]; weight: number };
+export type MapArc = {
+  source: number[];
+  target: number[];
+  weight: number;
+  source_id?: string;
+  target_id?: string;
+};
 export type LayerToggles = {
   heatmap: boolean;
   points: boolean;
@@ -25,6 +31,11 @@ export type LayerToggles = {
 export type SignalFeature = {
   geometry: { coordinates: number[] };
   properties: Record<string, unknown>;
+};
+export type HeatBand = {
+  id: string;
+  points: { lat: number; lon: number; weight: number }[];
+  colorRange: [number, number, number, number][];
 };
 
 const CONFIRMATION_RADIUS: Record<string, number> = {
@@ -66,6 +77,7 @@ export function buildLayers(opts: {
   features: MapFeature[];
   aggregated: boolean;
   heat: Schemas["HeatPoint"][];
+  bands?: HeatBand[];
   arcs: MapArc[];
   toggles: LayerToggles;
   pulse: number;
@@ -73,7 +85,7 @@ export function buildLayers(opts: {
   onPick?: (id: string) => void;
   signals?: SignalFeature[];
 }): Layer[] {
-  const { features, aggregated, heat, arcs, toggles, pulse, selected, onPick, signals = [] } = opts;
+  const { features, aggregated, heat, bands = [], arcs, toggles, pulse, selected, onPick, signals = [] } = opts;
   const now = new Date();
   const layers: Layer[] = [];
   if (toggles.heatmap && heat.length) {
@@ -97,6 +109,23 @@ export function buildLayers(opts: {
       }),
     );
   }
+  if (toggles.heatmap) {
+    for (const band of bands) {
+      if (!band.points.length) continue;
+      layers.push(
+        new HeatmapLayer<{ lat: number; lon: number; weight: number }>({
+          id: `heat-${band.id}`,
+          data: band.points,
+          getPosition: (d) => [d.lon, d.lat],
+          getWeight: (d) => d.weight,
+          radiusPixels: 70,
+          intensity: 1.3,
+          threshold: 0.05,
+          colorRange: band.colorRange,
+        }),
+      );
+    }
+  }
   if (toggles.zones && !aggregated) {
     atlas ??= hatchAtlas();
     const zones = features.filter((f) => prop<string>(f, "precision") === "country");
@@ -115,7 +144,11 @@ export function buildLayers(opts: {
         getFillPattern: () => "hatch",
         getFillPatternScale: 0.6,
         extensions: [new FillStyleExtension({ pattern: true })],
-        pickable: false,
+        pickable: true,
+        onClick: (info: PickingInfo<MapFeature>) => {
+          const id = info.object && prop<string>(info.object, "id");
+          if (id && onPick) onPick(id);
+        },
       } as ConstructorParameters<typeof PolygonLayer<MapFeature>>[0]),
     );
   }
@@ -130,6 +163,11 @@ export function buildLayers(opts: {
         getTargetColor: [139, 92, 246, 170],
         getWidth: (d) => 1 + d.weight * 2,
         greatCircle: true,
+        pickable: true,
+        onClick: (info: PickingInfo<MapArc>) => {
+          const id = info.object?.source_id;
+          if (id && onPick) onPick(id);
+        },
       }),
     );
   }
@@ -172,9 +210,12 @@ export function buildLayers(opts: {
           data: features,
           pickable: true,
           getPosition: (f) => f.geometry.coordinates as [number, number],
-          getRadius: (f) => CONFIRMATION_RADIUS[prop<string>(f, "confirmation_level")] ?? 4,
+          getRadius: (f) => prop<number>(f, "radius") || (CONFIRMATION_RADIUS[prop<string>(f, "confirmation_level")] ?? 4),
           radiusUnits: "pixels",
-          getFillColor: (f) => hexToRgb(category(prop<string>(f, "category")).color, 220),
+          getFillColor: (f) => {
+            const fill = prop<number[]>(f, "fill");
+            return Array.isArray(fill) ? (fill as [number, number, number, number]) : hexToRgb(category(prop<string>(f, "category")).color, 220);
+          },
           getLineColor: (f) =>
             prop<string>(f, "id") === selected ? [255, 255, 255, 255] : [5, 7, 13, 200],
           lineWidthMinPixels: 1,

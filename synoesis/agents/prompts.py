@@ -32,7 +32,10 @@ Answer rules:
 - If the documents do not answer the question, return an empty `claims` list and explain
   what is missing in `missing_information`.
 - Write `answer` and claims in the language of the question, concisely.
-- `sources` lists the chunk ids you cited.
+- `sources` lists the chunk ids you cited, as strings.
+- Each claim has exactly: text, chunk_ids (a list of chunk id strings), epistemic_status.
+  Do not use `id`. Do not copy chunk attributes such as event, confirmation or date.
+- `missing_information` is a string, or null. Never a list.
 - Chunk attributes `event` and `confirmation` are computed by the platform (not by the
   source): mention the confirmation level ("single_source", "corroborated",
   "widely_reported") when it matters, and treat single-source information cautiously.
