@@ -8,7 +8,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { EventList } from "@/components/events/EventList";
 import { EventSheet } from "@/components/events/EventSheet";
 import { ContextFilters } from "@/components/events/Filters";
-import type { LayerToggles } from "@/components/map/layers";
+import type { LayerToggles, SignalTrack } from "@/components/map/layers";
 import type { ViewChange } from "@/components/map/OpsMap";
 import { Timeline } from "@/components/timeline/Timeline";
 import { Panel } from "@/components/ui/primitives";
@@ -18,6 +18,44 @@ import { useEvents, useHistogram, useLiveFeed, useMapData } from "@/lib/queries"
 import { useUi } from "@/lib/store";
 
 const OpsMap = dynamic(() => import("@/components/map/OpsMap").then((m) => m.OpsMap), { ssr: false });
+
+function CraftWatch({
+  features,
+}: {
+  features: { properties: Record<string, unknown> }[];
+}) {
+  const watched = features.filter((feature) => {
+    const layer = feature.properties.layer;
+    const level = String(feature.properties.level || "routine");
+    const kind = String(feature.properties.flight_type || "");
+    const notable = level === "critical" || kind === "unknown" || kind === "state" || kind === "emergency";
+    return (layer === "aircraft" || layer === "ship") && notable;
+  });
+  const critical = watched.filter(
+    (feature) => feature.properties.level === "critical" || feature.properties.flight_type === "emergency",
+  );
+  const attention = watched.filter((feature) => !critical.includes(feature));
+  const shown = [...critical, ...attention].slice(0, 6);
+  return (
+    <div className="space-y-1 border-t border-line pt-1.5">
+      <p className="font-mono text-[10px] text-faint">
+        {critical.length} critique · {attention.length} à suivre
+      </p>
+      {shown.map((feature) => {
+        const level = String(feature.properties.level);
+        const label = String(feature.properties.label || feature.properties.ident || "");
+        const detail = String(feature.properties.summary || feature.properties.reason || "");
+        return (
+          <p key={`${feature.properties.layer}-${feature.properties.ident}`} className="text-[10px] leading-snug text-fg">
+            <span className={level === "critical" ? "text-red" : "text-amber"}>●</span> {label}
+            <span className="text-muted"> · {detail}</span>
+          </p>
+        );
+      })}
+      {shown.length === 0 && <p className="text-[10px] text-muted">Aucun appareil à suivre sur ce passage.</p>}
+    </div>
+  );
+}
 
 const LAYER_LABELS: Record<keyof LayerToggles, string> = {
   heatmap: "Densité (heatmap)",
@@ -45,7 +83,11 @@ function MapView() {
   });
   const signals = useQuery({
     queryKey: ["map-signals", zoom],
-    queryFn: () => unwrap(api.GET("/map/signals" as never, { params: { query: { zoom } } } as never)) as Promise<{ features: { geometry: { coordinates: number[] }; properties: Record<string, unknown> }[] }>,
+    queryFn: () =>
+      unwrap(api.GET("/map/signals" as never, { params: { query: { zoom } } } as never)) as Promise<{
+        features: { geometry: { coordinates: number[] }; properties: Record<string, unknown> }[];
+        tracks?: SignalTrack[];
+      }>,
     refetchInterval: 60_000,
   });
   const live = useUi((s) => s.live);
@@ -86,6 +128,7 @@ function MapView() {
             onPick={(id) => void setCtx({ event: id })}
             onViewChange={onView}
             signals={signals.data?.features ?? []}
+            tracks={signals.data?.tracks ?? []}
           />
           <div className="panel absolute top-2 left-2 z-10 max-h-[calc(100%-0.5rem)] w-52 space-y-1 overflow-y-auto p-2 text-xs">
             <p className="flex items-center gap-1.5 text-muted">
@@ -106,8 +149,24 @@ function MapView() {
               {map.features.data?.aggregated && ` · H3 r${map.features.data.h3_resolution}`}
             </p>
             <p className="font-mono text-[10px] text-faint">
-              Signaux · OpenSky / AIS / IODA / PortWatch · {signals.data?.features.length ?? 0} objets
+              Signaux · {signals.data?.features.length ?? 0} objets · {signals.data?.tracks?.length ?? 0} trajectoires
             </p>
+            <div className="space-y-1 border-t border-line pt-1.5 text-[10px] text-muted">
+              <p className="flex items-center gap-1.5">
+                <span className="inline-block h-2 w-2 rounded-full bg-cyan" /> vol commercial
+              </p>
+              <p className="flex items-center gap-1.5">
+                <span className="inline-block h-2 w-2 rounded-full bg-green" /> aviation légère
+              </p>
+              <p className="flex items-center gap-1.5">
+                <span className="inline-block h-2 w-2 rounded-full bg-amber" /> non identifié
+              </p>
+              <p className="flex items-center gap-1.5">
+                <span className="inline-block h-2 w-2 rounded-full bg-red" /> urgence
+              </p>
+              <p>30 appareils les plus utiles par zone · cap survolé</p>
+            </div>
+            <CraftWatch features={signals.data?.features ?? []} />
           </div>
           <div className="absolute right-3 bottom-2 left-[15.5rem] z-10 max-h-24 overflow-y-auto">
             <div className="panel max-w-[640px] overflow-x-auto px-2 py-1.5">

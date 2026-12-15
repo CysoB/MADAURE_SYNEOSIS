@@ -14,6 +14,7 @@ from synoesis.core.db import session_scope
 from synoesis.core.models import Source, Watchlist
 from synoesis.signals.aisstream import AisBuffer
 from synoesis.signals.ioda import DATASOURCES, fetch_country
+from synoesis.signals.flights import WORLD_ZONES, describe_flight, notable_aircraft
 from synoesis.signals.opensky import TokenCache, fetch_bbox
 from synoesis.signals.portwatch import fetch_chokepoints
 from synoesis.signals.store import (
@@ -90,6 +91,10 @@ def watch_boxes(session: object) -> list[tuple[str, list[float]]]:
                 boxes.append((spec["name"], spec["bbox"]))
             for zone in spec.get("zones") or []:
                 boxes.append((zone["name"], zone["bbox"]))
+    seen = {name for name, _ in boxes}
+    for name, bbox in WORLD_ZONES:
+        if name not in seen:
+            boxes.append((name, bbox))
     return boxes
 
 
@@ -105,12 +110,17 @@ def collect_opensky(settings: Settings, client: httpx.Client) -> dict[str, int]:
         boxes = watch_boxes(session)
         try:
             for zone, bbox in boxes:
-                result = fetch_bbox(settings, client, cache, bbox)
+                try:
+                    result = fetch_bbox(settings, client, cache, bbox)
+                except Exception as exc:
+                    log.warning("OpenSky zone %s skipped: %s", zone, type(exc).__name__)
+                    continue
                 if result.retry_after:
                     _set_status(session, "signal-opensky", "degraded", "429")
                     stats["retry_after"] = int(result.retry_after)
                     return stats
                 airborne = [a for a in result.aircraft if not a.on_ground]
+                selected = notable_aircraft(airborne)
                 add_signal(
                     session,
                     source="opensky",
@@ -118,9 +128,16 @@ def collect_opensky(settings: Settings, client: httpx.Client) -> dict[str, int]:
                     zone=zone,
                     ts=now,
                     value=float(len(airborne)),
-                    attributes={"without_callsign": sum(1 for a in airborne if not a.callsign)},
+                    attributes={"without_callsign": sum(1 for a in airborne if not a.callsign), "shown": len(selected)},
                 )
-                for plane in airborne[:80]:
+                for plane in selected:
+                    profile = describe_flight(
+                        plane.callsign,
+                        plane.heading,
+                        plane.origin_country,
+                        plane.altitude,
+                        plane.squawk,
+                    )
                     add_signal(
                         session,
                         source="opensky",
@@ -131,7 +148,19 @@ def collect_opensky(settings: Settings, client: httpx.Client) -> dict[str, int]:
                         raw=True,
                         lon=plane.lon,
                         lat=plane.lat,
-                        attributes={"icao24": plane.icao24, "heading": plane.heading},
+                        attributes={
+                            "icao24": plane.icao24,
+                            "callsign": plane.callsign,
+                            "heading": plane.heading,
+                            "altitude": plane.altitude,
+                            "velocity": plane.velocity,
+                            "vertical_rate": plane.vertical_rate,
+                            "squawk": plane.squawk,
+                            "spi": plane.spi,
+                            "origin_country": plane.origin_country,
+                            "flight_type": profile["flight_type"],
+                            "summary": profile["summary"],
+                        },
                     )
                     stats["points"] += 1
                 baseline = moving_average(session, "opensky", "aircraft", zone)
@@ -201,7 +230,13 @@ def collect_ais(settings: Settings) -> dict[str, int]:
                 raw=True,
                 lon=vessel.lon,
                 lat=vessel.lat,
-                attributes={"mmsi": vessel.mmsi, "ship_type": vessel.ship_type, "cog": vessel.cog},
+                attributes={
+                    "mmsi": vessel.mmsi,
+                    "name": vessel.name,
+                    "ship_type": vessel.ship_type,
+                    "cog": vessel.cog,
+                    "sog": vessel.sog,
+                },
             )
             by_zone += 1
             stats["points"] += 1

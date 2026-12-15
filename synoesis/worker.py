@@ -116,7 +116,7 @@ def main(settings: Settings | None = None) -> None:
     )
     if settings.enrich_interval_s > 0:
         scheduler.schedule_interval(
-            "enrich", settings.enrich_interval_s, partial(enrich_once, settings)
+            "enrich", settings.enrich_interval_s, partial(enrich_once, settings), immediate=False
         )
     if settings.graph_backend == "neo4j":
         scheduler.schedule_interval("graph-outbox", 30, partial(sync_graph, settings))
@@ -140,6 +140,7 @@ def main(settings: Settings | None = None) -> None:
         "signals",
         min(settings.opensky_interval_s, settings.ioda_interval_s),
         lambda: log.info("signals: %s", run_signals(settings)),
+        immediate=False,
     )
     scheduler.start()
 

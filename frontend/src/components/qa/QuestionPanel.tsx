@@ -25,10 +25,20 @@ const TURNS_KEY = "synoesis.qa.turns";
 
 type Turn = { role: "user" | "assistant"; text: string };
 
+function newId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function readSession(): string {
   const stored = sessionStorage.getItem(SESSION_KEY);
   if (stored && stored.length >= 8) return stored;
-  const created = crypto.randomUUID();
+  const created = newId();
   sessionStorage.setItem(SESSION_KEY, created);
   return created;
 }
@@ -108,7 +118,7 @@ export function QuestionPanel() {
         body: JSON.stringify({ session_id: sessionId, user_id: "local" }),
       });
     }
-    const next = crypto.randomUUID();
+    const next = newId();
     sessionStorage.setItem(SESSION_KEY, next);
     sessionStorage.removeItem(TURNS_KEY);
     setSessionId(next);

@@ -1,7 +1,7 @@
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
 import type { Layer, PickingInfo } from "@deck.gl/core";
 import { FillStyleExtension } from "@deck.gl/extensions";
-import { ArcLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { ArcLayer, IconLayer, PathLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
 
 import type { Schemas } from "@/lib/api";
 import { isFresh } from "@/lib/format";
@@ -32,6 +32,61 @@ export type SignalFeature = {
   geometry: { coordinates: number[] };
   properties: Record<string, unknown>;
 };
+export type SignalTrack = {
+  id: string;
+  layer: string;
+  path: [number, number][];
+  level: string;
+  reason: string;
+  label: string;
+  flight_type?: string;
+  summary?: string;
+};
+export type SignalHover = { x: number; y: number; title: string; detail: string } | null;
+
+const CRITICAL_COLOR: [number, number, number] = [244, 63, 94];
+const ATTENTION_COLOR: [number, number, number] = [251, 191, 36];
+const COMMERCIAL_COLOR: [number, number, number] = [125, 232, 247];
+const GENERAL_COLOR: [number, number, number] = [74, 222, 128];
+const STATE_COLOR: [number, number, number] = [167, 139, 250];
+
+const PLANE_ICON = { url: "/icons/aircraft.svg", width: 64, height: 64, mask: true };
+const SHIP_ICON = { url: "/icons/vessel.svg", width: 64, height: 64, mask: true };
+
+export function trackColor(_id: string, level: string, flightType = ""): [number, number, number] {
+  if (level === "critical" || flightType === "emergency") return CRITICAL_COLOR;
+  if (flightType === "state") return STATE_COLOR;
+  if (flightType === "unknown") return ATTENTION_COLOR;
+  if (flightType === "general") return GENERAL_COLOR;
+  return COMMERCIAL_COLOR;
+}
+
+/** Last few positions, stopping at a jump that is no longer the same flight leg. */
+function recentTrail(path: [number, number][]): [number, number][] {
+  const trail: [number, number][] = [path[path.length - 1]];
+  for (let i = path.length - 1; i > 0 && trail.length < 4; i--) {
+    if (distanceKm(path[i], path[i - 1]) > 160) break;
+    trail.push(path[i - 1]);
+  }
+  return trail.reverse();
+}
+
+function distanceKm(a: [number, number], b: [number, number]): number {
+  const dLat = (b[1] - a[1]) * 111.32;
+  const dLon = (b[0] - a[0]) * 111.32 * Math.max(Math.cos((a[1] * Math.PI) / 180), 0.2);
+  return Math.hypot(dLat, dLon);
+}
+
+function craftHeading(feature: SignalFeature): number {
+  const value = Number(feature.properties.heading);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function craftSize(level: string): number {
+  if (level === "critical") return 34;
+  if (level === "attention") return 30;
+  return 24;
+}
 export type HeatBand = {
   id: string;
   points: { lat: number; lon: number; weight: number }[];
@@ -45,6 +100,14 @@ const CONFIRMATION_RADIUS: Record<string, number> = {
 };
 
 const prop = <T,>(f: MapFeature, key: string) => f.properties[key] as T;
+const propSignal = (f: SignalFeature, key: string) => String(f.properties[key] ?? "");
+
+function levelLabel(level: string): string {
+  if (level === "critical") return "Critique";
+  if (level === "attention") return "À suivre";
+  return "Routine";
+}
+
 
 /** Diagonal hatch pattern (mask) for imprecise, country-level locations. */
 function hatchAtlas(): HTMLCanvasElement | undefined {
@@ -84,8 +147,10 @@ export function buildLayers(opts: {
   selected?: string | null;
   onPick?: (id: string) => void;
   signals?: SignalFeature[];
+  tracks?: SignalTrack[];
+  onSignalHover?: (hover: SignalHover) => void;
 }): Layer[] {
-  const { features, aggregated, heat, bands = [], arcs, toggles, pulse, selected, onPick, signals = [] } = opts;
+  const { features, aggregated, heat, bands = [], arcs, toggles, pulse, selected, onPick, signals = [], tracks = [], onSignalHover } = opts;
   const now = new Date();
   const layers: Layer[] = [];
   if (toggles.heatmap && heat.length) {
@@ -229,30 +294,61 @@ export function buildLayers(opts: {
       );
     }
   }
-  if (toggles.aircraft) {
+  const craftLayers = (id: string, layerName: string) => {
+    const points = signals.filter((f) => f.properties.layer === layerName);
+    const trails = tracks
+      .filter((t) => t.layer === layerName && t.path.length >= 2)
+      .map((t) => ({ ...t, path: recentTrail(t.path) }))
+      .filter((t) => t.path.length >= 2);
+    if (trails.length) {
+      layers.push(
+        new PathLayer<SignalTrack>({
+          id: `${id}-tracks`,
+          data: trails,
+          getPath: (d) => d.path,
+          getColor: (d) => [...trackColor(d.id, d.level, d.flight_type), 150],
+          getWidth: 1.6,
+          widthUnits: "pixels",
+          jointRounded: true,
+          capRounded: true,
+        }),
+      );
+    }
+    if (!points.length) return;
     layers.push(
-      new ScatterplotLayer<SignalFeature>({
-        id: "aircraft",
-        data: signals.filter((f) => f.properties.layer === "aircraft"),
+      new IconLayer<SignalFeature>({
+        id,
+        data: points,
+        pickable: true,
+        billboard: true,
+        getIcon: () => (layerName === "ship" ? SHIP_ICON : PLANE_ICON),
         getPosition: (f) => f.geometry.coordinates as [number, number],
-        getRadius: 5,
-        radiusUnits: "pixels",
-        getFillColor: [125, 232, 247, 220],
+        getAngle: craftHeading,
+        getSize: (f) => craftSize(propSignal(f, "level")),
+        sizeUnits: "pixels",
+        getColor: (f) => [
+          ...trackColor(propSignal(f, "ident") || propSignal(f, "label") || id, propSignal(f, "level"), propSignal(f, "flight_type")),
+          245,
+        ],
+        onHover: (info: PickingInfo<SignalFeature>) => {
+          const item = info.object;
+          if (!item || !onSignalHover) {
+            onSignalHover?.(null);
+            return;
+          }
+          const summary = propSignal(item, "summary");
+          onSignalHover({
+            x: info.x,
+            y: info.y,
+            title: propSignal(item, "label") || propSignal(item, "ident"),
+            detail: summary || `${levelLabel(propSignal(item, "level"))} · ${propSignal(item, "reason")}`,
+          });
+        },
       }),
     );
-  }
-  if (toggles.ships) {
-    layers.push(
-      new ScatterplotLayer<SignalFeature>({
-        id: "ships",
-        data: signals.filter((f) => f.properties.layer === "ship"),
-        getPosition: (f) => f.geometry.coordinates as [number, number],
-        getRadius: 5,
-        radiusUnits: "pixels",
-        getFillColor: [251, 146, 60, 220],
-      }),
-    );
-  }
+  };
+  if (toggles.aircraft) craftLayers("aircraft", "aircraft");
+  if (toggles.ships) craftLayers("ships", "ship");
   if (toggles.ioda) {
     layers.push(
       new ScatterplotLayer<SignalFeature>({

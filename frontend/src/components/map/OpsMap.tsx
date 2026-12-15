@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Schemas } from "@/lib/api";
 
 import { basemapFromEnv } from "./basemap";
-import { type HeatBand, type LayerToggles, type MapArc, type MapFeature, type SignalFeature, buildLayers } from "./layers";
+import { type HeatBand, type LayerToggles, type MapArc, type MapFeature, type SignalFeature, type SignalHover, type SignalTrack, buildLayers } from "./layers";
 
 export type ViewChange = { bbox: string; zoom: number };
 
@@ -28,6 +28,7 @@ type Props = {
   onPick?: (id: string) => void;
   onViewChange?: (view: ViewChange) => void;
   signals?: SignalFeature[];
+  tracks?: SignalTrack[];
 };
 
 
@@ -53,6 +54,7 @@ export function OpsMap({
   onPick,
   onViewChange,
   signals = [],
+  tracks = [],
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -61,6 +63,7 @@ export function OpsMap({
   const pickCallback = useRef(onPick);
   const [ready, setReady] = useState(false);
   const [pulse, setPulse] = useState(0);
+  const [signalHover, setSignalHover] = useState<SignalHover>(null);
   const reduced = useReducedMotion();
 
   useEffect(() => {
@@ -181,14 +184,36 @@ export function OpsMap({
 
   useEffect(() => {
     overlay.current?.setProps({
-      layers: buildLayers({ features, aggregated, heat, bands, arcs, toggles, pulse, selected, onPick, signals }),
+      layers: buildLayers({
+        features,
+        aggregated,
+        heat,
+        bands,
+        arcs,
+        toggles,
+        pulse,
+        selected,
+        onPick,
+        signals,
+        tracks,
+        onSignalHover: setSignalHover,
+      }),
     });
-  }, [features, aggregated, heat, bands, arcs, toggles, pulse, selected, onPick, signals, ready]);
+  }, [features, aggregated, heat, bands, arcs, toggles, pulse, selected, onPick, signals, tracks, ready]);
 
   // MapLibre sets `position: relative` on its container: size it from a positioned wrapper.
   return (
     <div className="absolute inset-0" aria-label="Carte des événements" role="region">
       <div ref={container} className="h-full w-full" />
+      {signalHover && (
+        <div
+          className="pointer-events-none absolute z-20 max-w-56 rounded-md border border-line bg-surface-solid px-2 py-1 text-[11px] shadow-lg"
+          style={{ left: signalHover.x + 12, top: signalHover.y + 12 }}
+        >
+          <p className="font-medium text-fg">{signalHover.title}</p>
+          <p className="text-muted">{signalHover.detail}</p>
+        </div>
+      )}
     </div>
   );
 }

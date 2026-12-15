@@ -280,5 +280,10 @@ def runnable_sources(session: Session, source_id: str | None = None) -> list[Sou
     query = select(Source).where(Source.status != SourceStatus.retired)
     if source_id:
         query = query.where(Source.id == source_id)
-    configs = [config_from_row(r) for r in session.scalars(query)]
+    configs = []
+    for row in session.scalars(query):
+        # Signal connectors share the source table but are not ingest jobs.
+        if not isinstance(row.config, dict) or "id" not in row.config:
+            continue
+        configs.append(config_from_row(row))
     return [c for c in configs if c.enabled and c.kind != "manual"]

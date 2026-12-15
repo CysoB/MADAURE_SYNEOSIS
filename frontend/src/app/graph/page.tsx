@@ -5,6 +5,7 @@ import { Search } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Suspense, useDeferredValue, useState } from "react";
 
+import { EventSheet } from "@/components/events/EventSheet";
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { CORPUS_START } from "@/lib/corpus";
@@ -341,20 +342,52 @@ function GraphExplorer() {
               ))}
             </ul>
           )}
-          <div className="relative min-h-[220px] flex-1">
-            {!ctx.entity && <Empty>Choisissez une entité pour explorer ses relations.</Empty>}
-            {graph.data && graph.data.nodes.length > 0 && (
-              <GraphView
-                data={graph.data}
-                focus={ctx.entity}
-                hideNoise={hideNoise}
-                onFocus={(id, kind) => void (kind === "entity" ? setCtx({ entity: id }) : setCtx({ event: id }))}
-              />
+          <div className="flex min-h-0 min-w-0 flex-1">
+            <div className="relative min-h-[280px] w-full min-w-0 flex-1">
+              {!ctx.entity && <Empty>Choisissez une entité pour explorer ses relations.</Empty>}
+              {graph.data && graph.data.nodes.length > 0 && (
+                <GraphView
+                  data={graph.data}
+                  focus={ctx.entity}
+                  hideNoise={hideNoise}
+                  onFocus={(id, kind) => void (kind === "entity" ? setCtx({ entity: id }) : setCtx({ event: id }))}
+                />
+              )}
+              {graph.data && graph.data.nodes.length === 0 && <Empty>Aucune relation connue à cette date.</Empty>}
+            </div>
+            {ctx.entity && (
+              <aside className="flex w-72 shrink-0 flex-col border-l border-line" aria-label="Événements de l'entité">
+                <p className="border-b border-line px-2 py-1.5 text-[11px] tracking-wide text-muted uppercase">
+                  Événements · {timeline.data?.length ?? "…"}
+                </p>
+                <ol className="min-h-0 flex-1 space-y-1 overflow-y-auto p-1.5 text-xs">
+                  {timeline.isSuccess && timeline.data.length === 0 && <Empty>Aucun événement pour cette entité.</Empty>}
+                  {(timeline.data ?? []).map((item) => (
+                    <li key={item.event_id}>
+                      <button
+                        type="button"
+                        onClick={() => void setCtx({ event: item.event_id })}
+                        className={cn(
+                          "w-full rounded px-1.5 py-1 text-left hover:bg-raised",
+                          ctx.event === item.event_id && "bg-cyan/10 text-cyan",
+                        )}
+                      >
+                        <span className="font-mono text-[10px] text-faint">{formatUtc(item.time_from ?? item.recorded_from, false)}</span>
+                        <span className="mt-0.5 line-clamp-3 block">{item.title}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </aside>
             )}
-            {graph.data && graph.data.nodes.length === 0 && <Empty>Aucune relation connue à cette date.</Empty>}
           </div>
         </div>
       </Panel>
+      {ctx.event && (
+        <div className="fixed inset-y-0 right-0 z-50 w-[min(440px,100vw)] shadow-2xl">
+          <EventSheet id={ctx.event} onClose={() => void setCtx({ event: null })} />
+        </div>
+      )}
     </div>
   );
 }

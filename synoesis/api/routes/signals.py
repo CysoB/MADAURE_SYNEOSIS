@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Query
@@ -14,6 +15,8 @@ from sqlalchemy import select
 from synoesis.core.db import session_scope
 from synoesis.core.geo import centroid
 from synoesis.core.models import Signal, SignalAnomaly, Source
+from synoesis.signals.flights import MAX_PER_ZONE, describe_flight
+from synoesis.signals.importance import importance_for
 
 router = APIRouter(tags=["signals"])
 
@@ -104,28 +107,87 @@ def list_connectors() -> list[ConnectorOut]:
 def map_signals(zoom: float = Query(2.0, ge=0, le=22)) -> dict[str, Any]:
     features: list[dict[str, Any]] = []
     with session_scope(readonly=True) as session:
+        cutoff = datetime.now(UTC) - timedelta(hours=6)
         raw = session.scalars(
-            select(Signal).where(Signal.raw.is_(True)).order_by(Signal.ts.desc()).limit(800)
+            select(Signal)
+            .where(Signal.raw.is_(True), Signal.ts >= cutoff, Signal.geom.is_not(None))
+            .order_by(Signal.ts.asc())
+            .limit(8000)
         ).all()
+        grouped: dict[tuple[str, str], list[Signal]] = defaultdict(list)
+        latest_by_source: dict[str, datetime] = {}
         for row in raw:
-            if row.geom is None:
+            ident = _craft_id(row)
+            if ident is None:
                 continue
-            point = to_shape(row.geom)
+            grouped[(row.source, ident)].append(row)
+            latest_by_source[row.source] = row.ts
+        tracks: list[dict[str, Any]] = []
+        shown_in_zone: dict[str, int] = defaultdict(int)
+        ordered = sorted(grouped.items(), key=lambda item: _aircraft_rank(item[1]))
+        for (source, ident), rows in ordered:
+            latest = latest_by_source.get(source)
+            if latest is None or latest - rows[-1].ts > timedelta(minutes=10):
+                continue
+            if source == "opensky" and shown_in_zone[rows[-1].zone] >= MAX_PER_ZONE:
+                continue
+            if source == "opensky":
+                shown_in_zone[rows[-1].zone] += 1
+            attrs = _merged_attributes(rows)
+            if source == "opensky" and not attrs.get("summary"):
+                heading = attrs.get("heading")
+                altitude = attrs.get("altitude")
+                attrs.update(
+                    describe_flight(
+                        str(attrs.get("callsign") or ""),
+                        float(heading) if heading not in (None, "") else None,
+                        str(attrs.get("origin_country") or ""),
+                        float(altitude) if altitude not in (None, "") else None,
+                        str(attrs.get("squawk") or "") or None,
+                    )
+                )
+            level, reason = importance_for(source, attrs)
+            label = _craft_label(source, ident, attrs)
+            layer = "aircraft" if source == "opensky" else "ship"
+            path = _track_path(rows)
+            if not path:
+                continue
+            current = path[-1]
             features.append(
                 {
                     "type": "Feature",
-                    "geometry": {"type": "Point", "coordinates": [point.x, point.y]},
+                    "geometry": {"type": "Point", "coordinates": current},
                     "properties": {
-                        "layer": "aircraft" if row.source == "opensky" else "ship",
-                        "source": row.source,
-                        "zone": row.zone,
-                        "heading": (row.attributes or {}).get("heading")
-                        or (row.attributes or {}).get("cog"),
-                        "ship_type": (row.attributes or {}).get("ship_type"),
-                        "ts": row.ts.isoformat(),
+                        "layer": layer,
+                        "source": source,
+                        "zone": rows[-1].zone,
+                        "ident": ident,
+                        "label": label,
+                        "level": level,
+                        "reason": reason,
+                        "heading": attrs.get("heading") or attrs.get("cog"),
+                        "flight_type": attrs.get("flight_type"),
+                        "summary": attrs.get("summary"),
+                        "ship_type": attrs.get("ship_type"),
+                        "icao24": attrs.get("icao24"),
+                        "mmsi": attrs.get("mmsi"),
+                        "ts": rows[-1].ts.isoformat(),
                     },
                 }
             )
+            if len(path) >= 2:
+                tracks.append(
+                    {
+                        "id": ident,
+                        "layer": layer,
+                        "path": path,
+                        "level": level,
+                        "reason": reason,
+                        "label": label,
+                        "flight_type": attrs.get("flight_type") or "",
+                        "summary": attrs.get("summary") or "",
+                    }
+                )
         latest: dict[tuple[str, str], Signal] = {}
         aggregates = session.scalars(
             select(Signal).where(Signal.raw.is_(False)).order_by(Signal.ts.desc()).limit(400)
@@ -167,7 +229,58 @@ def map_signals(zoom: float = Query(2.0, ge=0, le=22)) -> dict[str, Any]:
                         },
                     }
                 )
-    return {"type": "FeatureCollection", "features": features, "total": len(features)}
+    return {"type": "FeatureCollection", "features": features, "tracks": tracks, "total": len(features)}
+
+
+def _aircraft_rank(rows: list[Signal]) -> tuple[int, int, float]:
+    attrs = _merged_attributes(rows)
+    level, _ = importance_for(rows[-1].source, attrs)
+    level_rank = {"critical": 0, "attention": 1, "routine": 2}.get(level, 2)
+    commercial = 0 if attrs.get("flight_type") == "commercial" else 1
+    altitude = float(attrs.get("altitude") or 0)
+    return (level_rank, commercial, -altitude)
+
+
+def _craft_id(row: Signal) -> str | None:
+    attrs = row.attributes or {}
+    ident = attrs.get("icao24") or attrs.get("mmsi")
+    return str(ident) if ident else None
+
+
+def _merged_attributes(rows: list[Signal]) -> dict[str, Any]:
+    """Keep the newest non-empty value, but honor a callsign the latest passage did record."""
+    merged: dict[str, Any] = {}
+    for row in rows:
+        for key, value in (row.attributes or {}).items():
+            if value not in (None, "") or key not in merged:
+                merged[key] = value
+    latest = rows[-1].attributes or {}
+    for key in ("callsign", "squawk", "spi", "ship_type", "name", "flight_type", "summary", "origin_country"):
+        if key in latest:
+            merged[key] = latest.get(key)
+    return merged
+
+
+def _craft_label(source: str, ident: str, attrs: dict[str, Any]) -> str:
+    if source == "opensky":
+        callsign = str(attrs.get("callsign") or "").strip()
+        return callsign or ident
+    name = str(attrs.get("name") or "").strip()
+    return name or ident
+
+
+def _track_path(rows: list[Signal]) -> list[list[float]]:
+    path: list[list[float]] = []
+    for row in rows:
+        if row.geom is None:
+            continue
+        point = to_shape(row.geom)
+        coord = [round(float(point.x), 4), round(float(point.y), 4)]
+        if path and abs(path[-1][0] - coord[0]) < 0.015 and abs(path[-1][1] - coord[1]) < 0.015:
+            path[-1] = coord
+            continue
+        path.append(coord)
+    return path[-8:]
 
 
 def _choke_point(name: str) -> list[float]:

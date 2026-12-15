@@ -28,6 +28,12 @@ class Aircraft:
     lat: float
     heading: float | None
     on_ground: bool
+    altitude: float | None = None
+    velocity: float | None = None
+    vertical_rate: float | None = None
+    squawk: str | None = None
+    spi: bool = False
+    origin_country: str = ""
 
 
 @dataclass
@@ -37,19 +43,34 @@ class OpenSkyResult:
     status: str = "active"
 
 
+def _cell(row: list[Any], index: int) -> Any:
+    return row[index] if len(row) > index else None
+
+
 def parse_states(payload: dict[str, Any]) -> list[Aircraft]:
     out: list[Aircraft] = []
     for row in payload.get("states") or []:
-        if not row or row[5] is None or row[6] is None:
+        if not row or _cell(row, 5) is None or _cell(row, 6) is None:
             continue
+        heading = _cell(row, 10)
+        altitude = _cell(row, 7)
+        velocity = _cell(row, 9)
+        vertical = _cell(row, 11)
+        squawk = _cell(row, 14)
         out.append(
             Aircraft(
                 icao24=str(row[0]),
                 callsign=str(row[1] or "").strip(),
                 lon=float(row[5]),
                 lat=float(row[6]),
-                heading=float(row[10]) if row[10] is not None else None,
-                on_ground=bool(row[8]),
+                heading=float(heading) if heading is not None else None,
+                on_ground=bool(_cell(row, 8)),
+                altitude=float(altitude) if altitude is not None else None,
+                velocity=float(velocity) if velocity is not None else None,
+                vertical_rate=float(vertical) if vertical is not None else None,
+                squawk=str(squawk).strip() if squawk else None,
+                spi=bool(_cell(row, 15)),
+                origin_country=str(_cell(row, 2) or ""),
             )
         )
     return out

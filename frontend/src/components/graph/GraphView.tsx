@@ -40,7 +40,8 @@ export function GraphView({ data, focus, onFocus, hideNoise = false }: {
   }, [onFocus]);
 
   useEffect(() => {
-    if (!container.current) return;
+    const host = container.current;
+    if (!host) return;
     const graph = new Graph({ multi: true, type: "directed" });
     const n = data.nodes.length;
     data.nodes.forEach((node, i) => {
@@ -72,16 +73,39 @@ export function GraphView({ data, focus, onFocus, hideNoise = false }: {
         label: e.label,
       });
     }
-    const renderer = new Sigma(graph, container.current, {
-      renderEdgeLabels: false,
-      enableEdgeEvents: true,
-      labelColor: { color: "#C7D2E3" },
-      labelFont: "var(--font-geist-sans)",
-      labelSize: 11,
-      labelRenderedSizeThreshold: 4,
-      defaultEdgeColor: "rgba(148,163,184,0.3)",
-      defaultEdgeType: "line",
-    });
+    let renderer: Sigma | null = null;
+    let layout: FA2Layout | null = null;
+    let stop: ReturnType<typeof setTimeout> | undefined;
+    let dead = false;
+
+    const mount = () => {
+      if (dead || renderer) return;
+      if (host.offsetWidth < 2 || host.offsetHeight < 2) return;
+      renderer = new Sigma(graph, host, {
+        allowInvalidContainer: true,
+        renderEdgeLabels: false,
+        enableEdgeEvents: true,
+        labelColor: { color: "#C7D2E3" },
+        labelFont: "var(--font-geist-sans)",
+        labelSize: 11,
+        labelRenderedSizeThreshold: 4,
+        defaultEdgeColor: "rgba(148,163,184,0.3)",
+        defaultEdgeType: "line",
+      });
+      bind(renderer);
+      if (graph.order > 1) {
+        const settings = { ...forceAtlas2.inferSettings(graph), slowDown: 4 };
+        if (reduced) {
+          forceAtlas2.assign(graph, { iterations: 200, settings });
+        } else {
+          layout = new FA2Layout(graph, { settings });
+          layout.start();
+          stop = setTimeout(() => layout?.stop(), 2500);
+        }
+      }
+    };
+
+    const bind = (renderer: Sigma) => {
     renderer.on("enterNode", ({ node }) => {
       const a = graph.getNodeAttributes(node);
       setHover({
@@ -105,29 +129,29 @@ export function GraphView({ data, focus, onFocus, hideNoise = false }: {
     renderer.on("leaveNode", () => setHover(null));
     renderer.on("leaveEdge", () => setHover(null));
     renderer.on("clickNode", ({ node }) => onFocusRef.current(node, graph.getNodeAttribute(node, "kind") as "entity" | "event"));
+    };
 
-    let layout: FA2Layout | null = null;
-    let stop: ReturnType<typeof setTimeout> | undefined;
-    if (graph.order > 1) {
-      const settings = { ...forceAtlas2.inferSettings(graph), slowDown: 4 };
-      if (reduced) {
-        forceAtlas2.assign(graph, { iterations: 200, settings });
-      } else {
-        layout = new FA2Layout(graph, { settings });
-        layout.start();
-        stop = setTimeout(() => layout?.stop(), 2500);
+    mount();
+    const observer = new ResizeObserver(() => {
+      if (!renderer) {
+        mount();
+        return;
       }
-    }
+      if (host.offsetWidth > 1 && host.offsetHeight > 1) renderer.resize();
+    });
+    observer.observe(host);
     return () => {
+      dead = true;
+      observer.disconnect();
       clearTimeout(stop);
       layout?.kill();
-      renderer.kill();
+      renderer?.kill();
     };
   }, [data, focus, hideNoise, reduced]);
 
   return (
-    <div className="relative h-full w-full">
-      <div ref={container} className="absolute inset-0" />
+    <div className="absolute inset-0 min-h-[280px] min-w-[240px]">
+      <div ref={container} className="h-full w-full" />
       <div className="panel pointer-events-none absolute bottom-3 left-3 space-y-0.5 px-2 py-1 text-[10px] text-muted">
         <p>Couleurs : personne cyan, organisation violet, groupe armé rose, lieu vert, événement selon la catégorie.</p>
         <p>Flèche : participe, situé, événement lié. Épaisseur : poids enregistré de la relation.</p>

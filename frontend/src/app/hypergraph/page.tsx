@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { API_BASE } from "@/lib/api";
@@ -568,20 +568,20 @@ function CountryField({
     if (linkDelta !== 0) return linkDelta;
     return b[1].members.length - a[1].members.length;
   });
-  const shownCountries = ranked.slice(0, 8);
-  const hidden = ranked.length - shownCountries.length;
-  const width = 980;
-  const height = 620;
+  const shownCountries = ranked;
+  const size = 112;
+  const radius = shownCountries.length <= 1 ? 0 : Math.max(230, (shownCountries.length * (size + 48)) / (2 * Math.PI));
+  const span = radius * 2 + size + 160;
+  const width = span;
+  const height = span;
   const placed = shownCountries.map(([code, bucket], index) => {
     const angle = (Math.PI * 2 * index) / Math.max(shownCountries.length, 1) - Math.PI / 2;
-    const radius = shownCountries.length <= 1 ? 0 : 230;
-    const size = 112;
     return {
       code,
       bucket,
       size,
-      x: width / 2 + radius * Math.cos(angle),
-      y: height / 2 + radius * Math.sin(angle),
+      x: span / 2 + radius * Math.cos(angle),
+      y: span / 2 + radius * Math.sin(angle),
       shown: bucket.members.slice(0, 8),
     };
   });
@@ -601,6 +601,52 @@ function CountryField({
   const visibleStances = entityLinks.filter((item) => nodeAt.has(item.source) && nodeAt.has(item.target));
   const selected = visibleLinks.find((item) => `${item.a}-${item.b}` === picked) ?? null;
   const selectedStance = entityLinks.find((item) => `${item.source}-${item.target}` === picked) ?? null;
+  const stage = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ x: 0, y: 0, k: 1 });
+  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  const onWheel = useRef<(event: WheelEvent) => void>(() => {});
+  onWheel.current = (event: WheelEvent) => {
+    const frame = stage.current;
+    if (!frame) return;
+    event.preventDefault();
+    const rect = frame.getBoundingClientRect();
+    const px = event.clientX - rect.left;
+    const py = event.clientY - rect.top;
+    const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+    setView((current) => {
+      const next = Math.min(4, Math.max(0.2, current.k * factor));
+      const ratio = next / current.k;
+      return { k: next, x: px - (px - current.x) * ratio, y: py - (py - current.y) * ratio };
+    });
+  };
+  const listenWheel = useRef((event: WheelEvent) => onWheel.current(event));
+  const bindStage = useRef((node: HTMLDivElement | null) => {
+    if (stage.current) stage.current.removeEventListener("wheel", listenWheel.current);
+    stage.current = node;
+    if (node) node.addEventListener("wheel", listenWheel.current, { passive: false });
+  }).current;
+  const fit = () => {
+    const frame = stage.current;
+    if (!frame || width < 1) return;
+    const k = Math.min(frame.clientWidth / width, frame.clientHeight / height, 1);
+    setView({ k, x: (frame.clientWidth - width * k) / 2, y: (frame.clientHeight - height * k) / 2 });
+  };
+  const zoomAround = (factor: number) => {
+    const frame = stage.current;
+    if (!frame) return;
+    const px = frame.clientWidth / 2;
+    const py = frame.clientHeight / 2;
+    setView((current) => {
+      const next = Math.min(4, Math.max(0.2, current.k * factor));
+      const ratio = next / current.k;
+      return { k: next, x: px - (px - current.x) * ratio, y: py - (py - current.y) * ratio };
+    });
+  };
+  useEffect(() => {
+    fit();
+    // The frame size is known after the first paint of this country set.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [width, height]);
   return (
     <Panel title="Pays, entités et liens" className="min-h-[640px]">
       <p className="px-3 pt-2 text-xs text-muted">
@@ -615,8 +661,30 @@ function CountryField({
       </div>
       {shownCountries.length === 0 && <Empty>Aucune hyperarête dans ce filtre.</Empty>}
       {shownCountries.length > 0 && (
-        <div className="overflow-x-auto p-2">
-          <div className="relative mx-auto" style={{ width, height }}>
+        <div className="relative p-2">
+          <div className="absolute top-4 right-4 z-40 flex gap-1">
+            <button type="button" className="rounded border border-line bg-surface px-2 py-1 text-xs" onClick={() => zoomAround(1.2)}>+</button>
+            <button type="button" className="rounded border border-line bg-surface px-2 py-1 text-xs" onClick={() => zoomAround(1 / 1.2)}>−</button>
+            <button type="button" className="rounded border border-line bg-surface px-2 py-1 text-xs" onClick={fit}>Recentrer</button>
+          </div>
+          <div
+            ref={bindStage}
+            className="relative h-[640px] cursor-grab overflow-hidden rounded border border-line bg-bg active:cursor-grabbing"
+            onPointerDown={(event) => {
+              if ((event.target as HTMLElement).closest("button")) return;
+              drag.current = { x: event.clientX, y: event.clientY, ox: view.x, oy: view.y };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const start = drag.current;
+              if (!start) return;
+              setView((current) => ({ ...current, x: start.ox + event.clientX - start.x, y: start.oy + event.clientY - start.y }));
+            }}
+            onPointerUp={() => {
+              drag.current = null;
+            }}
+          >
+          <div className="absolute top-0 left-0" style={{ width, height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, transformOrigin: "0 0" }}>
             <svg className="absolute inset-0" width={width} height={height} aria-hidden="true">
               {visibleLinks.map((item) => {
                 const from = byCode.get(item.a)!;
@@ -709,9 +777,10 @@ function CountryField({
               </div>
             ))}
           </div>
+          </div>
+          <p className="px-1 pt-1 text-[11px] text-faint">Molette pour zoomer, glisser pour déplacer. Tous les pays du filtre sont dans le champ.</p>
         </div>
       )}
-      {hidden > 0 && <p className="px-3 text-xs text-faint">{`${hidden} autre${hidden > 1 ? "s" : ""} pays restent hors de ce champ, pour garder les traits lisibles.`}</p>}
       {selected && (
         <div className="space-y-1 border-t border-line px-3 py-2 text-xs">
           <p className="text-cyan">{countryName(selected.a)} — {countryName(selected.b)} · {selected.label}</p>

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -17,7 +18,7 @@ log = logging.getLogger(__name__)
 
 class Scheduler(Protocol):
     def schedule_source(self, cfg: SourceConfig, job: Callable[[], object]) -> None: ...
-    def schedule_interval(self, name: str, seconds: float, job: Callable[[], object]) -> None: ...
+    def schedule_interval(self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True) -> None: ...
     def start(self) -> None: ...
     def shutdown(self) -> None: ...
 
@@ -38,8 +39,16 @@ class APSchedulerScheduler:
             replace_existing=True,
         )
 
-    def schedule_interval(self, name: str, seconds: float, job: Callable[[], object]) -> None:
-        self._scheduler.add_job(job, "interval", seconds=seconds, id=name, replace_existing=True)
+    def schedule_interval(self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True) -> None:
+        next_run = None if immediate else datetime.now(UTC) + timedelta(seconds=seconds)
+        self._scheduler.add_job(
+            job,
+            "interval",
+            seconds=seconds,
+            id=name,
+            replace_existing=True,
+            next_run_time=next_run,
+        )
 
     def start(self) -> None:
         self._scheduler.start()
