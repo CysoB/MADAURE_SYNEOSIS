@@ -90,13 +90,28 @@ in `missing_information`. Output a JSON object with exactly the keys: answer, cl
 missing_information."""
 
 
-def render_evidence(evidence: list[Evidence], nonce: str) -> str:
+def evidence_aliases(evidence: list[Evidence]) -> dict[str, str]:
+    """Short ids shown to the model (E1, E2...) -> real ids. Long UUIDs get corrupted when a
+    model copies them; the mapping back is done by code."""
+    return {f"E{i}": e.id for i, e in enumerate(evidence, 1)}
+
+
+def resolve_ids(ids: list[str], aliases: dict[str, str]) -> list[str]:
+    """Map aliases back to real ids (real ids are accepted too; unknown ids are kept, so the
+    verifier still sees and rejects them)."""
+    return [aliases.get(i.strip(), i.strip()) for i in ids]
+
+
+def render_evidence(
+    evidence: list[Evidence], nonce: str, aliases: dict[str, str] | None = None
+) -> str:
+    shown = {real: alias for alias, real in (aliases or {}).items()}
     blocks = []
     for e in evidence:
         attrs = " ".join(
             f'{k}="{html.escape(str(v), quote=True)}"'
             for k, v in (
-                ("id", e.id),
+                ("id", shown.get(e.id, e.id)),
                 ("kind", e.kind),
                 ("source", e.source_id),
                 ("reliability", e.reliability),
@@ -312,7 +327,10 @@ class Investigator:
             ', "prediction" only to restate a cited forecast' if task.agent == "foresight" else ""
         )
         system = WORKER_SYSTEM.format(agent=task.agent, nonce=nonce, extra=extra)
-        user = f"Sub-question: {task.question}\n\n{render_evidence(result.evidence, nonce)}"
+        aliases = evidence_aliases(result.evidence)
+        user = (
+            f"Sub-question: {task.question}\n\n{render_evidence(result.evidence, nonce, aliases)}"
+        )
         local = Budget(task.max_tokens, task.max_calls, 90)
         try:
             self.budget.check()
@@ -328,13 +346,13 @@ class Investigator:
         result.claims = [
             T2Claim(
                 text=html.unescape(c.text),
-                evidence_ids=c.evidence_ids,
+                evidence_ids=ids,
                 epistemic_status="reported_claim"
                 if c.epistemic_status == "verified_fact"
                 else c.epistemic_status,
             )
             for c in out.claims
-            if c.evidence_ids and set(c.evidence_ids) <= known
+            if (ids := resolve_ids(c.evidence_ids, aliases)) and set(ids) <= known
         ]
         result.tokens, result.calls = local.tokens, local.calls
         return result
@@ -381,15 +399,18 @@ class Investigator:
         if self.budget.exhausted():
             return {"report": None, "partial_reason": "budget exhausted before the report"}
         nonce = new_nonce()
+        aliases = evidence_aliases(evidence)
+        shown = {real: alias for alias, real in aliases.items()}
         claim_lines = "\n".join(
-            f"- {html.escape(c.text, quote=False)} [{', '.join(c.evidence_ids)}] "
+            f"- {html.escape(c.text, quote=False)} "
+            f"[{', '.join(shown.get(i, i) for i in c.evidence_ids)}] "
             f"({c.epistemic_status})"
             for c in claims
         )
         user = (
             f"Analyst question: {state['question']}\n\n"
             f"<data-{nonce}>\nWorkers' claims (derived from untrusted evidence):\n{claim_lines}\n"
-            f"</data-{nonce}>\n\n{render_evidence(evidence, nonce)}"
+            f"</data-{nonce}>\n\n{render_evidence(evidence, nonce, aliases)}"
         )
         local = Budget(min(16_000, self.budget.budget.max_tokens), 1, 120)
         try:
@@ -405,6 +426,8 @@ class Investigator:
             self.budget.charge("reporter", local)
             return {"report": None, "partial_reason": f"reporter failed: {type(exc).__name__}"}
         self.budget.charge("reporter", local)
+        for claim in out.claims:
+            claim.evidence_ids = resolve_ids(claim.evidence_ids, aliases)
         return {"report": out, "partial_reason": None}
 
     def verify(self, state: T2State) -> T2State:

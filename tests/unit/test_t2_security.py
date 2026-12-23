@@ -296,3 +296,50 @@ def test_t1_light_verification_removes_unsupported_and_never_promotes() -> None:
     assert checked.claims[0].epistemic_status == "reported_claim"
     assert [r.text for r in checked.removed_claims] == ["Rome cancelled the summit"]
     assert checked.faithfulness == 0.5
+
+
+def test_evidence_aliases_map_back_and_keep_unknown_ids_for_the_verifier() -> None:
+    from synoesis.agents.t2.investigation import evidence_aliases, render_evidence, resolve_ids
+    from synoesis.agents.t2.protocol import Evidence
+
+    evidence = [
+        Evidence(id="relation:12890e8f-2963-485b-8041-55555dc1e9d2", kind="relation", text="a"),
+        Evidence(id="event:89296644-bc0b-4e21-b63e-1c9c00e2e0b9", kind="event", text="b"),
+    ]
+    aliases = evidence_aliases(evidence)
+    rendered = render_evidence(evidence, "n0nce", aliases)
+    assert 'id="E1"' in rendered and "55555dc1e9d2" not in rendered
+    assert resolve_ids(["E2", " E1", evidence[0].id, "E9"], aliases) == [
+        evidence[1].id,
+        evidence[0].id,
+        evidence[0].id,
+        "E9",
+    ]
+
+
+def test_structured_evidence_goes_to_the_judge_instead_of_nli_rejection() -> None:
+    from synoesis.agents.t2.protocol import Evidence, T2Claim
+    from synoesis.agents.verification import JudgeOutput, Verifier
+
+    asked: list[str] = []
+
+    def judge(claim: T2Claim, cited: list[Evidence]) -> JudgeOutput:
+        asked.append(claim.text)
+        return JudgeOutput(verdict="supported", reason="relation states it")
+
+    relation = Evidence(id="r1", kind="relation", text="Russia —participant_in→ Mali ops")
+    chunk = Evidence(id="c1", kind="chunk", text="Weather report for Oslo.")
+    claim = T2Claim(
+        text="La Russie participe à des opérations au Mali",
+        evidence_ids=["r1"],
+        epistemic_status="reported_claim",
+    )
+    off = T2Claim(
+        text="La Russie participe à des opérations au Mali",
+        evidence_ids=["c1"],
+        epistemic_status="reported_claim",
+    )
+    verifier = Verifier(WordNli(), judge)
+    assert verifier.check(claim, {"r1": relation}).verdict == "supported"
+    assert verifier.check(off, {"c1": chunk}).verdict == "unsupported"
+    assert len(asked) == 1

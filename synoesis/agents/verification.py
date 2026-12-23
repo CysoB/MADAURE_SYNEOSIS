@@ -112,6 +112,10 @@ class Verifier:
         if contra >= self.high:
             return "contradicted", f"NLI contradiction {contra:.2f}"
         if entail < self.low and contra < self.low:
+            if any(e.kind != "chunk" for e in cited):
+                # Graph relations, event cards and forecasts are terse structured text: a low
+                # NLI score says little there, so the judge decides (still downgrade-only).
+                return self._ask_judge(claim, cited, f"structured evidence, NLI {entail:.2f}")
             return "unsupported", f"NLI entailment {entail:.2f}"
         return self._ask_judge(claim, cited, f"NLI uncertain ({entail:.2f})")
 

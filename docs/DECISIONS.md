@@ -221,3 +221,8 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : le GED s'arrête des semaines avant la date d'émission. Le backtest désigne souvent Poisson ou négative binomiale, mais ces modèles dépendent des semaines récentes.
 - Choix : si les données ont plus de deux horizons de retard, la prévision live est la climatologie, avec une note dans `details.note`. Le backtest reste stocké pour les scores.
 - Conséquence : l'écran Prospective affiche la climatologie et la note, et les scores Brier des quatre modèles à côté.
+
+## D45 — Investigations T2 : alias de preuves et juge pour les preuves structurées
+- Contexte : l'investigation Mali/Niger du 13 décembre avait une fidélité 0. Le rédacteur avait recopié un UUID de preuve en mélangeant deux identifiants, et le NLI rejetait d'office des assertions appuyées sur des relations de graphe (texte trop bref pour un score d'implication).
+- Choix : les preuves sont présentées au modèle sous des alias courts (E1, E2…) que le code retraduit en identifiants réels ; un identifiant inconnu reste visible du vérificateur, qui le rejette. Pour une preuve structurée (relation, événement, prévision, signal), un score NLI bas renvoie au juge LLM au lieu de conclure `unsupported` ; pour un extrait de document, le rejet par NLI reste immédiat.
+- Conséquence : même question rejouée le 23 décembre : 4 assertions gardées sur 5 (1 soutenue, 3 faibles), l'assertion déformée est retirée ; un peu plus d'appels au juge (vérificateur ~3,6 k jetons).
