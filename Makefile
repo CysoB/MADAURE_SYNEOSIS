@@ -74,7 +74,7 @@ test-front:  ## Front: types, lint, unit tests
 	$(FRONT) lint
 	$(FRONT) test
 
-test-e2e:  ## One Playwright smoke test (API and front must be running)
+test-e2e:  ## Playwright browser tests (API and front must be running)
 	$(FRONT) test:e2e
 
 lint:

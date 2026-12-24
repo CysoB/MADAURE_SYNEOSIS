@@ -1,6 +1,6 @@
 import { defineConfig } from "@playwright/test";
 
-// Smoke test only (make test-e2e): the API (:28000) and the front (:3200) must be running.
+// Browser tests (make test-e2e): the API (:28000) and the front (:3200) must be running.
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 120_000,
