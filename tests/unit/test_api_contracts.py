@@ -68,6 +68,10 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     persisted: list[Any] = []
     monkeypatch.setattr(stream, "get_qa_service", _service)
     monkeypatch.setattr(stream, "persist_trace", lambda *args: persisted.append(args))
+    # Never the project's own Postgres or Redis: a cached fake answer would reach real users.
+    monkeypatch.setattr(stream, "_stamp", lambda: "")
+    monkeypatch.setattr(stream, "_cache_lookup", lambda request: None)
+    monkeypatch.setattr(stream, "_cache_store", lambda request, response: None)
     return TestClient(app)
 
 

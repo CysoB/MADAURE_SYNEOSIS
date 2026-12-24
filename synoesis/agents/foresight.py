@@ -429,26 +429,28 @@ def retune_scenarios(session: Session) -> dict[str, int]:
         threshold = _forecast_threshold(chosen)
         assert threshold is not None
         shares = kind_shares(_forecast_pmf(chosen), threshold)
-        existing = list(session.scalars(select(Scenario).where(Scenario.scope["country"].astext == country)))
+        existing = list(
+            session.scalars(select(Scenario).where(Scenario.scope["country"].astext == country))
+        )
         if not existing:
             created += len(generate(session, country))
             continue
-        for row in existing:
-            share = shares.get(row.kind)
+        for scenario in existing:
+            share = shares.get(scenario.kind)
             if share is None:
                 continue
-            row.probability_low = share
-            row.probability_high = share
+            scenario.probability_low = share
+            scenario.probability_high = share
             indicators = []
-            for item in row.indicators or []:
+            for item in scenario.indicators or []:
                 packed = dict(item)
                 if packed.get("name") == "prévision active":
                     packed["threshold"] = f"{share:.0%}"
                 indicators.append(packed)
-            row.indicators = indicators
-            assumptions = list(row.assumptions or [])
+            scenario.indicators = indicators
+            assumptions = list(scenario.assumptions or [])
             if SHARE_NOTE not in assumptions:
                 assumptions.append(SHARE_NOTE)
-            row.assumptions = assumptions
+            scenario.assumptions = assumptions
             updated += 1
     return {"updated": updated, "created": created}
