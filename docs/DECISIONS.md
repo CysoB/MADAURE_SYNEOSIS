@@ -316,3 +316,18 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : les positions stockées pour les trajectoires n'ont pas d'heure exposée, et une prévision ne porte que sur son échéance.
 - Choix : la traînée suit l'ordre des positions observées, sans vitesse. L'éventail relie l'émission à la distribution de l'échéance, sans courbe intermédiaire.
 - Conséquence : les deux légendes le précisent. Les animations s'arrêtent dans un onglet caché et avec `prefers-reduced-motion`.
+
+## D64 — Un relevé de base de données est un événement, et un éditeur ne se confirme pas
+- Contexte : les relevés UCDP passaient par le modèle de langue (172 documents), puis fusionnaient entre eux. Quatre combats distincts donnaient un événement « corroboré par 2 origines ».
+- Choix : UCDP, USGS, EMSC, GDACS et EONET donnent un événement par relevé, sans appel au modèle, avec la catégorie du jeu de données. Le nombre d'origines indépendantes ne dépasse jamais le nombre d'éditeurs. Deux magnitudes d'un même séisme ne sont pas une contradiction. `synoesis rebuild-records` a reconstruit ces événements.
+- Conséquence : le Mali passe de 2 à une centaine d'événements sur 90 jours. Quelques événements perdent la mention « corroboré ».
+
+## D65 — Pays d'un événement
+- Contexte : 169 événements sur 290 n'avaient aucun pays. La table des pays en comptait 90, et les relevés avec coordonnées ne donnaient pas de pays.
+- Choix : table complétée avec les noms Unicode CLDR (anglais, français, arabe, japonais). Des coordonnées prennent le pays de la ville la plus proche, à 100 km au plus, d'abord dans le pays nommé par le relevé. Une affirmation sans lieu prend le pays qu'elle nomme s'il est seul.
+- Conséquence : les événements en mer et les textes sans pays restent sans pays. « US » n'est lu qu'en capitales, pour ne pas confondre avec le pronom anglais.
+
+## D66 — Investigations : sources en probation, note des événements, étapes par pays
+- Contexte : une comparaison Mali / Burkina Faso ne lisait aucun document, car les sources locales sont en probation. Les événements étaient notés F, faute de source, et les deux étapes lisaient les mêmes événements.
+- Choix : une étape documentaire sans résultat relit avec les sources en probation, chacune gardant sa note. Un événement prend la note de la plus fiable de ses sources. Une étape qui nomme un seul pays du filtre ne lit que ce pays. Une matrice d'hypothèses mal formée garde ses cases valides, les autres restent « non lues ». Plusieurs relevés d'un même éditeur comptent pour une seule origine dans la confiance d'une affirmation. Une hypothèse dont toutes les lectures sont neutres n'a pas de rang.
+- Conséquence : une investigation peut citer une source en probation, avec une confiance réduite par sa note. Le modèle ne peut que restreindre les pays choisis par le routeur.

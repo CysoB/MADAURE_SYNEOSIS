@@ -58,7 +58,7 @@ from synoesis.enrich.geocode import (
     PRECISION_RANK,
     Geocoder,
     GeoPoint,
-    country_named,
+    claim_place,
     country_point,
     near,
 )
@@ -66,6 +66,7 @@ from synoesis.enrich.linking import EntityLinker, LinkResult
 from synoesis.enrich.names import find_by_alias, find_by_transliteration
 from synoesis.enrich.ner import PLACE_LABELS, NerModel
 from synoesis.enrich.nli import ClaimText, NliModel, find_contradictions
+from synoesis.enrich.records import CATEGORY, RECORD, already_recorded, record_category
 from synoesis.enrich.text import context_window, norm_name
 from synoesis.graph.writer import Provenance, upsert_edge
 from synoesis.ingest.core.sheet import NOT_EVIDENCE_KINDS, SOCIAL_KINDS
@@ -371,9 +372,10 @@ class Enricher:
         self._entities.clear()
         if step_done(session, document, "claims"):
             return []
-        if document.channel == "api":
-            valid = [self._structured_claim(document)]
-            model = "structured"
+        record = record_category(session, document)
+        if record or document.channel == "api":
+            valid = [self._structured_claim(document, record)]
+            model = RECORD if record else "structured"
         else:
             result = extracted
             if result is None:
@@ -392,7 +394,7 @@ class Enricher:
         mark_step(session, document, "claims", claims=len(claims))
         return claims
 
-    def _structured_claim(self, document: Document) -> ValidClaim:
+    def _structured_claim(self, document: Document, record: str | None) -> ValidClaim:
         from synoesis.enrich.claims import ExtractedClaim
 
         category = guess_category(f"{document.title} {document.meta}")
@@ -404,7 +406,7 @@ class Enricher:
                 place=None,
                 quote=document.title[:400],
                 chunk_id=str(document.chunks[0].id) if document.chunks else "",
-                category=category if category != "other" else "natural_disaster",
+                category=record or category,
             ),
             document.event_time,
             None,
@@ -431,11 +433,11 @@ class Enricher:
         claims = []
         for item, text, vector in zip(valid, texts, vectors, strict=True):
             c = item.claim
-            point = (
-                geocoder.resolve(c.place, list(document.countries or []), "location")
-                if c.place
-                else country_named(text)
-            ) or default_place
+            if c.place:
+                point = geocoder.resolve(c.place, list(document.countries or []), "location")
+            else:
+                point = claim_place(text, default_place)
+            point = point or default_place
             chunk_entities = {
                 m.entity_id for m in mentions if m.entity_id and str(m.chunk_id) == c.chunk_id
             }
@@ -462,8 +464,8 @@ class Enricher:
                 or sorted({m.entity_id for m in mentions if m.entity_id}, key=str)[:12],
                 embedding=vector,
                 model=model,
-                extractor="structured" if model == "structured" else extractor_of(model),
-                prompt_version=None if model == "structured" else PROMPT_VERSION,
+                extractor="structured" if model in ("structured", RECORD) else extractor_of(model),
+                prompt_version=None if model in ("structured", RECORD) else PROMPT_VERSION,
             )
             session.add(claim)
             claims.append(claim)
@@ -510,6 +512,8 @@ class Enricher:
         window = timedelta(hours=self.cfg.event_window_hours)
         features = self._features(claim)
         candidates = self._candidates(session, features, window)
+        other = already_recorded(session, claim, candidates)
+        candidates = [e for e in candidates if e.id not in other]
         match = best_event(
             features,
             [self.event_features(e) for e in candidates],
@@ -601,6 +605,8 @@ class Enricher:
         origins = len({r[0] for r in firm})
         publishers = len({str((r[2] or {}).get("publisher") or r[1]) for r in firm})
         dates = [r[3] for r in rows if r[3]]
+        # Two articles of one publisher are not two independent origins.
+        origins = min(origins, publishers)
         level = confirmation_level(origins, publishers)
         if level != event.confirmation_level:
             session.add(
@@ -616,7 +622,8 @@ class Enricher:
         event.last_reported_at = max(dates) if dates else None
 
     def _contradictions(self, session: Session, event: Event, claim: Claim) -> int:
-        if self.s.nli is None:
+        # Two catalogues give one earthquake two magnitudes: a measure, not a contradiction.
+        if self.s.nli is None or claim.model == RECORD:
             return 0
         others = session.scalars(
             select(Claim)
@@ -782,6 +789,19 @@ def pending_entities(session: Session, limit: int) -> list[Document]:
     )
 
 
+def pending_records(session: Session) -> list[Document]:
+    """Dataset records: no model call, so neither quota nor age limit."""
+    done = select(ProcessingStep.document_id).where(ProcessingStep.step == "claims")
+    return list(
+        session.scalars(
+            eligible(select(Document))
+            .join(Source, Source.id == Document.source_id)
+            .where(Document.id.not_in(done), Source.kind.in_(CATEGORY))
+            .order_by(Document.event_time)
+        )
+    )
+
+
 def pending_claims(session: Session, limit: int, lookback_days: int) -> list[Document]:
     """Languages take turns, so that a scarce quota never leaves one of them unread. Within
     a language: recent first, then most reliable source first (grade A before F)."""
@@ -796,7 +816,11 @@ def pending_claims(session: Session, limit: int, lookback_days: int) -> list[Doc
         session.scalars(
             eligible(select(Document))
             .join(Source, Source.id == Document.source_id)
-            .where(Document.id.not_in(done), Document.collected_at >= since)
+            .where(
+                Document.id.not_in(done),
+                Document.collected_at >= since,
+                Source.kind.not_in(CATEGORY),
+            )
             .order_by(turn, day.desc())
             .limit(limit)
         )

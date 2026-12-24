@@ -57,6 +57,13 @@ export function FanChart({ pmf, threshold, shares, issuedAt, resolvesAt, low, hi
     const first = zones.indexOf(zone);
     return first < 0 ? [] : [{ zone, bottom: y(first), top: y(zones.lastIndexOf(zone) + 1) }];
   });
+  // Labels keep 15 units between them, from the top down.
+  const labelY = new Map<Zone, number>();
+  let previous = -Infinity;
+  for (const w of [...wedges].sort((a, b) => a.top - b.top)) {
+    previous = Math.max((w.top + w.bottom) / 2, previous + 15);
+    labelY.set(w.zone, previous);
+  }
   const label = (Object.keys(ZONES) as Zone[]).map((z) => `${ZONES[z].label} ${formatNumber((shares[z] ?? 0) * 100)} %`).join(", ");
   return (
     <figure className="space-y-1">
@@ -64,7 +71,7 @@ export function FanChart({ pmf, threshold, shares, issuedAt, resolvesAt, low, hi
         {wedges.map(({ zone, bottom, top }) => (
           <g key={zone}>
             <polygon points={`${LEFT},${middle} ${EDGE},${top + 1} ${EDGE},${bottom - 1}`} fill={ZONES[zone].color} opacity={0.16 + 0.4 * (shares[zone] ?? 0)} />
-            <text x={W - 4} y={(top + bottom) / 2} textAnchor="end" dominantBaseline="middle" fontSize={12} fill={CHART_INK.text}>
+            <text x={W - 4} y={labelY.get(zone)} textAnchor="end" dominantBaseline="middle" fontSize={12} fill={CHART_INK.text}>
               {ZONES[zone].label} · {formatNumber((shares[zone] ?? 0) * 100)} %
             </text>
           </g>

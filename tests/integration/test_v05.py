@@ -35,9 +35,13 @@ def refused_document(integration_settings: Settings) -> uuid.UUID:
             title="Protest in Algiers",
             channel="rss",
             raw_ref="bronze/x",
+            raw_sha256="0" * 64,
             content_hash=uuid.uuid4().hex,
             published_at=datetime.now(UTC) - timedelta(days=200),
             collected_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+            content_policy="excerpt",
+            origin_cluster_id=uuid.uuid4(),
         )
         session.add(doc)
         session.flush()

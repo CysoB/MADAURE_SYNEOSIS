@@ -180,6 +180,17 @@ def fix_entities() -> None:
     console.print(f"{len(fixed)} chunk(s) decoded and re-indexed")
 
 
+@app.command("rebuild-records")
+def rebuild_records_command() -> None:
+    """Dataset records read by the language model before v0.5: one event each, no model."""
+    from synoesis.core.db import session_scope
+    from synoesis.enrich.records import rebuild_records
+
+    with session_scope() as session:
+        console.print(rebuild_records(session))
+        console.print("reopened records are read with the next `synoesis-enrich run`")
+
+
 @app.command("relocate")
 def relocate_command() -> None:
     """Find the country of the events that have none (coordinates, place, or text)."""

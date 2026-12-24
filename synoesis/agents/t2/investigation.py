@@ -44,6 +44,7 @@ from synoesis.agents.t2.protocol import (
 from synoesis.agents.t2.tools import ToolArgs, Toolbox, ToolGate, ToolNotAllowedError
 from synoesis.agents.verification import Verification, Verifier
 from synoesis.analysis.estimative import enforce_terms, term
+from synoesis.core.geo import detect_countries
 from synoesis.core.telemetry import get_tracer
 from synoesis.llm.budgets import Budget, BudgetExceeded
 from synoesis.llm.provider import LLMError, LLMProvider
@@ -311,6 +312,11 @@ class Investigator:
             self.emit("worker.end", {"task_id": task.id, "agent": task.agent, "skipped": True})
             return result
         query = task.question
+        # In a comparison, a step about one country reads that country only. The step can only
+        # narrow the countries set by the router, never add one.
+        named = [c for c in detect_countries(query) if c in filters.countries]
+        if named:
+            filters = filters.model_copy(update={"countries": named})
         if task.agent == "contradictor":  # words of a dispute, chosen by code
             query += " démenti conteste contredit denied disputed نفي"
         args = ToolArgs(

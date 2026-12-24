@@ -55,8 +55,8 @@ function SideBySide({ data }: { data: Report }) {
   const ordered = [...first, ...data.articles.filter((a) => !first.includes(a))];
   const chosen = [0, 1, 2].map((i) => data.articles.find((a) => a.document_id === picked[i]) ?? ordered[i]).filter(Boolean);
   return (
-    <Panel title="Trois articles côte à côte">
-      <div className="grid gap-px bg-line lg:grid-cols-3" data-testid="side-by-side">
+    <Panel title={chosen.length > 1 ? "Articles côte à côte" : "Article collecté"}>
+      <div className={`grid gap-px bg-line ${chosen.length >= 3 ? "lg:grid-cols-3" : chosen.length === 2 ? "lg:grid-cols-2" : ""}`} data-testid="side-by-side">
         {chosen.map((article, i) => (
           <article key={`${i}-${article.document_id}`} className="min-w-0 space-y-2 bg-surface-solid p-3 text-sm">
             <select

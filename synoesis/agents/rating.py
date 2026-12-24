@@ -19,6 +19,12 @@ ReliabilityLookup = Callable[[Iterable[str]], Mapping[str, str]]
 _ORDER = {"faible": 0, "moyenne": 1, "élevée": 2}
 
 
+def count_origins(clusters: set[str], publishers: set[str], confirmed: int) -> int:
+    """A publisher never confirms itself: six records of one database are one origin.
+    `confirmed` is the count already established on a cited event."""
+    return max(min(len(clusters), len(publishers)), confirmed)
+
+
 def rate(origins: int, contradictions: int, best: str, verdict: str | None) -> ClaimRating:
     graded = credibility(origins, contradictions, best, verdict)
     trust = confidence(origins, best, contradictions)
@@ -52,8 +58,9 @@ def rate_answer(response: QAResponse, lookup: ReliabilityLookup) -> QAResponse:
     claims = []
     for claim in response.claims:
         cited = {e.event_id: e for c in claim.citations if (e := events.get(c.chunk_id))}
-        origins = max(
-            len({c.origin_cluster_id or c.document_id for c in claim.citations}),
+        origins = count_origins(
+            {c.origin_cluster_id or c.document_id for c in claim.citations},
+            {c.source_id for c in claim.citations},
             max((e.independent_origins for e in cited.values()), default=0),
         )
         best = best_reliability(known.get(c.source_id, c.reliability) for c in claim.citations)
@@ -74,8 +81,9 @@ def rate_claim(
     claim: T2Claim, evidence: Mapping[str, Evidence], known: Mapping[str, str]
 ) -> T2Claim:
     cited = [evidence[i] for i in claim.evidence_ids if i in evidence]
-    origins = max(
-        len({e.origin_cluster_id or e.id for e in cited}),
+    origins = count_origins(
+        {e.origin_cluster_id or e.id for e in cited},
+        {e.source_id or e.id for e in cited},
         max((e.independent_origins for e in cited), default=0),
     )
     disputes = {e.event_id or e.id: e.contradiction_count for e in cited}

@@ -279,3 +279,14 @@ def test_raw_coordinates_get_a_country_but_not_at_sea() -> None:
     assert (near(session, raw, []).lat, near(session, raw, []).precision) == (14.4, "point")
     rows.clear()
     assert near(session, raw, []).country_code is None
+
+
+def test_exact_coordinates_win_over_the_country_named() -> None:
+    from synoesis.enrich.geocode import GeoPoint, claim_place
+
+    exact = GeoPoint("Sikasso", 11.3, -5.7, "ML", "point")
+    assert claim_place("Conflict in Sikasso region, Mali", exact) is exact
+    city = GeoPoint("Paris", 48.8, 2.3, "FR", "city")
+    other = claim_place("Des inondations frappent la Malaisie", city)
+    assert other is not None and other.country_code == "MY"
+    assert claim_place("Rien de nommé", city) is city

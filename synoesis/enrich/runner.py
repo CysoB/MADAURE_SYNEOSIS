@@ -24,8 +24,9 @@ from synoesis.enrich.pipeline import (
     EnrichStats,
     pending_claims,
     pending_entities,
+    pending_records,
 )
-from synoesis.enrich.tasks import batch_sizes
+from synoesis.enrich.tasks import attach_document, batch_sizes
 from synoesis.llm.provider import LLMProvider, build_provider
 from synoesis.llm.queue import NEW, Handler, enqueue_tasks, run_queue
 from synoesis.llm.usage import daily_tokens_left, sql_recorder
@@ -113,6 +114,12 @@ def run_enrichment(
             _aliases(settings)
         if not claims or expired():
             return stats
+        with session_scope() as session:
+            records = _ids(pending_records(session))
+        for doc_id in records:
+            if expired():
+                return stats
+            attach_document(enricher, stats, doc_id, None)
         with session_scope() as session:
             fresh = pending_claims(
                 session, settings.claims_docs_per_run, settings.claims_lookback_days

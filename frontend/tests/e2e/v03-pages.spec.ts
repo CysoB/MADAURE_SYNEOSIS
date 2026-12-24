@@ -50,7 +50,9 @@ test("prospective: questions, probabilities and followed indicators", async ({ p
   const asked = panel(page, "Questions suivies");
   await expect(asked.getByRole("listitem")).toHaveCount(Math.min(4, questions.length));
   // Each question states a probability or says that it cannot be forecast.
-  await expect(asked.getByText(/\d+ %|non prévisible/)).toHaveCount(Math.min(4, questions.length));
+  await expect(asked.getByRole("listitem").filter({ hasText: /\d+ %|non prévisible/ })).toHaveCount(
+    Math.min(4, questions.length),
+  );
   if (questions.length > 4) {
     await asked.getByRole("button", { name: /autres questions/ }).click();
     await expect(asked.getByRole("listitem")).toHaveCount(questions.length);
@@ -107,12 +109,14 @@ test("investigations: a finished one replays with verified claims", async ({ pag
   test.skip(!done, "no finished investigation in this database");
   const detail = await read<{
     faithfulness: number | null;
-    result: { answer: string; claims?: unknown[]; removed_claims?: unknown[] };
+    result: { answer: string; sentences?: { text: string }[]; claims?: unknown[]; removed_claims?: unknown[] };
   }>(page, `/investigations/${done!.id}`);
   await page.goto(`/investigations?id=${done!.id}`);
 
   const answer = panel(page, "Réponse vérifiée");
-  await expect(answer.getByText(detail.result.answer, { exact: true }).first()).toBeVisible();
+  // Since v0.5 the answer is shown sentence by sentence, each with its own status.
+  const shown = detail.result.sentences?.length ? detail.result.sentences.map((s) => s.text) : [detail.result.answer];
+  for (const text of shown) await expect(answer.getByText(text).first()).toBeVisible();
   if (detail.faithfulness != null) {
     await expect(
       answer.getByText(`fidélité ${(detail.faithfulness * 100).toFixed(0)} %`),

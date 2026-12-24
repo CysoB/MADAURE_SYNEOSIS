@@ -31,6 +31,7 @@ from synoesis.core.db import session_scope
 from synoesis.core.models import Document, Event
 from synoesis.enrich.claims import ChunkInput, ExtractionResult
 from synoesis.enrich.pipeline import Enricher, EnrichStats, mark_step, step_done
+from synoesis.enrich.records import record_category
 from synoesis.llm.budgets import Budget
 from synoesis.llm.provider import InvalidOutput, LLMProvider
 from synoesis.llm.queue import BATCH, QueuedTask, enqueue_tasks
@@ -61,7 +62,7 @@ def irrelevant_reason(session: Session, enricher: Enricher, document: Document) 
     return None
 
 
-def _attach(
+def attach_document(
     enricher: Enricher, stats: EnrichStats, doc_id: uuid.UUID, extracted: ExtractionResult | None
 ) -> None:
     """Store the claims of one document and build its events, in one transaction."""
@@ -109,7 +110,7 @@ def claims_handler(
                     continue
                 stats.documents += 1
                 enricher.enrich_entities(session, document, stats)
-                if document.channel == "api":
+                if document.channel == "api" or record_category(session, document):
                     alone.append((task, doc_id))  # structured record: no model involved
                     continue
                 if reason := irrelevant_reason(session, enricher, document):
@@ -126,7 +127,7 @@ def claims_handler(
                 else:
                     alone.append((task, doc_id))
                     continue
-            _attach(enricher, stats, doc_id, hit)
+            attach_document(enricher, stats, doc_id, hit)
             finished.append(task.id)
 
         for group in _groups(short, cfg.llm_batch_documents, cfg.llm_batch_chars):
@@ -145,10 +146,10 @@ def claims_handler(
                 with session_scope() as session:
                     extractor.remember(session, chunks, output, result.model)
                 stats.claims_dropped += len(result.dropped)
-                _attach(enricher, stats, doc_id, result)
+                attach_document(enricher, stats, doc_id, result)
                 finished.append(task.id)
         for task, doc_id in alone:
-            _attach(enricher, stats, doc_id, None)
+            attach_document(enricher, stats, doc_id, None)
             stats.calls += 1
             finished.append(task.id)
         return finished

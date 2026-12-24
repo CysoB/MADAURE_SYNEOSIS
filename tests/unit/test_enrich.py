@@ -216,3 +216,7 @@ def test_contradiction_above_threshold_is_flagged() -> None:
         ClaimText("d", "doc-2", "12 morts"),  # same document: never compared
     ]
     assert find_contradictions(nli, new, others, 0.8) == [("a", "b", 0.93)]
+
+
+def test_one_publisher_never_corroborates_itself() -> None:
+    assert confirmation_level(origins=2, publishers=1) == "single_source"

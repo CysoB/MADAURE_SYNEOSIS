@@ -318,10 +318,17 @@ def classify_events(
 ) -> dict[str, Any]:
     """Local model first. Under the threshold the model's own label is kept when there is
     one, otherwise the event waits for the language model in the queue."""
+    from synoesis.enrich.records import RECORD
     from synoesis.llm.queue import BATCH, enqueue_tasks
 
+    # The category of a dataset record is a fact of the dataset: nothing to guess.
+    for event in (fixed := [e for e in events if e.category_model == RECORD]):
+        set_category(session, event, event.category, model=RECORD, version=None, confidence=None)
+    events = [e for e in events if e.category_model != RECORD]
     classifier = active_classifier(session, embedder.model_name)
-    stats = {"changed": 0, "kept": 0, "local": 0, "queued": 0}
+    stats = {"changed": 0, "kept": len(fixed), "local": 0, "queued": 0}
+    if not events:
+        return {**stats, "version": classifier.version if classifier else None}
     if classifier is None:
         for event in events:
             set_category(

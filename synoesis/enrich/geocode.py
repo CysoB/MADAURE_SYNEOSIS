@@ -98,7 +98,7 @@ def near(session: Session, point: GeoPoint, expected: list[str]) -> GeoPoint:
         only = expected[0] if len(expected) == 1 else None
         return replace(point, name=point.name if only is None else only, country_code=only)
     km, town = min(named or found, key=lambda row: row[0])
-    name = town.name if km < 5 else f"{town.name} ({km:.0f} km)"
+    name = town.name if km < 5 else f"à {km:.0f} km de {town.name}"
     return replace(point, name=name, country_code=town.country_code)
 
 
@@ -106,6 +106,16 @@ def country_named(text: str) -> GeoPoint | None:
     """Country of a statement without a place, when it names one country and no other."""
     found = detect_countries(text)
     return country_point(found[0]) if len(found) == 1 else None
+
+
+def claim_place(text: str, document_place: GeoPoint | None) -> GeoPoint | None:
+    """Place of a claim that gives none. The place of its document holds, unless the claim
+    names another country; coordinates given by the source always hold."""
+    named = country_named(text)
+    if named is None or document_place is None:
+        return named or document_place
+    exact = document_place.precision == "point"
+    return document_place if exact or document_place.country_code == named.country_code else named
 
 
 def best_location(points: list[GeoPoint]) -> GeoPoint | None:

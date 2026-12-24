@@ -103,3 +103,50 @@ def test_an_empty_cell_is_not_a_neutral_one_and_edits_recount() -> None:
     assert edited.cells[-1].edited_by == "analyst"
     with pytest.raises(ValueError):
         edit(matrix, change.model_copy(update={"evidence_id": "nope"}))
+
+
+def test_a_cut_matrix_keeps_only_its_valid_cells() -> None:
+    from synoesis.agents.t2.ach import AchOutput
+    from synoesis.llm.provider import _salvaged
+
+    cut = (
+        '{"hypotheses":[{"id":"H1","text":"a"},{"id":"H2","text":"b","note":1}],"cells":['
+        '{"evidence_id":"E1","hypothesis_id":"H1","relation":"consistent"},'
+        '{"evidence_id":"E1","hypothesis_id":"H2","relation":"maybe","reason":"x"},'
+        '{"evidence_id":"E2","hypothesis_id":"H2","rel'
+    )
+    out = _salvaged(AchOutput, cut, "t2.hypotheses")
+    assert out is not None
+    assert [(c.evidence_id, c.hypothesis_id, c.reason) for c in out.cells] == [("E1", "H1", "")]
+    assert out.indicators == []
+    assert _salvaged(AchOutput, '{"hypotheses":[{"id":"H1","text":"a"}]}', "t2") is None
+
+
+def test_records_of_one_publisher_are_one_origin() -> None:
+    from synoesis.agents.rating import rate_claim
+    from synoesis.agents.t2.protocol import Evidence, T2Claim
+
+    evidence = {
+        str(n): Evidence(
+            id=str(n), kind="event", text="t", source_id="ucdp", origin_cluster_id=f"event:{n}"
+        )
+        for n in range(6)
+    }
+    claim = T2Claim(text="t", evidence_ids=list(evidence), epistemic_status="reported_claim")
+    rating = rate_claim(claim, evidence, {"ucdp": "A"}).rating
+    assert rating is not None
+    assert (rating.confidence, rating.confidence_reason[:9]) == ("moyenne", "1 origine")
+
+
+def test_a_hypothesis_read_only_as_neutral_has_no_rank() -> None:
+    from synoesis.agents.t2.ach import AchEvidence, AchMatrix, Cell, Hypothesis, score
+
+    matrix = AchMatrix(
+        hypotheses=[Hypothesis(id="H1", text="a"), Hypothesis(id="H2", text="b")],
+        evidence=[AchEvidence(id="e", title="", text="")],
+        cells=[
+            Cell(evidence_id="e", hypothesis_id="H1", relation="inconsistent"),
+            Cell(evidence_id="e", hypothesis_id="H2", relation="neutral"),
+        ],
+    )
+    assert [h.rank for h in score(matrix).hypotheses] == [1, None]

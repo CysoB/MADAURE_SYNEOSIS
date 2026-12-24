@@ -16,7 +16,16 @@ from synoesis.agents.evidence import event_index
 from synoesis.agents.t1_research import ResearchAgent
 from synoesis.agents.t2.protocol import Evidence
 from synoesis.agents.t2.tools import ToolArgs
-from synoesis.core.models import Entity, Event, Forecast, ForecastQuestion, SignalAnomaly
+from synoesis.analysis.admiralty import effective_by_source
+from synoesis.core.models import (
+    Claim,
+    Document,
+    Entity,
+    Event,
+    Forecast,
+    ForecastQuestion,
+    SignalAnomaly,
+)
 from synoesis.enrich.text import norm_name
 from synoesis.graph.repository import PostgresGraphRepository
 
@@ -28,7 +37,7 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
 
-def _event_evidence(e: Event) -> Evidence:
+def _event_evidence(e: Event, source_id: str | None = None) -> Evidence:
     when = e.time_from.date().isoformat() if e.time_from else "date inconnue"
     text = (
         f"{e.title}. {e.description or ''} Lieu : {e.place_name or e.country_code or '?'} "
@@ -39,6 +48,7 @@ def _event_evidence(e: Event) -> Evidence:
         id=f"event:{e.id}",
         kind="event",
         text=text[:1500],
+        source_id=source_id,
         published_at=_iso(e.first_reported_at),
         title=e.title[:300],
         event_id=str(e.id),
@@ -46,6 +56,22 @@ def _event_evidence(e: Event) -> Evidence:
         contradiction_count=e.contradiction_count or 0,
         origin_cluster_id=f"event:{e.id}",
     )
+
+
+def _events_evidence(session: Session, query: Any) -> list[Evidence]:
+    """An event is graded by the most reliable source reporting it, not as unknown."""
+    events = list(session.scalars(query))
+    rows = session.execute(
+        select(Claim.event_id, Document.source_id)
+        .join(Document, Document.id == Claim.document_id)
+        .where(Claim.event_id.in_([e.id for e in events]))
+        .distinct()
+    ).all()
+    grades = effective_by_source(session, {source for _, source in rows}) if rows else {}
+    best: dict[Any, str] = {}
+    for event_id, source in sorted(rows, key=lambda r: (grades.get(r[1], "F"), r[1])):
+        best.setdefault(event_id, source)
+    return [_event_evidence(e, best.get(e.id)) for e in events]
 
 
 class DbToolbox:
@@ -60,6 +86,11 @@ class DbToolbox:
 
     def hybrid_search(self, args: ToolArgs) -> list[Evidence]:
         chunks = self.agent.retrieve(args.query, args.filters)
+        if not chunks and not args.filters.include_probation:
+            # Most local sources of a country may still be on probation: better read them,
+            # with their own grade, than answer that nothing exists.
+            wider = args.filters.model_copy(update={"include_probation": True})
+            chunks = self.agent.retrieve(args.query, wider)
         with self.session() as session:
             index = event_index(session, [c.chunk_id for c in chunks]) if chunks else {}
         out = []
@@ -97,7 +128,7 @@ class DbToolbox:
             query = query.where(or_(*(Event.title.ilike(f"%{w}%") for w in words)))
         query = query.order_by(Event.independent_origins.desc(), Event.time_from.desc())
         with self.session() as session:
-            return [_event_evidence(e) for e in session.scalars(query.limit(args.limit))]
+            return _events_evidence(session, query.limit(args.limit))
 
     def entity_card(self, args: ToolArgs) -> list[Evidence]:
         if not args.entity_ids:
@@ -164,7 +195,7 @@ class DbToolbox:
     def events_nearby(self, args: ToolArgs) -> list[Evidence]:
         query = self._events_query(args).order_by(Event.time_from.desc())
         with self.session() as session:
-            return [_event_evidence(e) for e in session.scalars(query.limit(args.limit))]
+            return _events_evidence(session, query.limit(args.limit))
 
     def signals_zone(self, args: ToolArgs) -> list[Evidence]:
         since = datetime.now(UTC) - timedelta(days=7)

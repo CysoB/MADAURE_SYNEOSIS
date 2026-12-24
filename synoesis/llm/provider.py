@@ -12,6 +12,7 @@ from typing import Any, Literal, Protocol
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.utils.json import parse_partial_json
 from pydantic import BaseModel
 
 from synoesis.core.config import Settings
@@ -47,6 +48,20 @@ class ProviderUnavailable(LLMError):
     def __init__(self, message: str, retry_at: datetime | None = None) -> None:
         super().__init__(message)
         self.retry_at = retry_at
+
+
+def _salvaged[T: BaseModel](schema: type[T], content: Any, purpose: str) -> T | None:
+    """Schemas that can keep the valid part of a malformed answer say so with `salvage`."""
+    salvage = getattr(schema, "salvage", None)
+    if salvage is None or not isinstance(content, str) or not content.strip():
+        return None
+    try:
+        data = parse_partial_json(content)
+    except ValueError:
+        return None
+    kept: T | None = salvage(data) if isinstance(data, dict) else None
+    log.info("structured output salvaged=%s purpose=%s", kept is not None, purpose)
+    return kept
 
 
 class QuotaExhausted(ProviderUnavailable):
@@ -241,6 +256,8 @@ class LangChainProvider:
                         trace.get("repair"),
                     )
                     parsed = repaired
+        if not isinstance(parsed, schema):
+            parsed = _salvaged(schema, getattr(result.get("raw"), "content", ""), purpose)
         if result.get("parsing_error") and not isinstance(parsed, schema):
             self._record(model, purpose, tokens, started, "error", error="invalid output")
             raise InvalidOutput("invalid structured output")

@@ -11,7 +11,7 @@ from __future__ import annotations
 import html
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from synoesis.agents.prompts import new_nonce
 from synoesis.agents.t2.protocol import Evidence, T2Claim
@@ -47,6 +47,39 @@ class AchOutput(BaseModel):
     assumptions: list[str]
     indicators: list[str]
 
+    @classmethod
+    def salvage(cls, data: dict[str, Any]) -> AchOutput | None:
+        """Keep the well-formed parts of a malformed or cut answer, add nothing. A lost cell
+        stays "unread" in the matrix. Without two hypotheses there is nothing to compare."""
+        hypotheses = _valid(_Hypothesis, data.get("hypotheses"), ("id", "text"))
+        if len(hypotheses) < 2:
+            return None
+        return cls(
+            hypotheses=hypotheses,
+            cells=_valid(_Cell, data.get("cells"), tuple(_Cell.model_fields)),
+            assumptions=_strings(data.get("assumptions")),
+            indicators=_strings(data.get("indicators")),
+        )
+
+
+def _valid[M: BaseModel](model: type[M], items: Any, keys: tuple[str, ...]) -> list[M]:
+    out = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict):
+            continue
+        kept = {k: item[k] for k in keys if k in item}
+        if "reason" in keys:
+            kept.setdefault("reason", "")
+        try:
+            out.append(model.model_validate(kept))
+        except ValidationError:
+            continue
+    return out
+
+
+def _strings(items: Any) -> list[str]:
+    return [i for i in items if isinstance(i, str)] if isinstance(items, list) else []
+
 
 class Hypothesis(BaseModel):
     id: str
@@ -55,7 +88,7 @@ class Hypothesis(BaseModel):
     inconsistent: int = 0
     neutral: int = 0
     unread: int = 0  # cells nobody filled: never counted as neutral
-    rank: int | None = None  # fewest inconsistencies first; None when nothing was read
+    rank: int | None = None  # fewest inconsistencies first; None: nothing for or against
 
 
 class Cell(BaseModel):
@@ -138,7 +171,8 @@ def build_matrix(
     )
     result = provider.generate(
         SYSTEM.format(nonce=nonce),
-        f"Analyst question: {question}\n\n<data-{nonce}>\n{body}\n</data-{nonce}>",
+        f"Analyst question: {question}\n\n<data-{nonce}>\n{body}\n</data-{nonce}>\n\n"
+        f"Write every text in the language of this question: {question}",
         AchOutput,
         "light",
         budget,
@@ -216,7 +250,8 @@ def score(matrix: AchMatrix) -> AchMatrix:
                 }
             )
         )
-    read = [h for h in hypotheses if h.consistent + h.inconsistent + h.neutral]
+    # Only neutral readings say nothing about a hypothesis: it is not ranked, let alone first.
+    read = [h for h in hypotheses if h.consistent + h.inconsistent]
     keys = sorted({(h.inconsistent, -h.consistent) for h in read})
     for h in read:
         h.rank = keys.index((h.inconsistent, -h.consistent)) + 1

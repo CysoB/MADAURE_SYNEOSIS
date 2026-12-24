@@ -106,7 +106,7 @@ def confirmation_level(origins: int, publishers: int) -> str:
     reprinting one wire dispatch are still a single source."""
     if origins >= 3 and publishers >= 3:
         return "widely_reported"
-    return "corroborated" if origins >= 2 else "single_source"
+    return "corroborated" if min(origins, publishers) >= 2 else "single_source"
 
 
 def related_score(a: EventFeatures, b: EventFeatures, window: timedelta, max_km: float) -> float:

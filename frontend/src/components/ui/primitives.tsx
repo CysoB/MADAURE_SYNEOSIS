@@ -54,7 +54,7 @@ export function Panel({ title, actions, children, className, live }: {
           {actions}
         </header>
       )}
-      <div className="flex-auto">{children}</div>
+      <div className="min-h-0 flex-auto">{children}</div>
     </section>
   );
 }
