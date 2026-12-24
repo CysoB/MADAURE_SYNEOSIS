@@ -180,6 +180,16 @@ def fix_entities() -> None:
     console.print(f"{len(fixed)} chunk(s) decoded and re-indexed")
 
 
+@app.command("relocate")
+def relocate_command() -> None:
+    """Find the country of the events that have none (coordinates, place, or text)."""
+    from synoesis.core.db import session_scope
+    from synoesis.enrich.relocate import relocate
+
+    with session_scope() as session:
+        console.print(relocate(session))
+
+
 @app.command("reclassify")
 def reclassify_command(limit: int = typer.Option(0, help="0 means every event")) -> None:
     """Classify the stored events again with the local model. The previous category stays in

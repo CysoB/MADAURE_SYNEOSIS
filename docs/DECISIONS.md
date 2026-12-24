@@ -261,3 +261,58 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : quota épuisé ou circuit ouvert, l'extraction était enregistrée comme « rejetée » et le document n'était jamais repris. Le 12 décembre, 1 564 documents ont été perdus ainsi.
 - Choix : `ProviderUnavailable` laisse le document en attente ; seule une réponse mal formée (`InvalidOutput`) compte comme un rejet. Les 1 564 anciennes marques ne sont pas effacées automatiquement.
 - Conséquence : pour les reprendre, supprimer de `processing_steps` les lignes `step = 'claims'` dont `detail->>'rejected'` commence par `groq:`. À 100 requêtes par jour chez Groq (`gpt-oss-20b`), les documents récents passent d'abord.
+
+## D53 — Arrêts de Postgres : `init: true` et sauvegarde quotidienne
+- Contexte : sous Docker, un processus orphelin recueilli par le PID 1 de Postgres le fait croire à la chute d'un de ses fils, et le serveur entier redémarre.
+- Choix : `init: true` sur le service, sauvegarde quotidienne par le worker (`BACKUP_INTERVAL_S`), sept copies gardées dans `var/backups`.
+- Conséquence : les sauvegardes sont sur la même machine que la base. Une copie ailleurs reste à la charge de l'utilisateur.
+
+## D54 — File du LLM : priorités, réserves, et tour de rôle entre langues
+- Contexte : 100 requêtes par jour et par modèle chez Groq, contre plusieurs centaines de documents collectés. L'ordre « récent puis fiable » laissait l'arabe sans aucune affirmation.
+- Choix : cinq priorités, une réserve de quota par priorité (`LLM_RESERVES`), des appels groupés pour les documents courts. À priorité égale, les langues passent chacune leur tour.
+- Conséquence : le retard de 1 564 documents se résorbe avec ce que les nouveautés laissent. Le tour de rôle vaut aussi pour des langues peu utiles à l'analyste, comme le japonais.
+
+## D55 — Un site qui refuse est remplacé, jamais contourné
+- Contexte : plusieurs médias du Maghreb et du Moyen-Orient refusent par robots.txt ou répondent 403. Wikidata et Wikipedia répondent 403 à un robot sans adresse de contact.
+- Choix : ni agrégateur, ni autre User-Agent, ni cache tiers. L'adresse de contact n'est envoyée que si l'utilisateur a rempli `CONTACT_EMAIL` ; les outils lancés pour le développement la laissent vide.
+- Conséquence : le rapport v0.5 liste les sources écartées. Les noms arabes des pays et des villes viennent de GeoNames.
+
+## D56 — Contrôle d'une source : un fait cité ou rien
+- Contexte : la couverture se compare par groupe de propriété ; un modèle de langue donnerait une étiquette sans preuve.
+- Choix : les fiches ne reprennent que des faits publiés (State Media Monitor, Médias français du Monde diplomatique, page du Scott Trust), avec leur adresse. Aucun média n'est « partisan » par défaut. L'analyste corrige une fiche en indiquant où il l'a lu ; l'ancienne valeur reste dans l'historique.
+- Conséquence : la majorité des sources est « non renseigné ». Ce groupe n'entre pas dans le test des angles morts.
+
+## D57 — Taxonomie : catégories proches de PLOVER, étiquettes de l'analyste partagées
+- Contexte : la moitié des événements tombait dans « Autre ». Les étiquettes du banc datent de l'ancienne taxonomie.
+- Choix : ajout de `justice`, `accident` et `culture`, correspondance PLOVER et ACLED affichée. Un classifieur local décide au-dessus de `CLASSIFIER_THRESHOLD`, le modèle de langue en dessous. Une décision de l'analyste sert soit à l'entraînement, soit au banc, selon l'empreinte du texte, jamais aux deux. Sur les anciennes étiquettes, une nouvelle catégorie est lue comme son équivalent v0.4.
+- Conséquence : le classifieur apprend d'étiquettes du modèle de langue. Son exactitude mesure l'accord avec ce modèle tant que l'analyste n'a pas validé d'événements.
+
+## D58 — Phrases libres, contradicteur et hypothèses rivales
+- Contexte : la synthèse rédigée pouvait dire plus que les affirmations vérifiées, et rien ne cherchait à contredire la première lecture.
+- Choix : chaque phrase est rattachée à une affirmation soutenue, sinon marquée « non vérifiée » ou retirée. Le contradicteur et l'agent des hypothèses sont ajoutés au plan par le code, avec des outils fixés. Le NLI peut neutraliser une case de la matrice, jamais la renforcer. L'hypothèse la mieux classée est celle qui a le moins d'incohérences.
+- Conséquence : le rang d'une hypothèse n'est pas une probabilité et l'écran le dit. Une investigation coûte un à deux appels de plus.
+
+## D59 — Exports : python-docx et fpdf2, police DejaVu Sans
+- Contexte : il fallait des fichiers Word et PDF, arabe compris, sans service extérieur ni navigateur embarqué.
+- Choix : `python-docx`, `fpdf2` et `uharfbuzz` (écriture arabe), police libre DejaVu Sans incluse dans le dépôt. Un export repasse par le contrôle des affirmations ; un document ancien est contrôlé au moment de l'export.
+- Conséquence : le PDF est sobre, sans carte ni graphique. Les textes en japonais ou en chinois ne sont pas couverts par la police du PDF ; le DOCX n'a pas cette limite.
+
+## D60 — Couverture : seuils avant de parler d'angle mort
+- Contexte : avec trois articles, l'absence d'un groupe ne prouve rien.
+- Choix : test binomial contre la part habituelle du groupe sur 30 jours, corrigé du nombre de groupes, à partir de 8 documents et de 50 documents de référence. L'alignement des affirmations demande une implication dans le NLI, et une contradiction bloque la fusion.
+- Conséquence : la plupart des événements actuels sont trop peu couverts pour un verdict, et l'écran l'écrit. Un message de réseau social ne compte jamais comme une origine indépendante.
+
+## D61 — Telegram par la page publique ; telethon préparé, non activé
+- Contexte : l'API de Telegram exige un compte, et `t.me/s/` publie un aperçu des canaux publics.
+- Choix : lecture de cet aperçu seulement. `TELEGRAM_API_ID` et `TELEGRAM_API_HASH` sont prévus, mais le mode telethon refuse de démarrer : il demande une session ouverte par l'utilisateur.
+- Conséquence : seuls les canaux avec aperçu sont lus, et seulement leurs derniers messages.
+
+## D62 — Newsletters IMAP : une source par expéditeur (remplace D38)
+- Contexte : D38 gardait les newsletters fermées, même avec un compte.
+- Choix : chaque expéditeur est une source, désactivée avec le motif « clé absente » tant que `IMAP_USER` et `IMAP_APP_PASSWORD` sont vides, active dès qu'ils sont remplis.
+- Conséquence : l'inscription aux newsletters reste manuelle, avec l'adresse dédiée.
+
+## D63 — Carte : ce que montrent les traînées et l'éventail
+- Contexte : les positions stockées pour les trajectoires n'ont pas d'heure exposée, et une prévision ne porte que sur son échéance.
+- Choix : la traînée suit l'ordre des positions observées, sans vitesse. L'éventail relie l'émission à la distribution de l'échéance, sans courbe intermédiaire.
+- Conséquence : les deux légendes le précisent. Les animations s'arrêtent dans un onglet caché et avec `prefers-reduced-motion`.

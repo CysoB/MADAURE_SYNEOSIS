@@ -9,8 +9,10 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Schemas } from "@/lib/api";
 
+import { runFrames } from "@/lib/frames";
+
 import { basemapFromEnv } from "./basemap";
-import { type HeatBand, type LayerToggles, type MapArc, type MapFeature, type SignalFeature, type SignalHover, type SignalTrack, buildLayers } from "./layers";
+import { type AnomalyZone, type HeatBand, type LayerToggles, type MapArc, type MapFeature, type SignalFeature, type SignalHover, type SignalTrack, buildLayers } from "./layers";
 
 export type ViewChange = { bbox: string; zoom: number };
 
@@ -29,7 +31,10 @@ type Props = {
   onViewChange?: (view: ViewChange) => void;
   signals?: SignalFeature[];
   tracks?: SignalTrack[];
+  anomalies?: AnomalyZone[];
 };
+
+const NO_ZONE: AnomalyZone[] = [];
 
 
 function bboxOf(map: MapLibreMap): string {
@@ -55,6 +60,7 @@ export function OpsMap({
   onViewChange,
   signals = [],
   tracks = [],
+  anomalies = NO_ZONE,
 }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -146,41 +152,32 @@ export function OpsMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !autoRotate || reduced) return;
-    let frame = 0;
     let paused = false;
     const pause = () => (paused = true);
     const resume = () => (paused = false);
     map.on("mousedown", pause);
     map.on("mouseup", resume);
-    const tick = () => {
-      if (!paused && map.getZoom() < 3) {
-        const c = map.getCenter();
-        map.setCenter([((c.lng + 180.06) % 360) - 180, c.lat]);
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
+    const stop = runFrames(() => {
+      if (paused || map.getZoom() >= 3) return;
+      const c = map.getCenter();
+      map.setCenter([((c.lng + 180.06) % 360) - 180, c.lat]);
+    });
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       map.off("mousedown", pause);
       map.off("mouseup", resume);
     };
   }, [ready, autoRotate, reduced]);
 
-  // Pulse of events reported less than an hour ago.
+  // One clock for the pulse of events under an hour, the breathing zones and the trails.
+  const moving = tracks.length > 0 || anomalies.length > 0 || toggles.chokepoints;
   useEffect(() => {
     const now = Date.now();
     const hasFresh = features.some((f) => now - Date.parse(String(f.properties.created_at)) < 3600_000);
-    if (!hasFresh || reduced) return;
-    let frame = 0;
+    if ((!hasFresh && !moving) || reduced) return;
     const start = performance.now();
-    const tick = (t: number) => {
-      setPulse(((t - start) / 1600) % 1);
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [features, reduced]);
+    return runFrames((t) => setPulse(((t - start) / 2400) % 1), 30);
+  }, [features, moving, reduced]);
 
   useEffect(() => {
     overlay.current?.setProps({
@@ -197,9 +194,10 @@ export function OpsMap({
         signals,
         tracks,
         onSignalHover: setSignalHover,
+        anomalies,
       }),
     });
-  }, [features, aggregated, heat, bands, arcs, toggles, pulse, selected, onPick, signals, tracks, ready]);
+  }, [features, aggregated, heat, bands, arcs, toggles, pulse, selected, onPick, signals, tracks, anomalies, ready]);
 
   // MapLibre sets `position: relative` on its container: size it from a positioned wrapper.
   return (

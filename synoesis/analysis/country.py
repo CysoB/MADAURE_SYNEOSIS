@@ -184,7 +184,7 @@ def summaries(session: Session) -> list[CountrySummary]:
             .group_by(Source.country)
         ).all()
     )
-    codes = set(events) | set(forecasts) | set(sources)
+    codes = {c for c in (*events, *forecasts, *sources) if c}
     rows = [
         CountrySummary(
             code=c,
@@ -209,7 +209,7 @@ def build_profile(session: Session, code: str, now: datetime | None = None) -> C
         )
     )
     published = func.coalesce(Document.published_at, Document.collected_at)
-    about = Document.countries.any(code)
+    about = Document.countries.contains([code])
     documents = (
         session.scalar(select(func.count()).select_from(Document).where(about, published >= since))
         or 0
@@ -291,7 +291,7 @@ def _actors(session: Session, code: str, since: datetime) -> list[Actor]:
         .join(Mention, Mention.entity_id == Entity.id)
         .join(Document, Document.id == Mention.document_id)
         .where(
-            Document.countries.any(code),
+            Document.countries.contains([code]),
             func.coalesce(Document.published_at, Document.collected_at) >= since,
             Entity.entity_type.in_(ACTOR_TYPES),
             Mention.text.not_in(PROVIDERS),
@@ -432,7 +432,7 @@ def _sources(session: Session, code: str, since: datetime) -> list[SourceCover]:
     rows = session.execute(
         select(Source, func.count(Document.id), func.max(published))
         .join(Document, Document.source_id == Source.id)
-        .where(Document.countries.any(code), published >= since)
+        .where(Document.countries.contains([code]), published >= since)
         .group_by(Source.id)
         .order_by(func.count(Document.id).desc())
         .limit(40)

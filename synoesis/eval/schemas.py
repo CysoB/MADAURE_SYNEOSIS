@@ -57,6 +57,24 @@ class InvestigationItem(Item):
     countries: list[str] = Field(default_factory=list)
 
 
+class CoverageItem(Item):
+    """A pair of statements, or a headline (`a`) and its text (`b`)."""
+
+    kind: Literal["pair", "headline"]
+    a: str
+    b: str
+    expected: Literal["same", "conflict", "distinct", "supported", "contradicted", "exaggerated"]
+
+
+class AchItem(Item):
+    """Evidence written for the test: it points to `favoured`, against `rejected`."""
+
+    question: str
+    evidence: list[str] = Field(min_length=2)
+    favoured: str
+    rejected: str
+
+
 SUITES: dict[str, type[Item]] = {
     "routing": RoutingItem,
     "retrieval": RetrievalItem,
@@ -64,6 +82,8 @@ SUITES: dict[str, type[Item]] = {
     "events": EventItem,
     "abstention": AbstentionItem,
     "investigations": InvestigationItem,
+    "coverage": CoverageItem,
+    "ach": AchItem,
 }
 
 

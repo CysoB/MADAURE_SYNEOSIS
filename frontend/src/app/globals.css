@@ -85,6 +85,27 @@ body::after {
   }
 }
 
+/* Accent bar of a new item of the live feed. */
+.accent-fade {
+  animation: accent-fade 6s ease-out forwards;
+}
+@keyframes accent-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-raised) 25%, rgb(34 211 238 / 0.12) 50%, var(--color-raised) 75%);
+  background-size: 200% 100%;
+  animation: skeleton 1.6s linear infinite;
+}
+@keyframes skeleton {
+  to {
+    background-position: -200% 0;
+  }
+}
+
 ::selection {
   background: rgb(34 211 238 / 0.3);
 }
@@ -114,5 +135,8 @@ body::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+  .accent-fade {
+    display: none;
   }
 }

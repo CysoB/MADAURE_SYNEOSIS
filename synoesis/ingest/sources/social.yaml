@@ -16,7 +16,7 @@
     languages: [fr, en, ar]
     accounts: []   # identifiants DID des comptes suivis
     keywords: [algérie, algeria, alger, maroc, morocco, tunisie, tunisia, libye, libya, mauritanie,
-      mauritania, mali, bamako, burkina faso, ouagadougou, niamey, tchad, chad, sahel, jnim,
+      mauritania, mali, bamako, burkina faso, ouagadougou, niamey, tchad, sahel, jnim,
       "الجزائر", "المغرب", "تونس", "ليبيا", "موريتانيا", "مالي", "النيجر", "تشاد", "الساحل"]
 - {id: tg-aljazeera-ar, name: "Telegram - Al Jazeera (قناة الجزيرة)", kind: telegram, language: ar, country: QA, categories: [social, mena], reliability: F, fulltext: allowed, schedule: "5,35 * * * *", max_items: 20, license: "Canal public - texte et métadonnées", params: {channel: ajanews}}
 - {id: tg-anadolu-ar, name: "Telegram - Anadolu (وكالة الأناضول)", kind: telegram, language: ar, country: TR, categories: [social, mena], reliability: F, fulltext: allowed, schedule: "10,40 * * * *", max_items: 20, license: "Canal public - texte et métadonnées", params: {channel: aa_arabic}}

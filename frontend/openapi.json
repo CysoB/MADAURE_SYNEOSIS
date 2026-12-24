@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MADAURE SYNOESIS",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "paths": {
     "/health": {
@@ -1144,6 +1144,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EventDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events/{event_id}/category": {
+      "post": {
+        "tags": [
+          "events"
+        ],
+        "summary": "Decide Category",
+        "description": "Analyst's decision: final for this event, and one more example for the classifier.",
+        "operationId": "decide_category",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventOut"
                 }
               }
             }
@@ -2929,6 +2982,75 @@
         }
       }
     },
+    "/admin/llm-capacity": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Llm Capacity",
+        "description": "Quota of each model as its own responses reported it, and the queue waiting for it.",
+        "operationId": "llm_capacity",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapacityOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/classifier": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Classifier State",
+        "operationId": "classifier_state",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassifierOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/connectors/disabled": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Disabled Connectors",
+        "description": "Sources waiting for a key: the name of the variable, never its value.",
+        "operationId": "disabled_connectors",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DisabledConnector"
+                  },
+                  "type": "array",
+                  "title": "Response Disabled Connectors"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/client-timing": {
       "post": {
         "tags": [
@@ -3303,6 +3425,60 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/InvestigationDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/investigations/{investigation_id}/ach": {
+      "patch": {
+        "tags": [
+          "investigations"
+        ],
+        "summary": "Edit Ach",
+        "description": "The analyst corrects one cell. Counts and ranks are computed again, and the change is\nwritten in the audit log.",
+        "operationId": "edit_ach",
+        "parameters": [
+          {
+            "name": "investigation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Investigation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CellEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AchMatrix"
                 }
               }
             }
@@ -4683,6 +4859,113 @@
         }
       }
     },
+    "/watchlists/{watchlist_id}/briefs": {
+      "get": {
+        "tags": [
+          "watchlists"
+        ],
+        "summary": "Brief Versions",
+        "operationId": "brief_versions",
+        "parameters": [
+          {
+            "name": "watchlist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Watchlist Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BriefVersion"
+                  },
+                  "title": "Response Brief Versions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/watchlists/{watchlist_id}/brief": {
+      "get": {
+        "tags": [
+          "watchlists"
+        ],
+        "summary": "Living Brief",
+        "description": "Stored version (the newest by default). Reading it never calls the model.",
+        "operationId": "living_brief",
+        "parameters": [
+          {
+            "name": "watchlist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Watchlist Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LivingBrief"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/watchlists/{watchlist_id}": {
       "get": {
         "tags": [
@@ -5276,10 +5559,495 @@
           }
         }
       }
+    },
+    "/countries": {
+      "get": {
+        "tags": [
+          "countries"
+        ],
+        "summary": "List Countries",
+        "operationId": "list_countries",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CountrySummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Countries"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/countries/{code}": {
+      "get": {
+        "tags": [
+          "countries"
+        ],
+        "summary": "Country Profile",
+        "operationId": "country_profile",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z]{2}$",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountryProfile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/exports/{kind}/{ref}": {
+      "get": {
+        "tags": [
+          "countries"
+        ],
+        "summary": "Export",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "investigation",
+                "brief",
+                "watchlist",
+                "country"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Ref"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "docx",
+                "pdf"
+              ],
+              "type": "string",
+              "default": "pdf",
+              "title": "Format"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Version of a living brief",
+              "title": "Version"
+            },
+            "description": "Version of a living brief"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coverage": {
+      "get": {
+        "tags": [
+          "coverage"
+        ],
+        "summary": "Coverage Overview",
+        "operationId": "coverage_overview",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageOverview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/coverage/{event_id}": {
+      "get": {
+        "tags": [
+          "coverage"
+        ],
+        "summary": "Event Coverage",
+        "operationId": "event_coverage",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoverageReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/{source_id}/sheet": {
+      "get": {
+        "tags": [
+          "coverage"
+        ],
+        "summary": "Source Sheet",
+        "operationId": "source_sheet",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSheet"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "coverage"
+        ],
+        "summary": "Edit Sheet",
+        "operationId": "edit_sheet",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SheetEdit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceSheet"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AchEvidence": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "reliability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reliability"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "text"
+        ],
+        "title": "AchEvidence"
+      },
+      "AchMatrix": {
+        "properties": {
+          "hypotheses": {
+            "items": {
+              "$ref": "#/components/schemas/Hypothesis"
+            },
+            "type": "array",
+            "title": "Hypotheses"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/AchEvidence"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/Cell"
+            },
+            "type": "array",
+            "title": "Cells"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "AchMatrix"
+      },
+      "Actor": {
+        "properties": {
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_id",
+          "name",
+          "kind",
+          "documents"
+        ],
+        "title": "Actor"
+      },
+      "ActorTone": {
+        "properties": {
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "mentions": {
+            "type": "integer",
+            "title": "Mentions"
+          },
+          "tone": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tone"
+          },
+          "measured": {
+            "type": "integer",
+            "title": "Measured"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_id",
+          "name",
+          "group",
+          "mentions",
+          "tone",
+          "measured"
+        ],
+        "title": "ActorTone"
+      },
       "AddedSource": {
         "properties": {
           "source_id": {
@@ -5593,6 +6361,98 @@
         ],
         "title": "AnswerClaim"
       },
+      "Article": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "facts": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Facts"
+          },
+          "omits": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Omits"
+          },
+          "headline": {
+            "type": "string",
+            "title": "Headline",
+            "default": "unmeasured"
+          },
+          "headline_note": {
+            "type": "string",
+            "title": "Headline Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "source_id",
+          "source_name",
+          "group",
+          "language",
+          "title",
+          "excerpt",
+          "url",
+          "published_at"
+        ],
+        "title": "Article"
+      },
       "AskContext": {
         "properties": {
           "countries": {
@@ -5757,6 +6617,69 @@
           "question"
         ],
         "title": "AskStreamRequest"
+      },
+      "Assessment": {
+        "properties": {
+          "judgements": {
+            "items": {
+              "$ref": "#/components/schemas/Judgement"
+            },
+            "type": "array",
+            "title": "Judgements"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "confidence_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Reason"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions"
+          },
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/Hypothesis"
+            },
+            "type": "array",
+            "title": "Alternatives"
+          },
+          "indicators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Indicators"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gaps"
+          }
+        },
+        "type": "object",
+        "title": "Assessment"
       },
       "BriefChange": {
         "properties": {
@@ -6013,6 +6936,247 @@
           "status"
         ],
         "title": "BriefOut"
+      },
+      "BriefVersion": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "facts": {
+            "type": "integer",
+            "title": "Facts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "generated_at",
+          "model",
+          "facts"
+        ],
+        "title": "BriefVersion"
+      },
+      "CapacityOut": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelCapacity"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "queue": {
+            "items": {
+              "$ref": "#/components/schemas/QueueLine"
+            },
+            "type": "array",
+            "title": "Queue"
+          },
+          "reserves": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Reserves",
+            "description": "Share of the day kept for more urgent work"
+          },
+          "backlog_total": {
+            "type": "integer",
+            "title": "Backlog Total"
+          },
+          "backlog_done": {
+            "type": "integer",
+            "title": "Backlog Done"
+          },
+          "backups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Backups",
+            "description": "Providers whose key is set"
+          },
+          "disabled_backups": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Disabled Backups",
+            "description": "Provider -> variable to fill"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "queue",
+          "reserves",
+          "backlog_total",
+          "backlog_done",
+          "backups",
+          "disabled_backups"
+        ],
+        "title": "CapacityOut"
+      },
+      "CategoryDecision": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "political_violence",
+                  "protest",
+                  "diplomacy",
+                  "domestic_politics",
+                  "defense",
+                  "justice",
+                  "economy",
+                  "energy",
+                  "technology",
+                  "natural_disaster",
+                  "accident",
+                  "cyber",
+                  "sport",
+                  "health",
+                  "society",
+                  "culture",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "title": "CategoryDecision"
+      },
+      "CategoryTrend": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "last_30": {
+            "type": "integer",
+            "title": "Last 30"
+          },
+          "previous_30": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous 30"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "last_30",
+          "previous_30"
+        ],
+        "title": "CategoryTrend"
+      },
+      "Cell": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          },
+          "hypothesis_id": {
+            "type": "string",
+            "title": "Hypothesis Id"
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "consistent",
+              "inconsistent",
+              "neutral"
+            ],
+            "title": "Relation"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "edited_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Edited By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "hypothesis_id",
+          "relation"
+        ],
+        "title": "Cell"
+      },
+      "CellEdit": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          },
+          "hypothesis_id": {
+            "type": "string",
+            "title": "Hypothesis Id"
+          },
+          "relation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "consistent",
+                  "inconsistent",
+                  "neutral"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "hypothesis_id"
+        ],
+        "title": "CellEdit"
       },
       "Citation": {
         "properties": {
@@ -6273,6 +7437,81 @@
         "title": "ClaimRating",
         "description": "Computed by code, never by a model. The two Admiralty grades stay separate."
       },
+      "ClassifierOut": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "trained_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trained At"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "labels_by_source": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Labels By Source"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "other_events": {
+            "type": "integer",
+            "title": "Other Events"
+          },
+          "validated_events": {
+            "type": "integer",
+            "title": "Validated Events"
+          },
+          "uncertain_events": {
+            "type": "integer",
+            "title": "Uncertain Events"
+          },
+          "by_model": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "trained_at",
+          "metrics",
+          "labels_by_source",
+          "events",
+          "other_events",
+          "validated_events",
+          "uncertain_events",
+          "by_model"
+        ],
+        "title": "ClassifierOut"
+      },
       "ClientTiming": {
         "properties": {
           "trace_id": {
@@ -6307,6 +7546,63 @@
         ],
         "title": "ClientTiming",
         "description": "Time to first token measured in the browser (network and rendering included)."
+      },
+      "Conflict": {
+        "properties": {
+          "left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left"
+          },
+          "right": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right"
+          },
+          "left_text": {
+            "type": "string",
+            "title": "Left Text"
+          },
+          "right_text": {
+            "type": "string",
+            "title": "Right Text"
+          },
+          "left_source": {
+            "type": "string",
+            "title": "Left Source"
+          },
+          "right_source": {
+            "type": "string",
+            "title": "Right Source"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "left",
+          "right",
+          "left_text",
+          "right_text",
+          "left_source",
+          "right_source",
+          "score"
+        ],
+        "title": "Conflict"
       },
       "ConnectorOut": {
         "properties": {
@@ -6495,6 +7791,556 @@
         ],
         "title": "CountryComparison",
         "description": "Two systems, two different questions, side by side. Nothing is merged."
+      },
+      "CountryProfile": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "window_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Window From"
+          },
+          "window_to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Window To"
+          },
+          "covered_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Covered From"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileEvent"
+            },
+            "type": "array",
+            "title": "Recent"
+          },
+          "actors": {
+            "items": {
+              "$ref": "#/components/schemas/Actor"
+            },
+            "type": "array",
+            "title": "Actors"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/DayCount"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryTrend"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "synoesis": {
+            "items": {
+              "$ref": "#/components/schemas/OwnForecast"
+            },
+            "type": "array",
+            "title": "Synoesis"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/ViewsForecast"
+            },
+            "type": "array",
+            "title": "Views"
+          },
+          "views_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views Run"
+          },
+          "views_definition": {
+            "type": "string",
+            "title": "Views Definition"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileScenario"
+            },
+            "type": "array",
+            "title": "Scenarios"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceCover"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gaps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "generated_at",
+          "window_from",
+          "window_to",
+          "covered_from",
+          "documents",
+          "events",
+          "recent",
+          "actors",
+          "daily",
+          "categories",
+          "synoesis",
+          "views",
+          "views_run",
+          "views_definition",
+          "scenarios",
+          "sources",
+          "gaps"
+        ],
+        "title": "CountryProfile"
+      },
+      "CountrySummary": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "events": {
+            "type": "integer",
+            "title": "Events"
+          },
+          "forecasts": {
+            "type": "integer",
+            "title": "Forecasts"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "events",
+          "forecasts",
+          "sources"
+        ],
+        "title": "CountrySummary"
+      },
+      "CoverageEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "category",
+          "country_code",
+          "documents",
+          "sources",
+          "groups",
+          "languages"
+        ],
+        "title": "CoverageEvent"
+      },
+      "CoverageOverview": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": "Ces mesures décrivent la couverture d'un événement par les sources collectées, pas l'orientation d'un média."
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/GroupStat"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "groups",
+          "events"
+        ],
+        "title": "CoverageOverview"
+      },
+      "CoverageReport": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
+          },
+          "computed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Computed At"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": "Ces mesures décrivent la couverture d'un événement par les sources collectées, pas l'orientation d'un média."
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "baseline_documents": {
+            "type": "integer",
+            "title": "Baseline Documents"
+          },
+          "testable": {
+            "type": "boolean",
+            "title": "Testable"
+          },
+          "ownership": {
+            "items": {
+              "$ref": "#/components/schemas/Gauge"
+            },
+            "type": "array",
+            "title": "Ownership"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/Gauge"
+            },
+            "type": "array",
+            "title": "Countries"
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/Gauge"
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/CoverageSource"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "articles": {
+            "items": {
+              "$ref": "#/components/schemas/Article"
+            },
+            "type": "array",
+            "title": "Articles"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            },
+            "type": "array",
+            "title": "Facts"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/Conflict"
+            },
+            "type": "array",
+            "title": "Conflicts"
+          },
+          "actors": {
+            "items": {
+              "$ref": "#/components/schemas/ActorTone"
+            },
+            "type": "array",
+            "title": "Actors"
+          },
+          "vocabulary": {
+            "items": {
+              "$ref": "#/components/schemas/Term"
+            },
+            "type": "array",
+            "title": "Vocabulary"
+          },
+          "limits": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "title",
+          "country_code",
+          "computed_at",
+          "documents",
+          "baseline_documents",
+          "testable",
+          "ownership",
+          "countries",
+          "languages",
+          "sources",
+          "articles",
+          "facts",
+          "conflicts",
+          "actors",
+          "vocabulary",
+          "limits"
+        ],
+        "title": "CoverageReport"
+      },
+      "CoverageSource": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "group_label": {
+            "type": "string",
+            "title": "Group Label"
+          },
+          "group_evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Evidence"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "group",
+          "group_label",
+          "group_evidence",
+          "country",
+          "language",
+          "documents"
+        ],
+        "title": "CoverageSource"
+      },
+      "DayCount": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "events": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "events"
+        ],
+        "title": "DayCount"
+      },
+      "DisabledConnector": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "variable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variable"
+          },
+          "keyless_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyless Mode",
+            "description": "What still works without the key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "variable",
+          "keyless_mode"
+        ],
+        "title": "DisabledConnector"
       },
       "DocumentOut": {
         "properties": {
@@ -7258,6 +9104,61 @@
             ],
             "title": "Category Status"
           },
+          "category_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Confidence"
+          },
+          "category_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Model"
+          },
+          "category_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Version"
+          },
+          "plover_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plover Type"
+          },
+          "acled_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acled Type"
+          },
           "place_name": {
             "anyOf": [
               {
@@ -7578,6 +9479,61 @@
             ],
             "title": "Category Status"
           },
+          "category_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Confidence"
+          },
+          "category_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Model"
+          },
+          "category_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Version"
+          },
+          "plover_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plover Type"
+          },
+          "acled_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acled Type"
+          },
           "place_name": {
             "anyOf": [
               {
@@ -7772,6 +9728,53 @@
           "detail"
         ],
         "title": "EventUpdateOut"
+      },
+      "Fact": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Groups"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "documents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "kind",
+          "groups",
+          "sources",
+          "documents"
+        ],
+        "title": "Fact"
       },
       "FactionGroup": {
         "properties": {
@@ -8032,6 +10035,39 @@
               }
             ],
             "title": "Scores"
+          },
+          "pmf": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Pmf",
+            "default": []
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares"
           }
         },
         "type": "object",
@@ -8055,6 +10091,68 @@
           "scores"
         ],
         "title": "ForecastOut"
+      },
+      "Gauge": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          },
+          "share": {
+            "type": "number",
+            "title": "Share"
+          },
+          "usual_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Share"
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value"
+          },
+          "blind": {
+            "type": "boolean",
+            "title": "Blind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "documents",
+          "sources",
+          "share",
+          "usual_share",
+          "p_value",
+          "blind"
+        ],
+        "title": "Gauge"
       },
       "Geometry": {
         "properties": {
@@ -8255,6 +10353,42 @@
         ],
         "title": "GraphOut"
       },
+      "GroupStat": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          },
+          "documents_30d": {
+            "type": "integer",
+            "title": "Documents 30D"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Languages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group",
+          "label",
+          "sources",
+          "documents_30d",
+          "languages"
+        ],
+        "title": "GroupStat"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -8382,6 +10516,55 @@
           "count"
         ],
         "title": "HistogramBin"
+      },
+      "Hypothesis": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "consistent": {
+            "type": "integer",
+            "title": "Consistent",
+            "default": 0
+          },
+          "inconsistent": {
+            "type": "integer",
+            "title": "Inconsistent",
+            "default": 0
+          },
+          "neutral": {
+            "type": "integer",
+            "title": "Neutral",
+            "default": 0
+          },
+          "unread": {
+            "type": "integer",
+            "title": "Unread",
+            "default": 0
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "Hypothesis"
       },
       "IngestRequest": {
         "properties": {
@@ -8531,6 +10714,26 @@
             ],
             "title": "Result"
           },
+          "assessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Assessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ach": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AchMatrix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "error": {
             "anyOf": [
               {
@@ -8673,6 +10876,69 @@
           "finished_at"
         ],
         "title": "InvestigationSummary"
+      },
+      "Judgement": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "claim": {
+            "type": "integer",
+            "title": "Claim"
+          },
+          "verdict": {
+            "type": "string",
+            "title": "Verdict"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "confidence_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Reason"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability"
+          },
+          "term": {
+            "type": "string",
+            "title": "Term"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "claim",
+          "verdict",
+          "confidence",
+          "confidence_reason",
+          "term"
+        ],
+        "title": "Judgement"
       },
       "KPI": {
         "properties": {
@@ -8957,6 +11223,93 @@
         ],
         "title": "LinkedEvent"
       },
+      "LivingBrief": {
+        "properties": {
+          "watchlist_id": {
+            "type": "string",
+            "title": "Watchlist Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "window_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Window From"
+          },
+          "window_to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Window To"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/BriefFact"
+            },
+            "type": "array",
+            "title": "Facts",
+            "default": []
+          },
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Added",
+            "default": []
+          },
+          "dropped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dropped",
+            "default": []
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed",
+            "default": 0
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "watchlist_id",
+          "version",
+          "generated_at",
+          "window_from",
+          "window_to"
+        ],
+        "title": "LivingBrief"
+      },
       "ManualRequest": {
         "properties": {
           "url": {
@@ -9126,6 +11479,129 @@
         "type": "object",
         "title": "MediaComparison"
       },
+      "ModelCapacity": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "limit_requests": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Requests",
+            "description": "Requests a day; null until a first response"
+          },
+          "requests_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests Left",
+            "description": "Estimate, with what was earned back since"
+          },
+          "limit_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Tokens"
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Until"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          },
+          "observed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed At"
+          },
+          "calls_24h": {
+            "type": "integer",
+            "title": "Calls 24H"
+          },
+          "tokens_24h": {
+            "type": "integer",
+            "title": "Tokens 24H"
+          },
+          "refused_24h": {
+            "type": "integer",
+            "title": "Refused 24H"
+          },
+          "purposes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Purposes",
+            "description": "Tasks routed to this model, first choice first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "available",
+          "limit_requests",
+          "requests_left",
+          "limit_tokens",
+          "paused_until",
+          "last_error",
+          "observed_at",
+          "calls_24h",
+          "tokens_24h",
+          "refused_24h",
+          "purposes"
+        ],
+        "title": "ModelCapacity"
+      },
       "NewsletterStatus": {
         "properties": {
           "id": {
@@ -9175,6 +11651,113 @@
         ],
         "title": "OriginGroup",
         "description": "Documents sharing one syndication origin count as a single independent source."
+      },
+      "OwnForecast": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Issued At"
+          },
+          "resolves_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resolves At"
+          },
+          "forecastable": {
+            "type": "boolean",
+            "title": "Forecastable"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "interval_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Low"
+          },
+          "interval_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval High"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "issued_at",
+          "resolves_at",
+          "forecastable",
+          "probability",
+          "term",
+          "expected",
+          "interval_low",
+          "interval_high",
+          "note"
+        ],
+        "title": "OwnForecast"
       },
       "Page_DocumentOut_": {
         "properties": {
@@ -9268,6 +11851,178 @@
           "offset"
         ],
         "title": "Page[EventOut]"
+      },
+      "ProfileEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "confirmation_level": {
+            "type": "string",
+            "title": "Confirmation Level"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "rating": {
+            "$ref": "#/components/schemas/ClaimRating"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "category",
+          "severity",
+          "confirmation_level",
+          "at",
+          "place",
+          "text",
+          "source_id",
+          "source_name",
+          "url",
+          "published_at",
+          "rating",
+          "status"
+        ],
+        "title": "ProfileEvent"
+      },
+      "ProfileScenario": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "narrative": {
+            "type": "string",
+            "title": "Narrative"
+          },
+          "probability_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability Low"
+          },
+          "probability_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability High"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "indicators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Indicators"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "narrative",
+          "probability_low",
+          "probability_high",
+          "term",
+          "indicators"
+        ],
+        "title": "ProfileScenario"
       },
       "QAResponse": {
         "properties": {
@@ -9480,6 +12235,74 @@
           "active"
         ],
         "title": "QuestionOut"
+      },
+      "QueueLine": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "done_24h": {
+            "type": "integer",
+            "title": "Done 24H"
+          },
+          "next_try_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Try At"
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "priority",
+          "pending",
+          "running",
+          "done",
+          "failed",
+          "done_24h",
+          "next_try_at",
+          "last_error"
+        ],
+        "title": "QueueLine"
       },
       "ReadingOut": {
         "properties": {
@@ -9995,6 +12818,148 @@
         ],
         "title": "SessionReset"
       },
+      "SheetChange": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "old_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Value"
+          },
+          "new_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Value"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "old_value",
+          "new_value",
+          "evidence",
+          "actor",
+          "at"
+        ],
+        "title": "SheetChange"
+      },
+      "SheetEdit": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "evidence": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 4,
+            "title": "Evidence",
+            "description": "URL or document"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "evidence"
+        ],
+        "title": "SheetEdit"
+      },
+      "SheetField": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "value",
+          "evidence",
+          "actor"
+        ],
+        "title": "SheetField"
+      },
       "SignalOut": {
         "properties": {
           "id": {
@@ -10044,6 +13009,83 @@
           "attributes"
         ],
         "title": "SignalOut"
+      },
+      "SourceCover": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership"
+          },
+          "reliability": {
+            "type": "string",
+            "title": "Reliability"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "last_document_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Document At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "language",
+          "country",
+          "ownership",
+          "reliability",
+          "documents",
+          "last_document_at"
+        ],
+        "title": "SourceCover"
       },
       "SourceOut": {
         "properties": {
@@ -10356,6 +13398,86 @@
         ],
         "title": "SourceOut"
       },
+      "SourceSheet": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "ownership_label": {
+            "type": "string",
+            "title": "Ownership Label"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/SheetField"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "reliability": {
+            "type": "string",
+            "title": "Reliability"
+          },
+          "reliability_detail": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Reliability Detail"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "contradicted_claims": {
+            "type": "integer",
+            "title": "Contradicted Claims"
+          },
+          "contradictions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Contradictions"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/SheetChange"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "language",
+          "ownership_label",
+          "fields",
+          "reliability",
+          "reliability_detail",
+          "documents",
+          "contradicted_claims",
+          "contradictions",
+          "history"
+        ],
+        "title": "SourceSheet"
+      },
       "StanceEdge": {
         "properties": {
           "other_id": {
@@ -10423,6 +13545,39 @@
           "status"
         ],
         "title": "StatusChange"
+      },
+      "Term": {
+        "properties": {
+          "group": {
+            "type": "string",
+            "title": "Group"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "word": {
+            "type": "string",
+            "title": "Word"
+          },
+          "z": {
+            "type": "number",
+            "title": "Z"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "group",
+          "language",
+          "word",
+          "z",
+          "count"
+        ],
+        "title": "Term"
       },
       "Tier": {
         "type": "string",
@@ -10838,6 +13993,56 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ViewsForecast": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "expected_fatalities": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Fatalities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "probability",
+          "term",
+          "expected_fatalities"
+        ],
+        "title": "ViewsForecast"
       },
       "ViewsMonth": {
         "properties": {

@@ -171,7 +171,7 @@ function AlertsView() {
 }
 
 function AlertLinks({ eventId, detail, from }: { eventId: string | null; detail: EventDetail | undefined; from: string }) {
-  if (!eventId) return <p className="text-xs text-faint">Cette alerte n'est pas reliée à un événement.</p>;
+  if (!eventId) return <p className="text-xs text-faint">Cette alerte n&apos;est pas reliée à un événement.</p>;
   return (
     <div className="space-y-2 border-t border-line pt-3 text-xs">
       <Link className="block text-cyan hover:underline" href={`/events?event=${eventId}&from=${encodeURIComponent(from)}`}>Ouvrir la fiche événement</Link>

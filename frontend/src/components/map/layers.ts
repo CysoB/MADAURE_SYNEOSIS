@@ -1,10 +1,12 @@
 import { HeatmapLayer } from "@deck.gl/aggregation-layers";
 import type { Layer, PickingInfo } from "@deck.gl/core";
 import { FillStyleExtension } from "@deck.gl/extensions";
-import { ArcLayer, IconLayer, PathLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { TripsLayer } from "@deck.gl/geo-layers";
+import { ArcLayer, IconLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
 
 import type { Schemas } from "@/lib/api";
 import { isFresh } from "@/lib/format";
+import { freshness } from "@/lib/frames";
 import { category, hexToRgb } from "@/lib/taxonomy";
 
 export type MapFeature = {
@@ -42,6 +44,8 @@ export type SignalTrack = {
   flight_type?: string;
   summary?: string;
 };
+/** Country whose activity is above its usual rate. */
+export type AnomalyZone = { country_code: string; lat: number | null; lon: number | null };
 export type SignalHover = { x: number; y: number; title: string; detail: string } | null;
 
 const CRITICAL_COLOR: [number, number, number] = [244, 63, 94];
@@ -149,10 +153,30 @@ export function buildLayers(opts: {
   signals?: SignalFeature[];
   tracks?: SignalTrack[];
   onSignalHover?: (hover: SignalHover) => void;
+  anomalies?: AnomalyZone[];
 }): Layer[] {
-  const { features, aggregated, heat, bands = [], arcs, toggles, pulse, selected, onPick, signals = [], tracks = [], onSignalHover } = opts;
+  const { features, aggregated, heat, bands = [], arcs, toggles, pulse, selected, onPick, signals = [], tracks = [], onSignalHover, anomalies = [] } = opts;
   const now = new Date();
   const layers: Layer[] = [];
+  const zones = anomalies.filter((z) => z.lat !== null && z.lon !== null);
+  if (zones.length) {
+    const breath = (1 - Math.cos(pulse * 2 * Math.PI)) / 2;
+    layers.push(
+      new ScatterplotLayer<AnomalyZone>({
+        id: "anomaly-zones",
+        data: zones,
+        getPosition: (z) => [z.lon as number, z.lat as number],
+        getRadius: 420_000,
+        radiusMinPixels: 14,
+        radiusMaxPixels: 90,
+        getFillColor: [245, 158, 11, Math.round(28 + 42 * breath)],
+        getLineColor: [245, 158, 11, Math.round(110 + 110 * breath)],
+        stroked: true,
+        lineWidthMinPixels: 1.5,
+        updateTriggers: { getFillColor: pulse, getLineColor: pulse },
+      }),
+    );
+  }
   if (toggles.heatmap && heat.length) {
     layers.push(
       new HeatmapLayer<Schemas["HeatPoint"]>({
@@ -193,11 +217,11 @@ export function buildLayers(opts: {
   }
   if (toggles.zones && !aggregated) {
     atlas ??= hatchAtlas();
-    const zones = features.filter((f) => prop<string>(f, "precision") === "country");
+    const imprecise = features.filter((f) => prop<string>(f, "precision") === "country");
     layers.push(
       new PolygonLayer<MapFeature>({
         id: "imprecise-zones",
-        data: zones,
+        data: imprecise,
         getPolygon: (f) => circle(f.geometry.coordinates as [number, number], 260),
         getFillColor: (f) => hexToRgb(category(prop<string>(f, "category")).color, 70),
         getLineColor: [34, 211, 238, 90],
@@ -279,7 +303,9 @@ export function buildLayers(opts: {
           radiusUnits: "pixels",
           getFillColor: (f) => {
             const fill = prop<number[]>(f, "fill");
-            return Array.isArray(fill) ? (fill as [number, number, number, number]) : hexToRgb(category(prop<string>(f, "category")).color, 220);
+            if (Array.isArray(fill)) return fill as [number, number, number, number];
+            // A recent event is opaque; it fades over 24 hours.
+            return hexToRgb(category(prop<string>(f, "category")).color, Math.round(235 * freshness(prop<string>(f, "created_at"), now.getTime())));
           },
           getLineColor: (f) =>
             prop<string>(f, "id") === selected ? [255, 255, 255, 255] : [5, 7, 13, 200],
@@ -302,10 +328,15 @@ export function buildLayers(opts: {
       .filter((t) => t.path.length >= 2);
     if (trails.length) {
       layers.push(
-        new PathLayer<SignalTrack>({
+        new TripsLayer<SignalTrack>({
           id: `${id}-tracks`,
           data: trails,
           getPath: (d) => d.path,
+          // Order of the observed positions: the feed gives no speed between them.
+          getTimestamps: (d) => d.path.map((_, i) => i / (d.path.length - 1)),
+          currentTime: pulse || 1,
+          trailLength: pulse ? 0.9 : 2,
+          fadeTrail: true,
           getColor: (d) => [...trackColor(d.id, d.level, d.flight_type), 150],
           getWidth: 1.6,
           widthUnits: "pixels",

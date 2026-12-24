@@ -4,10 +4,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 
+import { ExportButtons } from "@/components/ui/Export";
 import { Badge, Button, Empty, ExternalLink, Panel, type Tone } from "@/components/ui/primitives";
 import { RatingBadge } from "@/components/ui/rating";
 import { api, unwrap } from "@/lib/api";
-import { ageLabel } from "@/lib/format";
+import { formatUtc } from "@/lib/format";
 import { category } from "@/lib/taxonomy";
 
 const SEVERITY: Record<string, { label: string; tone: Tone }> = {
@@ -35,8 +36,9 @@ export function DailyBrief() {
       className="shrink-0"
       actions={
         <span className="flex items-center gap-2 text-[11px] text-muted">
-          {data?.generated_at && <>24 dernières heures · produit {ageLabel(data.generated_at)}</>}
-          {data?.stale && <Badge tone="amber">en cours d&apos;actualisation</Badge>}
+          {data?.generated_at && <>24 heures avant le {formatUtc(data.generated_at)}</>}
+          {data?.stale && <Badge tone="amber">ancien</Badge>}
+          {data?.status === "ready" && <ExportButtons kind="brief" id="latest" />}
           <Button tone="ghost" onClick={() => refresh.mutate()} disabled={refresh.isPending || refresh.isSuccess} aria-label="Régénérer le brief">
             <RefreshCw className="size-3.5" />
           </Button>
@@ -47,7 +49,7 @@ export function DailyBrief() {
         <div>
           {brief.isError && <Empty>Brief indisponible : l&apos;API ne répond pas.</Empty>}
           {data?.status === "generating" && <Empty>Première rédaction en cours…</Empty>}
-          {data?.status === "empty" && <Empty>Aucun fait vérifiable n&apos;a été rapporté ces dernières 24 heures.</Empty>}
+          {data?.status === "empty" && <Empty>{data.generated_at ? "Aucun fait vérifiable n'a été rapporté sur la période." : "Aucun brief n'a encore été produit."}</Empty>}
           <ol className="space-y-2">
             {(data?.facts ?? []).map((fact) => (
               <li key={fact.event_id} className="border-l-2 border-line-strong pl-2.5">

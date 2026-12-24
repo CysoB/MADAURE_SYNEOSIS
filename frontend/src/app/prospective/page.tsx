@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 
+import { FanChart, type Zone as FanZone } from "@/components/prospective/FanChart";
 import { ViewsComparison } from "@/components/prospective/ViewsComparison";
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { ConfidenceBadge, type Rating } from "@/components/ui/rating";
@@ -22,6 +23,10 @@ type Forecast = {
   forecastable: boolean;
   issued_at: string;
   details?: { note?: string };
+  resolves_at: string;
+  pmf?: number[];
+  threshold?: number | null;
+  shares?: Partial<Record<FanZone, number>> | null;
 };
 type Scenario = {
   id: string;
@@ -242,7 +247,7 @@ export default function Page() {
   return (
     <div className="h-full space-y-3 overflow-y-auto p-3">
       <Panel title="Questions suivies" className="min-h-min">
-        <ul className="space-y-2 p-3 text-xs">
+        <ul className="grid gap-2 p-3 text-xs lg:grid-cols-2">
           {visibleQuestions.map((q) => {
             const live = (forecasts.data ?? []).find((f) => f.question_id === q.id);
             return (
@@ -253,6 +258,11 @@ export default function Page() {
                   {live?.forecastable ? ` · ${band(live.probability, live.probability)}` : " · non prévisible"}
                   {live?.model ? ` · ${live.model}` : ""}
                 </p>
+                {live?.shares && live.pmf && live.threshold != null ? (
+                  <FanChart pmf={live.pmf} threshold={live.threshold} shares={live.shares} issuedAt={live.issued_at} resolvesAt={live.resolves_at} low={live.interval_low} high={live.interval_high} />
+                ) : (
+                  <p className="mt-1 text-muted">{live?.details?.note ?? "Aucune distribution émise : pas d'éventail."}</p>
+                )}
               </li>
             );
           })}
@@ -284,7 +294,7 @@ export default function Page() {
         </div>
       </Panel>
       <Panel title="Carte des zones nommées par les scénarios" className="shrink-0">
-        <p className="px-3 pt-2 text-[11px] text-faint">{map.data?.note} L'intensité est le milieu de l'intervalle de probabilité déjà calculé. Rouge : escalade. Du jaune au vert : désescalade. Ambre : poursuite, qui n'est ni l'une ni l'autre.</p>
+        <p className="px-3 pt-2 text-[11px] text-faint">{map.data?.note} L&apos;intensité est le milieu de l&apos;intervalle de probabilité déjà calculé. Rouge : escalade. Du jaune au vert : désescalade. Ambre : poursuite, qui n&apos;est ni l&apos;une ni l&apos;autre.</p>
         <div className="relative h-[420px] overflow-hidden">
           <div className="pointer-events-none absolute top-3 left-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2 text-[11px]">
             <span className="rounded border border-red/40 bg-surface/90 px-2 py-1 text-red">Escalade</span>

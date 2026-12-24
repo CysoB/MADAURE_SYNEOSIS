@@ -77,7 +77,7 @@ function MediaView() {
         {!selected && <Empty>Choisissez un événement.</Empty>}
         {media.data && (
           <div className="space-y-4 p-3 text-xs">
-            <p className="text-faint">{media.data.note} Le ton décrit le texte de cet événement, pas l'orientation politique du média.</p>
+            <p className="text-faint">{media.data.note} Le ton décrit le texte de cet événement, pas l&apos;orientation politique du média.</p>
             <div className="flex flex-wrap gap-1.5">
               {sources.map((source) => (
                 <button

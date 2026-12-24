@@ -128,7 +128,7 @@ class BlueskyConnector(Connector):
             pattern = keyword_pattern(self.cfg.params.get("keywords") or [])
             if pattern is None or not pattern.search(_fold(text)):
                 return None
-            if wanted and not set(languages) & set(wanted):
+            if wanted and languages and not set(languages) & set(wanted):
                 return None
             if record.get("reply") or len(text) < 60:  # conversations say little out of context
                 return None

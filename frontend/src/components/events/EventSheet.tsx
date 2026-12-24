@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, MapPin, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { CategoryBadge, ConfirmationBadge, EpistemicBadge } from "@/components/ui/badges";
 import { ThreeDates } from "@/components/ui/dates";
@@ -12,7 +13,7 @@ import { RatingBadge } from "@/components/ui/rating";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { formatUtc } from "@/lib/format";
 import { useUi } from "@/lib/store";
-import { ENTITY_TYPES, category } from "@/lib/taxonomy";
+import { CATEGORIES, type Category, ENTITY_TYPES, category } from "@/lib/taxonomy";
 
 const PRECISION: Record<string, string> = {
   point: "point exact",
@@ -63,8 +64,9 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
           {ev && (
             <div className="flex flex-wrap items-center gap-1.5">
               <CategoryBadge value={ev.category} />
-              {(ev as { category_status?: string }).category_status ? <Badge>{(ev as { category_status?: string }).category_status}</Badge> : null}
-              {(ev as { lexical_category?: string }).lexical_category ? <Badge>lexical {(ev as { lexical_category?: string }).lexical_category}</Badge> : null}
+              {ev.category_status && <Badge tone={ev.category_status === "validated" ? "green" : "muted"}>{CATEGORY_STATUS[ev.category_status] ?? ev.category_status}</Badge>}
+              {ev.plover_type && <Badge title="Type selon l'ontologie PLOVER">PLOVER {ev.plover_type}</Badge>}
+              {ev.acled_type && <Badge title="Correspondance avec les types ACLED">ACLED {ev.acled_type}</Badge>}
               <ConfirmationBadge level={ev.confirmation_level} origins={ev.independent_origins} />
               <EpistemicBadge status={ev.epistemic_status} />
               {ev.contradiction_count > 0 && (
@@ -95,6 +97,7 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
               </span>
             )}
           </div>
+          <CategoryDecision key={ev.category} id={id} current={ev.category} status={ev.category_status ?? null} />
           <ThreeDates
             dates={{ event_time: ev.event_time, published_at: ev.first_reported_at, collected_at: ev.created_at }}
           />
@@ -162,8 +165,8 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
               <Link href={`/correlations?event=${id}`} className="block text-xs text-cyan hover:underline">
                 Voir les corrélations de cet événement
               </Link>
-              <Link href={`/media?event=${id}`} className="block text-xs text-cyan hover:underline">
-                Comparer les sources
+              <Link href={`/coverage?event=${id}`} className="block text-xs text-cyan hover:underline">
+                Comparer la couverture par les sources
               </Link>
               {reading.data.cross_category.map((link) => (
                 <Link key={link.event_id} href={`/events?event=${link.event_id}`} className="block text-xs text-cyan hover:underline">
@@ -230,6 +233,41 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
         </div>
       )}
     </aside>
+  );
+}
+
+const CATEGORY_STATUS: Record<string, string> = {
+  validated: "catégorie validée",
+  automatic: "catégorie automatique",
+  uncertain: "catégorie incertaine",
+};
+
+/** The analyst's word: it is final for this event and becomes a training or bench label. */
+function CategoryDecision({ id, current, status }: { id: string; current: string; status: string | null }) {
+  const client = useQueryClient();
+  const [choice, setChoice] = useState<Category>(current as Category);
+  const decide = useMutation({
+    mutationFn: (value: Category | null) =>
+      unwrap(api.POST("/events/{event_id}/category", { params: { path: { event_id: id } }, body: { category: value } })),
+    onSuccess: (_, value) => {
+      toast.success(value ? `Catégorie corrigée : ${category(value).label}` : "Catégorie validée");
+      for (const key of ["event", "events", "map-events", "cc-map"]) void client.invalidateQueries({ queryKey: [key] });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 rounded border border-line p-2 text-xs" data-testid="category-decision">
+      <Button disabled={decide.isPending || status === "validated"} onClick={() => decide.mutate(null)}>Valider la catégorie</Button>
+      <select
+        aria-label="Nouvelle catégorie"
+        value={choice}
+        onChange={(e) => setChoice(e.target.value as Category)}
+        className="rounded border border-line bg-raised px-2 py-1"
+      >
+        {Object.entries(CATEGORIES).map(([key, c]) => <option key={key} value={key}>{c.label}</option>)}
+      </select>
+      <Button disabled={decide.isPending || choice === current} onClick={() => decide.mutate(choice)}>Corriger la catégorie</Button>
+    </div>
   );
 }
 

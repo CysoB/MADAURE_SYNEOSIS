@@ -9,10 +9,15 @@ admin1, country.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from synoesis.core.geo import centroid, country_from_name
-from synoesis.enrich.gazetteer import Gazetteer, PlaceRow
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from synoesis.core.geo import centroid, country_from_name, detect_countries
+from synoesis.core.models import GeoPlace
+from synoesis.enrich.events import haversine_km
+from synoesis.enrich.gazetteer import ADMIN1, COUNTRY, Gazetteer, PlaceRow
 
 CONTEXT_BONUS = 1.0
 KIND_BONUS = 0.3
@@ -34,6 +39,7 @@ class GeoPoint:
         return f"country:{self.country_code}" if self.country_code else f"pt:{self.lat},{self.lon}"
 
 
+MAX_TOWN_KM = 100.0
 PRECISION_RANK = {"point": 4, "city": 3, "admin1": 2, "country": 1}
 
 
@@ -70,6 +76,36 @@ class Geocoder:
 def country_point(iso2: str) -> GeoPoint | None:
     point = centroid(iso2)
     return GeoPoint(iso2, point[0], point[1], iso2, "country") if point else None
+
+
+def near(session: Session, point: GeoPoint, expected: list[str]) -> GeoPoint:
+    """Name and country of raw coordinates: the nearest town under `MAX_TOWN_KM`, looked for
+    first in the countries the record names (a border town may be nearer on the other side).
+    Coordinates at sea keep no country."""
+    reach = MAX_TOWN_KM / 111.0
+    wide = reach / max(math.cos(math.radians(point.lat)), 0.2)
+    towns = session.scalars(
+        select(GeoPlace).where(
+            GeoPlace.lat.between(point.lat - reach, point.lat + reach),
+            GeoPlace.lon.between(point.lon - wide, point.lon + wide),
+            GeoPlace.feature_code.not_in((COUNTRY, ADMIN1)),
+        )
+    ).all()
+    found = [(haversine_km(point.lat, point.lon, t.lat, t.lon), t) for t in towns]
+    found = [row for row in found if row[0] <= MAX_TOWN_KM]
+    named = [row for row in found if row[1].country_code in expected]
+    if not (named or found):
+        only = expected[0] if len(expected) == 1 else None
+        return replace(point, name=point.name if only is None else only, country_code=only)
+    km, town = min(named or found, key=lambda row: row[0])
+    name = town.name if km < 5 else f"{town.name} ({km:.0f} km)"
+    return replace(point, name=name, country_code=town.country_code)
+
+
+def country_named(text: str) -> GeoPoint | None:
+    """Country of a statement without a place, when it names one country and no other."""
+    found = detect_countries(text)
+    return country_point(found[0]) if len(found) == 1 else None
 
 
 def best_location(points: list[GeoPoint]) -> GeoPoint | None:

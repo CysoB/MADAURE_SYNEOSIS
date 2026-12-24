@@ -247,3 +247,35 @@ def test_bluesky_keeps_matching_posts_and_archives_only_them() -> None:
     assert len({i.raw_ref for i in items}) == 1
     raw = ctx.store.get(items[0].raw_ref).decode("utf-8")
     assert raw.count("\n") == 1 and "normalit" not in raw
+
+
+# --- places ---------------------------------------------------------------------------------
+
+
+def test_countries_missing_from_the_first_table_are_read() -> None:
+    from synoesis.core.geo import detect_countries
+    from synoesis.enrich.geocode import country_named
+
+    assert detect_countries("Nepal flood death toll rose") == ["NP"]
+    assert detect_countries("فيضانات نيبال") == ["NP"]
+    assert detect_countries("US strikes Iran") == ["US", "IR"]
+    assert detect_countries("JOIN US NOW") == [] == detect_countries("tell us more")
+    assert detect_countries("Une grenade lancée par Maurice") == []
+    named = country_named("Des inondations frappent la Malaisie")
+    assert named is not None and (named.country_code, named.precision) == ("MY", "country")
+    assert country_named("Le Mali et le Niger ferment la frontière") is None  # which one?
+
+
+def test_raw_coordinates_get_a_country_but_not_at_sea() -> None:
+    from synoesis.enrich.geocode import GeoPoint, near
+
+    town = SimpleNamespace(name="Niono", country_code="ML", lat=14.25, lon=-5.99)
+    other = SimpleNamespace(name="Ailleurs", country_code="MR", lat=14.4, lon=-6.1)
+    rows: list[Any] = [town, other]
+    session: Any = SimpleNamespace(scalars=lambda _: SimpleNamespace(all=lambda: rows))
+    raw = GeoPoint("source coordinates", 14.4, -6.1, None, "point")
+    assert near(session, raw, ["ML"]).country_code == "ML"  # the record names Mali
+    assert near(session, raw, []).country_code == "MR"
+    assert (near(session, raw, []).lat, near(session, raw, []).precision) == (14.4, "point")
+    rows.clear()
+    assert near(session, raw, []).country_code is None

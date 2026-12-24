@@ -515,7 +515,9 @@ class Investigator:
             return {"ach": None}
         self.emit("worker.start", {"task_id": task.id, "agent": task.agent, "tools": task.tools})
         local = Budget(task.max_tokens, task.max_calls, 90)
-        matrix, assumptions, indicators = None, [], []
+        matrix: AchMatrix | None = None
+        assumptions: list[str] = []
+        indicators: list[str] = []
         try:
             matrix, assumptions, indicators = build_matrix(
                 self.deps.provider,

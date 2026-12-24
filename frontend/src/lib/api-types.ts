@@ -306,6 +306,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events/{event_id}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Category
+         * @description Analyst's decision: final for this event, and one more example for the classifier.
+         */
+        post: operations["decide_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/entities": {
         parameters: {
             query?: never;
@@ -631,6 +651,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/llm-capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Llm Capacity
+         * @description Quota of each model as its own responses reported it, and the queue waiting for it.
+         */
+        get: operations["llm_capacity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/classifier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Classifier State */
+        get: operations["classifier_state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/connectors/disabled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Disabled Connectors
+         * @description Sources waiting for a key: the name of the variable, never its value.
+         */
+        get: operations["disabled_connectors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/client-timing": {
         parameters: {
             query?: never;
@@ -741,6 +818,27 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/investigations/{investigation_id}/ach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Edit Ach
+         * @description The analyst corrects one cell. Counts and ranks are computed again, and the change is
+         *     written in the audit log.
+         */
+        patch: operations["edit_ach"];
         trace?: never;
     };
     "/investigations/{investigation_id}/stream": {
@@ -1145,6 +1243,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/watchlists/{watchlist_id}/briefs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Brief Versions */
+        get: operations["brief_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/watchlists/{watchlist_id}/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Living Brief
+         * @description Stored version (the newest by default). Reading it never calls the model.
+         */
+        get: operations["living_brief"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/watchlists/{watchlist_id}": {
         parameters: {
             query?: never;
@@ -1317,10 +1452,167 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/countries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Countries */
+        get: operations["list_countries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/countries/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Country Profile */
+        get: operations["country_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/exports/{kind}/{ref}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export */
+        get: operations["export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Coverage Overview */
+        get: operations["coverage_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coverage/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Event Coverage */
+        get: operations["event_coverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/{source_id}/sheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Source Sheet */
+        get: operations["source_sheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Sheet */
+        patch: operations["edit_sheet"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AchEvidence */
+        AchEvidence: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /** Url */
+            url?: string | null;
+            /** Source Id */
+            source_id?: string | null;
+            /** Reliability */
+            reliability?: string | null;
+        };
+        /** AchMatrix */
+        AchMatrix: {
+            /** Hypotheses */
+            hypotheses?: components["schemas"]["Hypothesis"][];
+            /** Evidence */
+            evidence?: components["schemas"]["AchEvidence"][];
+            /** Cells */
+            cells?: components["schemas"]["Cell"][];
+            /** Model */
+            model?: string | null;
+            /** Note */
+            note?: string | null;
+        };
+        /** Actor */
+        Actor: {
+            /** Entity Id */
+            entity_id: string;
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Documents */
+            documents: number;
+        };
+        /** ActorTone */
+        ActorTone: {
+            /** Entity Id */
+            entity_id: string;
+            /** Name */
+            name: string;
+            /** Group */
+            group: string;
+            /** Mentions */
+            mentions: number;
+            /** Tone */
+            tone: number | null;
+            /** Measured */
+            measured: number;
+        };
         /** AddedSource */
         AddedSource: {
             /** Source Id */
@@ -1435,6 +1727,41 @@ export interface components {
             verdict?: ("supported" | "weak" | "contradicted" | "unsupported") | null;
             rating?: components["schemas"]["ClaimRating"] | null;
         };
+        /** Article */
+        Article: {
+            /** Document Id */
+            document_id: string;
+            /** Source Id */
+            source_id: string;
+            /** Source Name */
+            source_name: string;
+            /** Group */
+            group: string;
+            /** Language */
+            language: string | null;
+            /** Title */
+            title: string;
+            /** Excerpt */
+            excerpt: string;
+            /** Url */
+            url: string;
+            /** Published At */
+            published_at: string | null;
+            /** Facts */
+            facts?: number[];
+            /** Omits */
+            omits?: number[];
+            /**
+             * Headline
+             * @default unmeasured
+             */
+            headline: string;
+            /**
+             * Headline Note
+             * @default
+             */
+            headline_note: string;
+        };
         /**
          * AskContext
          * @description Context inherited from the UI (current zone, period, selected entity).
@@ -1491,6 +1818,23 @@ export interface components {
              * @default local
              */
             user_id: string;
+        };
+        /** Assessment */
+        Assessment: {
+            /** Judgements */
+            judgements?: components["schemas"]["Judgement"][];
+            /** Confidence */
+            confidence?: string | null;
+            /** Confidence Reason */
+            confidence_reason?: string | null;
+            /** Assumptions */
+            assumptions?: string[];
+            /** Alternatives */
+            alternatives?: components["schemas"]["Hypothesis"][];
+            /** Indicators */
+            indicators?: string[];
+            /** Gaps */
+            gaps?: string[];
         };
         /** BriefChange */
         BriefChange: {
@@ -1577,6 +1921,92 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** BriefVersion */
+        BriefVersion: {
+            /** Version */
+            version: number;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Model */
+            model: string | null;
+            /** Facts */
+            facts: number;
+        };
+        /** CapacityOut */
+        CapacityOut: {
+            /** Models */
+            models: components["schemas"]["ModelCapacity"][];
+            /** Queue */
+            queue: components["schemas"]["QueueLine"][];
+            /**
+             * Reserves
+             * @description Share of the day kept for more urgent work
+             */
+            reserves: {
+                [key: string]: number;
+            };
+            /** Backlog Total */
+            backlog_total: number;
+            /** Backlog Done */
+            backlog_done: number;
+            /**
+             * Backups
+             * @description Providers whose key is set
+             */
+            backups: string[];
+            /**
+             * Disabled Backups
+             * @description Provider -> variable to fill
+             */
+            disabled_backups: {
+                [key: string]: string;
+            };
+        };
+        /** CategoryDecision */
+        CategoryDecision: {
+            /** Category */
+            category?: ("political_violence" | "protest" | "diplomacy" | "domestic_politics" | "defense" | "justice" | "economy" | "energy" | "technology" | "natural_disaster" | "accident" | "cyber" | "sport" | "health" | "society" | "culture" | "other") | null;
+        };
+        /** CategoryTrend */
+        CategoryTrend: {
+            /** Category */
+            category: string;
+            /** Last 30 */
+            last_30: number;
+            /** Previous 30 */
+            previous_30: number | null;
+        };
+        /** Cell */
+        Cell: {
+            /** Evidence Id */
+            evidence_id: string;
+            /** Hypothesis Id */
+            hypothesis_id: string;
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "consistent" | "inconsistent" | "neutral";
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Edited By */
+            edited_by?: string | null;
+        };
+        /** CellEdit */
+        CellEdit: {
+            /** Evidence Id */
+            evidence_id: string;
+            /** Hypothesis Id */
+            hypothesis_id: string;
+            /** Relation */
+            relation?: ("consistent" | "inconsistent" | "neutral") | null;
+        };
         /** Citation */
         Citation: {
             /** Chunk Id */
@@ -1660,6 +2090,33 @@ export interface components {
             /** Confidence Reason */
             confidence_reason: string;
         };
+        /** ClassifierOut */
+        ClassifierOut: {
+            /** Version */
+            version: string | null;
+            /** Trained At */
+            trained_at: string | null;
+            /** Metrics */
+            metrics: {
+                [key: string]: unknown;
+            };
+            /** Labels By Source */
+            labels_by_source: {
+                [key: string]: number;
+            };
+            /** Events */
+            events: number;
+            /** Other Events */
+            other_events: number;
+            /** Validated Events */
+            validated_events: number;
+            /** Uncertain Events */
+            uncertain_events: number;
+            /** By Model */
+            by_model: {
+                [key: string]: number;
+            };
+        };
         /**
          * ClientTiming
          * @description Time to first token measured in the browser (network and rendering included).
@@ -1671,6 +2128,23 @@ export interface components {
             ttft_ms: number;
             /** Total Ms */
             total_ms: number;
+        };
+        /** Conflict */
+        Conflict: {
+            /** Left */
+            left: number | null;
+            /** Right */
+            right: number | null;
+            /** Left Text */
+            left_text: string;
+            /** Right Text */
+            right_text: string;
+            /** Left Source */
+            left_source: string;
+            /** Right Source */
+            right_source: string;
+            /** Score */
+            score: number;
         };
         /** ConnectorOut */
         ConnectorOut: {
@@ -1727,6 +2201,190 @@ export interface components {
             views_resolved: components["schemas"]["Resolution"][];
             /** Brier Gap */
             brier_gap: number | null;
+        };
+        /** CountryProfile */
+        CountryProfile: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Window From
+             * Format: date-time
+             */
+            window_from: string;
+            /**
+             * Window To
+             * Format: date-time
+             */
+            window_to: string;
+            /** Covered From */
+            covered_from: string | null;
+            /** Documents */
+            documents: number;
+            /** Events */
+            events: number;
+            /** Recent */
+            recent: components["schemas"]["ProfileEvent"][];
+            /** Actors */
+            actors: components["schemas"]["Actor"][];
+            /** Daily */
+            daily: components["schemas"]["DayCount"][];
+            /** Categories */
+            categories: components["schemas"]["CategoryTrend"][];
+            /** Synoesis */
+            synoesis: components["schemas"]["OwnForecast"][];
+            /** Views */
+            views: components["schemas"]["ViewsForecast"][];
+            /** Views Run */
+            views_run: string | null;
+            /** Views Definition */
+            views_definition: string;
+            /** Scenarios */
+            scenarios: components["schemas"]["ProfileScenario"][];
+            /** Sources */
+            sources: components["schemas"]["SourceCover"][];
+            /** Gaps */
+            gaps: string[];
+        };
+        /** CountrySummary */
+        CountrySummary: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Events */
+            events: number;
+            /** Forecasts */
+            forecasts: number;
+            /** Sources */
+            sources: number;
+        };
+        /** CoverageEvent */
+        CoverageEvent: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Category */
+            category: string;
+            /** Country Code */
+            country_code: string | null;
+            /** Documents */
+            documents: number;
+            /** Sources */
+            sources: number;
+            /** Groups */
+            groups: string[];
+            /** Languages */
+            languages: string[];
+        };
+        /** CoverageOverview */
+        CoverageOverview: {
+            /**
+             * Note
+             * @default Ces mesures décrivent la couverture d'un événement par les sources collectées, pas l'orientation d'un média.
+             */
+            note: string;
+            /** Groups */
+            groups: components["schemas"]["GroupStat"][];
+            /** Events */
+            events: components["schemas"]["CoverageEvent"][];
+        };
+        /** CoverageReport */
+        CoverageReport: {
+            /** Event Id */
+            event_id: string;
+            /** Title */
+            title: string;
+            /** Country Code */
+            country_code: string | null;
+            /**
+             * Computed At
+             * Format: date-time
+             */
+            computed_at: string;
+            /**
+             * Note
+             * @default Ces mesures décrivent la couverture d'un événement par les sources collectées, pas l'orientation d'un média.
+             */
+            note: string;
+            /** Documents */
+            documents: number;
+            /** Baseline Documents */
+            baseline_documents: number;
+            /** Testable */
+            testable: boolean;
+            /** Ownership */
+            ownership: components["schemas"]["Gauge"][];
+            /** Countries */
+            countries: components["schemas"]["Gauge"][];
+            /** Languages */
+            languages: components["schemas"]["Gauge"][];
+            /** Sources */
+            sources: components["schemas"]["CoverageSource"][];
+            /** Articles */
+            articles: components["schemas"]["Article"][];
+            /** Facts */
+            facts: components["schemas"]["Fact"][];
+            /** Conflicts */
+            conflicts: components["schemas"]["Conflict"][];
+            /** Actors */
+            actors: components["schemas"]["ActorTone"][];
+            /** Vocabulary */
+            vocabulary: components["schemas"]["Term"][];
+            /** Limits */
+            limits: string[];
+        };
+        /** CoverageSource */
+        CoverageSource: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Group */
+            group: string;
+            /** Group Label */
+            group_label: string;
+            /** Group Evidence */
+            group_evidence: string | null;
+            /** Country */
+            country: string | null;
+            /** Language */
+            language: string | null;
+            /** Documents */
+            documents: number;
+        };
+        /** DayCount */
+        DayCount: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Events */
+            events: number | null;
+        };
+        /** DisabledConnector */
+        DisabledConnector: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Kind */
+            kind: string;
+            /** Variable */
+            variable: string | null;
+            /**
+             * Keyless Mode
+             * @description What still works without the key
+             */
+            keyless_mode: string | null;
         };
         /** DocumentOut */
         DocumentOut: {
@@ -1937,6 +2595,16 @@ export interface components {
             llm_category?: string | null;
             /** Category Status */
             category_status?: string | null;
+            /** Category Confidence */
+            category_confidence?: number | null;
+            /** Category Model */
+            category_model?: string | null;
+            /** Category Version */
+            category_version?: string | null;
+            /** Plover Type */
+            plover_type?: string | null;
+            /** Acled Type */
+            acled_type?: string | null;
             /** Place Name */
             place_name: string | null;
             /** Country Code */
@@ -2028,6 +2696,16 @@ export interface components {
             llm_category?: string | null;
             /** Category Status */
             category_status?: string | null;
+            /** Category Confidence */
+            category_confidence?: number | null;
+            /** Category Model */
+            category_model?: string | null;
+            /** Category Version */
+            category_version?: string | null;
+            /** Plover Type */
+            plover_type?: string | null;
+            /** Acled Type */
+            acled_type?: string | null;
             /** Place Name */
             place_name: string | null;
             /** Country Code */
@@ -2083,6 +2761,21 @@ export interface components {
             detail: {
                 [key: string]: unknown;
             };
+        };
+        /** Fact */
+        Fact: {
+            /** Id */
+            id: number;
+            /** Text */
+            text: string;
+            /** Kind */
+            kind: string;
+            /** Groups */
+            groups: string[];
+            /** Sources */
+            sources: string[];
+            /** Documents */
+            documents: string[];
         };
         /** FactionGroup */
         FactionGroup: {
@@ -2203,6 +2896,36 @@ export interface components {
             scores: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Pmf
+             * @default []
+             */
+            pmf: number[];
+            /** Threshold */
+            threshold?: number | null;
+            /** Shares */
+            shares?: {
+                [key: string]: number;
+            } | null;
+        };
+        /** Gauge */
+        Gauge: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Documents */
+            documents: number;
+            /** Sources */
+            sources: number;
+            /** Share */
+            share: number;
+            /** Usual Share */
+            usual_share: number | null;
+            /** P Value */
+            p_value: number | null;
+            /** Blind */
+            blind: boolean;
         };
         /** Geometry */
         Geometry: {
@@ -2275,6 +2998,19 @@ export interface components {
             /** As Of */
             as_of: string | null;
         };
+        /** GroupStat */
+        GroupStat: {
+            /** Group */
+            group: string;
+            /** Label */
+            label: string;
+            /** Sources */
+            sources: number;
+            /** Documents 30D */
+            documents_30d: number;
+            /** Languages */
+            languages: string[];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2324,6 +3060,35 @@ export interface components {
             low?: number | null;
             /** High */
             high?: number | null;
+        };
+        /** Hypothesis */
+        Hypothesis: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Consistent
+             * @default 0
+             */
+            consistent: number;
+            /**
+             * Inconsistent
+             * @default 0
+             */
+            inconsistent: number;
+            /**
+             * Neutral
+             * @default 0
+             */
+            neutral: number;
+            /**
+             * Unread
+             * @default 0
+             */
+            unread: number;
+            /** Rank */
+            rank?: number | null;
         };
         /** IngestRequest */
         IngestRequest: {
@@ -2389,6 +3154,8 @@ export interface components {
             result: {
                 [key: string]: unknown;
             } | null;
+            assessment?: components["schemas"]["Assessment"] | null;
+            ach?: components["schemas"]["AchMatrix"] | null;
             /** Error */
             error: string | null;
         };
@@ -2439,6 +3206,23 @@ export interface components {
             created_at: string;
             /** Finished At */
             finished_at: string | null;
+        };
+        /** Judgement */
+        Judgement: {
+            /** Text */
+            text: string;
+            /** Claim */
+            claim: number;
+            /** Verdict */
+            verdict: string;
+            /** Confidence */
+            confidence: string | null;
+            /** Confidence Reason */
+            confidence_reason: string | null;
+            /** Probability */
+            probability?: number | null;
+            /** Term */
+            term: string;
         };
         /** KPI */
         KPI: {
@@ -2538,6 +3322,52 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** LivingBrief */
+        LivingBrief: {
+            /** Watchlist Id */
+            watchlist_id: string;
+            /** Version */
+            version: number;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Window From
+             * Format: date-time
+             */
+            window_from: string;
+            /**
+             * Window To
+             * Format: date-time
+             */
+            window_to: string;
+            /** Model */
+            model?: string | null;
+            /**
+             * Facts
+             * @default []
+             */
+            facts: components["schemas"]["BriefFact"][];
+            /**
+             * Added
+             * @default []
+             */
+            added: string[];
+            /**
+             * Dropped
+             * @default []
+             */
+            dropped: string[];
+            /**
+             * Removed
+             * @default 0
+             */
+            removed: number;
+            /** Note */
+            note?: string | null;
+        };
         /** ManualRequest */
         ManualRequest: {
             /**
@@ -2622,6 +3452,44 @@ export interface components {
              */
             arguments: string[];
         };
+        /** ModelCapacity */
+        ModelCapacity: {
+            /** Provider */
+            provider: string;
+            /** Model */
+            model: string;
+            /** Available */
+            available: boolean;
+            /**
+             * Limit Requests
+             * @description Requests a day; null until a first response
+             */
+            limit_requests: number | null;
+            /**
+             * Requests Left
+             * @description Estimate, with what was earned back since
+             */
+            requests_left: number | null;
+            /** Limit Tokens */
+            limit_tokens: number | null;
+            /** Paused Until */
+            paused_until: string | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Observed At */
+            observed_at: string | null;
+            /** Calls 24H */
+            calls_24h: number;
+            /** Tokens 24H */
+            tokens_24h: number;
+            /** Refused 24H */
+            refused_24h: number;
+            /**
+             * Purposes
+             * @description Tasks routed to this model, first choice first
+             */
+            purposes: string[];
+        };
         /** NewsletterStatus */
         NewsletterStatus: {
             /** Id */
@@ -2642,6 +3510,37 @@ export interface components {
             origin_cluster_id: string;
             /** Documents */
             documents: components["schemas"]["DocumentRef"][];
+        };
+        /** OwnForecast */
+        OwnForecast: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Issued At
+             * Format: date-time
+             */
+            issued_at: string;
+            /**
+             * Resolves At
+             * Format: date-time
+             */
+            resolves_at: string;
+            /** Forecastable */
+            forecastable: boolean;
+            /** Probability */
+            probability: number | null;
+            /** Term */
+            term: string | null;
+            /** Expected */
+            expected: number | null;
+            /** Interval Low */
+            interval_low: number | null;
+            /** Interval High */
+            interval_high: number | null;
+            /** Note */
+            note: string | null;
         };
         /** Page[DocumentOut] */
         Page_DocumentOut_: {
@@ -2675,6 +3574,55 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+        };
+        /** ProfileEvent */
+        ProfileEvent: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Category */
+            category: string;
+            /** Severity */
+            severity: string;
+            /** Confirmation Level */
+            confirmation_level: string;
+            /** At */
+            at: string | null;
+            /** Place */
+            place: string | null;
+            /** Text */
+            text: string;
+            /** Source Id */
+            source_id: string;
+            /** Source Name */
+            source_name: string;
+            /** Url */
+            url: string;
+            /** Published At */
+            published_at: string | null;
+            rating: components["schemas"]["ClaimRating"];
+            /** Status */
+            status: string;
+        };
+        /** ProfileScenario */
+        ProfileScenario: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Narrative */
+            narrative: string;
+            /** Probability Low */
+            probability_low: number | null;
+            /** Probability High */
+            probability_high: number | null;
+            /** Term */
+            term: string | null;
+            /** Indicators */
+            indicators: string[];
         };
         /** QAResponse */
         QAResponse: {
@@ -2739,6 +3687,27 @@ export interface components {
             base_source: string;
             /** Active */
             active: boolean;
+        };
+        /** QueueLine */
+        QueueLine: {
+            /** Kind */
+            kind: string;
+            /** Priority */
+            priority: number;
+            /** Pending */
+            pending: number;
+            /** Running */
+            running: number;
+            /** Done */
+            done: number;
+            /** Failed */
+            failed: number;
+            /** Done 24H */
+            done_24h: number;
+            /** Next Try At */
+            next_try_at: string | null;
+            /** Last Error */
+            last_error: string | null;
         };
         /** ReadingOut */
         ReadingOut: {
@@ -2915,6 +3884,47 @@ export interface components {
              */
             user_id: string;
         };
+        /** SheetChange */
+        SheetChange: {
+            /** Field */
+            field: string;
+            /** Old Value */
+            old_value: string | null;
+            /** New Value */
+            new_value: string | null;
+            /** Evidence */
+            evidence: string | null;
+            /** Actor */
+            actor: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** SheetEdit */
+        SheetEdit: {
+            /** Field */
+            field: string;
+            /** Value */
+            value?: string | null;
+            /**
+             * Evidence
+             * @description URL or document
+             */
+            evidence: string;
+        };
+        /** SheetField */
+        SheetField: {
+            /** Field */
+            field: string;
+            /** Value */
+            value: string | null;
+            /** Evidence */
+            evidence: string | null;
+            /** Actor */
+            actor: string | null;
+        };
         /** SignalOut */
         SignalOut: {
             /** Id */
@@ -2938,6 +3948,25 @@ export interface components {
             attributes: {
                 [key: string]: unknown;
             };
+        };
+        /** SourceCover */
+        SourceCover: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Language */
+            language: string | null;
+            /** Country */
+            country: string | null;
+            /** Ownership */
+            ownership: string | null;
+            /** Reliability */
+            reliability: string;
+            /** Documents */
+            documents: number;
+            /** Last Document At */
+            last_document_at: string | null;
         };
         /** SourceOut */
         SourceOut: {
@@ -3021,6 +4050,33 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** SourceSheet */
+        SourceSheet: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Language */
+            language: string | null;
+            /** Ownership Label */
+            ownership_label: string;
+            /** Fields */
+            fields: components["schemas"]["SheetField"][];
+            /** Reliability */
+            reliability: string;
+            /** Reliability Detail */
+            reliability_detail: {
+                [key: string]: unknown;
+            };
+            /** Documents */
+            documents: number;
+            /** Contradicted Claims */
+            contradicted_claims: number;
+            /** Contradictions */
+            contradictions: string[];
+            /** History */
+            history: components["schemas"]["SheetChange"][];
+        };
         /** StanceEdge */
         StanceEdge: {
             /** Other Id */
@@ -3045,6 +4101,19 @@ export interface components {
              * @enum {string}
              */
             status: "probation" | "active";
+        };
+        /** Term */
+        Term: {
+            /** Group */
+            group: string;
+            /** Language */
+            language: string;
+            /** Word */
+            word: string;
+            /** Z */
+            z: number;
+            /** Count */
+            count: number;
         };
         /**
          * Tier
@@ -3194,6 +4263,20 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** ViewsForecast */
+        ViewsForecast: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Probability */
+            probability: number | null;
+            /** Term */
+            term: string | null;
+            /** Expected Fatalities */
+            expected_fatalities: number | null;
         };
         /** ViewsMonth */
         ViewsMonth: {
@@ -3908,6 +4991,41 @@ export interface operations {
             };
         };
     };
+    decide_category: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_entities: {
         parameters: {
             query?: {
@@ -4530,6 +5648,66 @@ export interface operations {
             };
         };
     };
+    llm_capacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapacityOut"];
+                };
+            };
+        };
+    };
+    classifier_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassifierOut"];
+                };
+            };
+        };
+    };
+    disabled_connectors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DisabledConnector"][];
+                };
+            };
+        };
+    };
     client_timing: {
         parameters: {
             query?: never;
@@ -4741,6 +5919,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvestigationDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_ach: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                investigation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CellEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchMatrix"];
                 };
             };
             /** @description Validation Error */
@@ -5511,6 +6724,70 @@ export interface operations {
             };
         };
     };
+    brief_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                watchlist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefVersion"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    living_brief: {
+        parameters: {
+            query?: {
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                watchlist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LivingBrief"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_watchlist: {
         parameters: {
             query?: never;
@@ -5852,6 +7129,208 @@ export interface operations {
                     "application/json": {
                         [key: string]: boolean;
                     };
+                };
+            };
+        };
+    };
+    list_countries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountrySummary"][];
+                };
+            };
+        };
+    };
+    country_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CountryProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export: {
+        parameters: {
+            query?: {
+                format?: "docx" | "pdf";
+                /** @description Version of a living brief */
+                version?: number | null;
+            };
+            header?: never;
+            path: {
+                kind: "investigation" | "brief" | "watchlist" | "country";
+                ref: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    coverage_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageOverview"];
+                };
+            };
+        };
+    };
+    event_coverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    source_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSheet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SheetEdit"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceSheet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -3,7 +3,21 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from synoesis.eval.schemas import Item
+
+LANGUAGES = ("fr", "en", "ar")
+
+
+@dataclass
+class SuiteResult:
+    metrics: dict[str, Any]
+    items: int
+    model: str | None = None
+    prompt_version: str | None = None
 
 
 def rate(hits: int, total: int) -> float | None:
@@ -54,3 +68,27 @@ def f1(precision: float | None, recall: float | None) -> float:
     if not precision or not recall:
         return 0.0
     return 2 * precision * recall / (precision + recall)
+
+
+def by_language[T: Item](items: list[T], value: Callable[[T], float]) -> dict[str, Any]:
+    return {lang: mean(value(i) for i in items if i.language == lang) for lang in LANGUAGES}
+
+
+def labels(items: Sequence[Item], scores: Mapping[str, float] | None = None) -> dict[str, Any]:
+    """Origin of the labels, and the score on those a person validated next to the score on
+    the others: a figure measured on proposed labels is not a truth."""
+    out: dict[str, Any] = {
+        "label_sources": sorted({i.label_source for i in items}),
+        "validated_labels": sum(i.validated for i in items),
+    }
+    if scores is not None:
+        split = {"validated": [i for i in items if i.validated]}
+        split["seed_auto"] = [i for i in items if not i.validated]
+        out["by_label"] = {
+            name: {
+                "items": len(rows),
+                "score": mean(scores[i.id] for i in rows if i.id in scores),
+            }
+            for name, rows in split.items()
+        }
+    return out

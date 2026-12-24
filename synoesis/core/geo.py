@@ -1,6 +1,7 @@
 """Country-level gazetteer (v0.1 geocoding seed, derived from APP_NEWS map_geography.py).
 
-Maps country names (EN/FR/JA/AR) and main cities (`cities.txt`) to ISO 3166-1 alpha-2 codes
+Maps country names (EN/FR/JA/AR; completed by `countries.txt`) and main cities (`cities.txt`)
+to ISO 3166-1 alpha-2 codes
 and centroids. City-level geocoding uses GeoNames (`enrich/gazetteer.py`).
 """
 
@@ -212,11 +213,14 @@ def _fold(text: str) -> str:
 def _parse() -> tuple[dict[str, tuple[float, float]], dict[str, str]]:
     centroids: dict[str, tuple[float, float]] = {}
     aliases: dict[str, str] = {}
-    for line in _TABLE.strip().splitlines():
+    generated = Path(__file__).with_name("countries.txt").read_text(encoding="utf-8")
+    rest = [line for line in generated.splitlines() if line and not line.startswith("#")]
+    for line in [*_TABLE.strip().splitlines(), *rest]:
         iso2, lat, lon, names = line.split("|")
         centroids[iso2] = (float(lat), float(lon))
         for name in names.split(","):
-            aliases[_fold(name.strip())] = iso2
+            if name:
+                aliases[_fold(name.strip())] = iso2
     for line in _ARABIC.strip().splitlines():
         iso2, names = line.split("|")
         for name in names.split(","):
@@ -277,6 +281,8 @@ _ADJECTIVES = {
         ]
     )
 }
+# "US strikes Iran": in capitals only, and not inside a title written all in capitals.
+_US = re.compile(r"\b(?:US|USA)\b")
 # "Mali" is also "financial" or "my money": it only counts after a word that introduces a place.
 _MALI = _fold("مالي")
 _BEFORE_MALI = [
@@ -361,6 +367,8 @@ def _place(found: str) -> str:
 def detect_countries(text: str, limit: int = 5) -> list[str]:
     """Return ISO2 codes of countries mentioned in `text`, most frequent first."""
     counts: dict[str, int] = {}
+    if not text.isupper() and (named := len(_US.findall(text))):
+        counts["US"] = named
     folded = _fold(text)
     latin, cjk, arabic = _patterns()
     for pattern in (latin, cjk, arabic):

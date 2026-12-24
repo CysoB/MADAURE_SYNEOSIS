@@ -54,7 +54,14 @@ from synoesis.enrich.events import (
     confirmation_level,
     related_score,
 )
-from synoesis.enrich.geocode import PRECISION_RANK, Geocoder, GeoPoint, country_point
+from synoesis.enrich.geocode import (
+    PRECISION_RANK,
+    Geocoder,
+    GeoPoint,
+    country_named,
+    country_point,
+    near,
+)
 from synoesis.enrich.linking import EntityLinker, LinkResult
 from synoesis.enrich.names import find_by_alias, find_by_transliteration
 from synoesis.enrich.ner import PLACE_LABELS, NerModel
@@ -324,7 +331,7 @@ class Enricher:
     def _document_place(self, session: Session, document: Document) -> GeoPoint | None:
         point = source_point(document.meta or {})
         if point:
-            return point
+            return near(session, point, list(document.countries or []))
         places = session.scalars(
             select(Entity)
             .join(Mention, Mention.entity_id == Entity.id)
@@ -427,7 +434,7 @@ class Enricher:
             point = (
                 geocoder.resolve(c.place, list(document.countries or []), "location")
                 if c.place
-                else None
+                else country_named(text)
             ) or default_place
             chunk_entities = {
                 m.entity_id for m in mentions if m.entity_id and str(m.chunk_id) == c.chunk_id
@@ -776,18 +783,21 @@ def pending_entities(session: Session, limit: int) -> list[Document]:
 
 
 def pending_claims(session: Session, limit: int, lookback_days: int) -> list[Document]:
-    """Recent first, then most reliable source first (grade A before F)."""
+    """Languages take turns, so that a scarce quota never leaves one of them unread. Within
+    a language: recent first, then most reliable source first (grade A before F)."""
     done = select(ProcessingStep.document_id).where(ProcessingStep.step == "claims")
     since = datetime.now(UTC) - timedelta(days=lookback_days)
+    day = func.date(func.coalesce(Document.published_at, Document.collected_at))
+    turn = func.row_number().over(
+        partition_by=func.lower(func.left(func.coalesce(Document.language, ""), 2)),
+        order_by=(day.desc(), Source.reliability.asc(), Document.id),
+    )
     return list(
         session.scalars(
             eligible(select(Document))
             .join(Source, Source.id == Document.source_id)
             .where(Document.id.not_in(done), Document.collected_at >= since)
-            .order_by(
-                func.date(func.coalesce(Document.published_at, Document.collected_at)).desc(),
-                Source.reliability.asc(),
-            )
+            .order_by(turn, day.desc())
             .limit(limit)
         )
     )

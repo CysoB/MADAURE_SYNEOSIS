@@ -45,19 +45,54 @@ class Fact:
 
 
 FACTS = (
-    Fact("aljazeera-*", "state_controlled", "Al Jazeera Media Network (État du Qatar)", None, _SMM + "qatar/"),
+    Fact(
+        "aljazeera-*",
+        "state_controlled",
+        "Al Jazeera Media Network (État du Qatar)",
+        None,
+        _SMM + "qatar/",
+    ),
     Fact("rt-arabic", "state_controlled", "RT (État russe)", None, _SMM + "russia/"),
     Fact("anadolu-*", "state_controlled", "Agence Anadolu (Turquie)", None, _SMM + "turkey/"),
     Fact("wam-ar", "state_controlled", "Emirates News Agency, WAM (Émirats)", None, _SMM + "uae/"),
-    Fact("skynews-arabia", "state_controlled", "IMI (Abou Dabi)", "surtout commercial", _SMM + "2026/06/sky-news-arabia/"),
+    Fact(
+        "skynews-arabia",
+        "state_controlled",
+        "IMI (Abou Dabi)",
+        "surtout commercial", _SMM + "2026/06/sky-news-arabia/",
+    ),
     Fact("amap-ml", "state_controlled", "AMAP (État malien)", "surtout commercial", _SMM + "mali/"),
     Fact("lesahel-ne", "state_controlled", "ONEP (État nigérien)", None, _SMM + "niger/"),
     Fact("ami-mr-ar", "state_controlled", "AMI (État mauritanien)", None, _SMM + "mauritania/"),
-    Fact("sidwaya", "state_controlled", "Les Éditions Sidwaya (État burkinabè)", None, _SMM + "burkina-faso/"),
-    Fact("lapresse-tn", "state_controlled", "SNIPE-La Presse (État tunisien)", None, _SMM + "tunisia/"),
-    Fact("gouv-bf", "state_controlled", "Gouvernement du Burkina Faso", None, "https://www.gouvernement.gov.bf/"),
+    Fact(
+        "sidwaya",
+        "state_controlled",
+        "Les Éditions Sidwaya (État burkinabè)",
+        None,
+        _SMM + "burkina-faso/",
+    ),
+    Fact(
+        "lapresse-tn",
+        "state_controlled",
+        "SNIPE-La Presse (État tunisien)",
+        None,
+        _SMM + "tunisia/",
+    ),
+    Fact(
+        "gouv-bf",
+        "state_controlled",
+        "Gouvernement du Burkina Faso",
+        None,
+        "https://www.gouvernement.gov.bf/",
+    ),
     Fact("primature-ml", "state_controlled", "Primature du Mali", None, "https://primature.ml/"),
-    Fact("gouv-tn-ar", "state_controlled", "Présidence du gouvernement tunisien", None, "http://www.pm.gov.tn/"),
+    Fact(
+        "gouv-tn-ar",
+        "state_controlled",
+        "Présidence du gouvernement tunisien",
+        None,
+        "http://www.pm.gov.tn/",
+    ),
     Fact("bbc-*", "independent_public", "BBC (charte royale)", _PUBLIC, _SMM + "united-kingdom/"),
     Fact("dw-*", "independent_public", "Deutsche Welle", _PUBLIC, _SMM + "germany/"),
     Fact("france24-*", "independent_public", "France Médias Monde", _PUBLIC, _SMM + "france/"),
@@ -74,7 +109,13 @@ FACTS = (
     Fact("la-croix", "private", "Bayard", None, _MD),
     Fact("bfmtv", "private", "CMA CGM", None, _MD),
     Fact("marianne", "private", "Czech Media Invest", None, _MD),
-    Fact("guardian-world", "private", "The Scott Trust Limited", None, "https://en.wikipedia.org/wiki/Scott_Trust_Limited"),
+    Fact(
+        "guardian-world",
+        "private",
+        "The Scott Trust Limited",
+        None,
+        "https://en.wikipedia.org/wiki/Scott_Trust_Limited",
+    ),
 )  # fmt: skip
 
 

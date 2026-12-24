@@ -104,7 +104,7 @@ def kind_shares(probs: list[float], threshold: int) -> dict[str, float]:
     return {kind: round(value, 3) for kind, value in shares.items()}
 
 
-def _forecast_pmf(forecast: Forecast) -> list[float]:
+def forecast_pmf(forecast: Forecast) -> list[float]:
     distribution = getattr(forecast, "distribution", None) or {}
     probs = distribution.get("pmf") if isinstance(distribution, dict) else None
     if not probs:
@@ -112,7 +112,7 @@ def _forecast_pmf(forecast: Forecast) -> list[float]:
     return [float(weight) for weight in probs]
 
 
-def _forecast_threshold(forecast: Forecast) -> int | None:
+def forecast_threshold(forecast: Forecast) -> int | None:
     details = getattr(forecast, "details", None) or {}
     raw = details.get("event_threshold") if isinstance(details, dict) else None
     if raw is None:
@@ -125,7 +125,7 @@ def primary_forecast(forecasts: list[Forecast]) -> Forecast | None:
     usable = [
         item
         for item in forecasts
-        if item.forecastable and _forecast_pmf(item) and _forecast_threshold(item) is not None
+        if item.forecastable and forecast_pmf(item) and forecast_threshold(item) is not None
     ]
     if not usable:
         return None
@@ -145,9 +145,9 @@ def assign_kind_probabilities(drafts: list[ScenarioDraft], forecasts: list[Forec
     chosen = primary_forecast(forecasts)
     if chosen is None:
         return False
-    threshold = _forecast_threshold(chosen)
+    threshold = forecast_threshold(chosen)
     assert threshold is not None
-    shares = kind_shares(_forecast_pmf(chosen), threshold)
+    shares = kind_shares(forecast_pmf(chosen), threshold)
     for draft in drafts:
         share = shares.get(draft.kind)
         if share is None:
@@ -448,9 +448,9 @@ def retune_scenarios(session: Session) -> dict[str, int]:
         chosen = primary_forecast(forecasts)
         if chosen is None:
             continue
-        threshold = _forecast_threshold(chosen)
+        threshold = forecast_threshold(chosen)
         assert threshold is not None
-        shares = kind_shares(_forecast_pmf(chosen), threshold)
+        shares = kind_shares(forecast_pmf(chosen), threshold)
         existing = list(
             session.scalars(select(Scenario).where(Scenario.scope["country"].astext == country))
         )

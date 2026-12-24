@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+import { LivingBriefPanel } from "@/components/watchlists/LivingBrief";
 import { Badge, Button, Panel } from "@/components/ui/primitives";
 import { API_BASE, api, unwrap } from "@/lib/api";
 
@@ -92,7 +93,9 @@ function WatchlistsView() {
           </Button>
         </form>
       </Panel>
-      <Panel title="Watchlists" className="min-h-0 overflow-y-auto">
+      <div className="min-h-0 space-y-3 overflow-y-auto">
+      {selected && <LivingBriefPanel id={selected} />}
+      <Panel title="Watchlists">
         {selected && (
           <div className="border-b border-line p-3 text-xs">
             <p className="mb-1 text-muted">Événements retenus par les règles de cette watchlist</p>
@@ -118,6 +121,7 @@ function WatchlistsView() {
           ))}
         </ul>
       </Panel>
+      </div>
     </div>
   );
 }

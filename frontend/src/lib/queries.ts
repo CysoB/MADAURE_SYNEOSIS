@@ -80,19 +80,25 @@ export type LiveItem = {
   title: string;
   at: string;
   meta: string;
+  fresh: boolean; // arrived while the page was open
 };
+export type LiveState = "connecting" | "live" | "reconnecting";
 
 /** Live feed (SSE): new events and documents; also refreshes the cached views. */
 export function useLiveFeed(enabled = true, max = 60) {
   const client = useQueryClient();
   const [items, setItems] = useState<LiveItem[]>([]);
-  const [connected, setConnected] = useState(false);
+  const [state, setState] = useState<LiveState>("connecting");
+  const [lastAt, setLastAt] = useState<string | null>(null);
   useEffect(() => {
     if (!enabled) return;
+    const opened = Date.now();
     const since = new Date(Date.now() - 6 * 3600_000).toISOString();
     const source = new EventSource(`${API_BASE}/stream/live?since=${encodeURIComponent(since)}`);
     let invalidate: ReturnType<typeof setTimeout> | undefined;
-    const push = (item: LiveItem) => {
+    const push = (found: Omit<LiveItem, "fresh">) => {
+      const item = { ...found, fresh: Date.parse(found.at) > opened };
+      setLastAt(new Date().toISOString());
       setItems((list) => [item, ...list.filter((i) => i.id !== item.id)].slice(0, max));
       clearTimeout(invalidate);
       invalidate = setTimeout(() => {
@@ -101,8 +107,11 @@ export function useLiveFeed(enabled = true, max = 60) {
         }
       }, 2000);
     };
-    source.onopen = () => setConnected(true);
-    source.onerror = () => setConnected(false);
+    source.onopen = () => {
+      setState("live");
+      setLastAt(new Date().toISOString());
+    };
+    source.onerror = () => setState("reconnecting"); // EventSource retries by itself
     source.addEventListener("event", (e) => {
       const d = JSON.parse((e as MessageEvent).data);
       push({ kind: "event", id: d.id, title: d.title, at: d.updated_at, meta: `${d.category} · ${d.country_code ?? "—"}` });
@@ -116,5 +125,5 @@ export function useLiveFeed(enabled = true, max = 60) {
       source.close();
     };
   }, [enabled, max, client]);
-  return { items, connected };
+  return { items, state, lastAt, connected: state === "live" };
 }

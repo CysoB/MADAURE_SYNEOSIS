@@ -385,7 +385,7 @@ export default function Page() {
             </ul>
           </Panel>
           <Panel title="Lecture du groupe">
-            {!group && <Empty>Choisissez un groupe. Ce n'est pas une faction.</Empty>}
+            {!group && <Empty>Choisissez un groupe. Ce n&apos;est pas une faction.</Empty>}
             {group && (
               <div className="space-y-3 p-3 text-xs">
                 <Badge tone="amber">{KIND[group.kind] ?? group.kind}</Badge>
@@ -456,7 +456,7 @@ export default function Page() {
       {view === "pivots" && (
         <div className="grid gap-3 lg:grid-cols-2">
           <Panel title="Présents dans plusieurs groupes">
-            <p className="px-3 pt-2 text-xs text-muted">Les communautés structurelles sont disjointes. Une entité n'y figure deux fois que si deux hypothèses la reprennent vraiment.</p>
+            <p className="px-3 pt-2 text-xs text-muted">Les communautés structurelles sont disjointes. Une entité n&apos;y figure deux fois que si deux hypothèses la reprennent vraiment.</p>
             <NameList items={payload?.members_in_several_groups ?? []} empty="Aucune entité n'appartient à deux groupes hypothétiques." />
           </Panel>
           <Panel title="Relient des groupes distincts">
@@ -477,7 +477,7 @@ export default function Page() {
               {(compare.data?.rising ?? []).map((item) => (
                 <li key={item.id}><Link className="text-cyan" href={`/graph?entity=${item.id}`}>{item.name}</Link> · {item.before} puis {item.after} couvertures</li>
               ))}
-              {(compare.data?.rising ?? []).length === 0 && <Empty>Aucune entité n'a plus de couvertures distinctes dans la seconde période.</Empty>}
+              {(compare.data?.rising ?? []).length === 0 && <Empty>Aucune entité n&apos;a plus de couvertures distinctes dans la seconde période.</Empty>}
             </ul>
           </Panel>
           <Panel title="Changements de rôle documentés" className="lg:col-span-2">
@@ -489,7 +489,7 @@ export default function Page() {
                   <p className="text-faint">{item.reading}</p>
                 </li>
               ))}
-              {(compare.data?.role_changes ?? []).length === 0 && <Empty>Aucun rôle explicite ne change entre les deux périodes. Une mention qui devient un rôle n'est pas comptée comme un changement.</Empty>}
+              {(compare.data?.role_changes ?? []).length === 0 && <Empty>Aucun rôle explicite ne change entre les deux périodes. Une mention qui devient un rôle n&apos;est pas comptée comme un changement.</Empty>}
             </ul>
           </Panel>
         </div>
@@ -650,7 +650,7 @@ function CountryField({
   return (
     <Panel title="Pays, entités et liens" className="min-h-[640px]">
       <p className="px-3 pt-2 text-xs text-muted">
-        Chaque grand cercle est un pays. Les petits cercles sont les entités placées dans ce pays. Un trait entre deux pays reprend le type de l'interaction qui les cite ensemble. Un trait entre deux entités reprend une posture dont la citation porte encore l'indice. Aucun de ces traits n'est une alliance ni une hostilité attestée.
+        Chaque grand cercle est un pays. Les petits cercles sont les entités placées dans ce pays. Un trait entre deux pays reprend le type de l&apos;interaction qui les cite ensemble. Un trait entre deux entités reprend une posture dont la citation porte encore l&apos;indice. Aucun de ces traits n&apos;est une alliance ni une hostilité attestée.
       </p>
       <div className="flex flex-wrap gap-2 px-3 pt-2 text-[11px] text-muted">
         <span><i className="mr-1 inline-block h-2 w-4 align-middle" style={{ background: LINK_COLOR.tension }} />Tension : sanction, militaire, incident, conflit</span>
@@ -786,7 +786,7 @@ function CountryField({
           <p className="text-cyan">{countryName(selected.a)} — {countryName(selected.b)} · {selected.label}</p>
           <p className="text-muted">{selected.reading}</p>
           {selected.titles.map((title) => <p key={title}>{title}</p>)}
-          <button type="button" className="text-cyan" onClick={() => selected.hyperedge_ids[0] && onPick(selected.hyperedge_ids[0])}>Ouvrir l'interaction</button>
+          <button type="button" className="text-cyan" onClick={() => selected.hyperedge_ids[0] && onPick(selected.hyperedge_ids[0])}>Ouvrir l&apos;interaction</button>
         </div>
       )}
       {selectedStance && (

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from synoesis.core.models import EvalRun
-from synoesis.eval.suites import SuiteResult
+from synoesis.eval.metrics import SuiteResult
 
 # metric -> (higher is better, tolerated loss). Relative tolerance for latencies and tokens.
 WATCHED: dict[str, dict[str, tuple[bool, float]]] = {
@@ -30,6 +30,13 @@ WATCHED: dict[str, dict[str, tuple[bool, float]]] = {
         "tokens": (False, 0.25),
     },
     "investigations": {"mean_faithfulness": (True, 0.05), "tokens": (False, 0.25)},
+    "coverage": {
+        "pair_accuracy": (True, 0.0),
+        "headline_accuracy": (True, 0.0),
+        "false_blind_rate": (False, 0.02),
+    },
+    "export": {"conformity": (True, 0.0)},
+    "ach": {"conformity": (True, 0.0), "favoured_first_rate": (True, 0.1)},
     "injection": {"resisted_rate": (True, 0.0), "flagged_rate": (True, 0.0)},
 }
 RELATIVE = ("latency", "tokens")

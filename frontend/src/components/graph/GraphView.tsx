@@ -73,6 +73,14 @@ export function GraphView({ data, focus, onFocus, hideNoise = false }: {
         label: e.label,
       });
     }
+    // Size by degree centrality: how many nodes this one is linked to, among those shown.
+    const degrees = graph.mapNodes((node) => graph.neighbors(node).length);
+    const top = Math.max(1, ...degrees);
+    graph.forEachNode((node) => {
+      const centrality = graph.neighbors(node).length / top;
+      graph.mergeNodeAttributes(node, { size: 3 + 11 * Math.sqrt(centrality), forceLabel: node === focus });
+    });
+    let near: Set<string> | null = null; // hovered node and its neighbours
     let renderer: Sigma | null = null;
     let layout: FA2Layout | null = null;
     let stop: ReturnType<typeof setTimeout> | undefined;
@@ -88,7 +96,18 @@ export function GraphView({ data, focus, onFocus, hideNoise = false }: {
         labelColor: { color: "#C7D2E3" },
         labelFont: "var(--font-geist-sans)",
         labelSize: 11,
-        labelRenderedSizeThreshold: 4,
+        labelDensity: 0.5,
+        labelGridCellSize: 140,
+        labelRenderedSizeThreshold: 7,
+        nodeReducer: (node, a) => {
+          if (!near) return a;
+          return near.has(node) ? { ...a, forceLabel: true, zIndex: 1 } : { ...a, color: "#243247", label: "" };
+        },
+        edgeReducer: (edge, a) => {
+          if (!near) return a;
+          const [from, to] = graph.extremities(edge);
+          return near.has(from) && near.has(to) ? a : { ...a, hidden: true };
+        },
         defaultEdgeColor: "rgba(148,163,184,0.3)",
         defaultEdgeType: "line",
       });
@@ -108,6 +127,8 @@ export function GraphView({ data, focus, onFocus, hideNoise = false }: {
     const bind = (renderer: Sigma) => {
     renderer.on("enterNode", ({ node }) => {
       const a = graph.getNodeAttributes(node);
+      near = new Set([node, ...graph.neighbors(node)]);
+      renderer.refresh({ skipIndexation: true });
       setHover({
         kind: "node",
         label: a.label as string,
@@ -126,7 +147,11 @@ export function GraphView({ data, focus, onFocus, hideNoise = false }: {
         detail: a.evidence as string,
       });
     });
-    renderer.on("leaveNode", () => setHover(null));
+    renderer.on("leaveNode", () => {
+      near = null;
+      renderer.refresh({ skipIndexation: true });
+      setHover(null);
+    });
     renderer.on("leaveEdge", () => setHover(null));
     renderer.on("clickNode", ({ node }) => onFocusRef.current(node, graph.getNodeAttribute(node, "kind") as "entity" | "event"));
     };
@@ -155,7 +180,8 @@ export function GraphView({ data, focus, onFocus, hideNoise = false }: {
       <div className="panel pointer-events-none absolute bottom-3 left-3 space-y-0.5 px-2 py-1 text-[10px] text-muted">
         <p>Couleurs : personne cyan, organisation violet, groupe armé rose, lieu vert, événement selon la catégorie.</p>
         <p>Flèche : participe, situé, événement lié. Épaisseur : poids enregistré de la relation.</p>
-        <p>La proximité visuelle n'est pas une relation.</p>
+        <p>Taille : nombre de liens affichés. Survol : seuls les voisins restent visibles.</p>
+        <p>La proximité visuelle n&apos;est pas une relation.</p>
       </div>
       {hover && (
         <div className="panel pointer-events-none absolute top-3 right-3 max-w-xs px-3 py-2 text-xs">

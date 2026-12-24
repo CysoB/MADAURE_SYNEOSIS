@@ -10,6 +10,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 
+from synoesis.agents.foresight import forecast_pmf, forecast_threshold, kind_shares
 from synoesis.analysis.estimative import term
 from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
@@ -50,6 +51,11 @@ class ForecastOut(BaseModel):
     outcome: float | None
     resolved_at: datetime | None
     scores: dict[str, Any] | None
+    # Whole issued distribution of the number of events: index = count. Empty when none.
+    pmf: list[float] = []
+    threshold: int | None = None
+    # Exclusive parts of that distribution; null when it cannot be split.
+    shares: dict[str, float] | None = None
 
 
 class ViewsMonth(BaseModel):
@@ -99,7 +105,11 @@ class ReliabilityPoint(BaseModel):
 
 
 def _forecast_out(row: Forecast) -> ForecastOut:
-    return ForecastOut.model_validate(row, from_attributes=True)
+    out = ForecastOut.model_validate(row, from_attributes=True)
+    out.pmf, out.threshold = forecast_pmf(row), forecast_threshold(row)
+    if out.forecastable and out.pmf and out.threshold is not None:
+        out.shares = kind_shares(out.pmf, out.threshold)
+    return out
 
 
 @router.get("/questions")

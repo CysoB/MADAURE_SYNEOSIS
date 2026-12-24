@@ -1,17 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, FileText, MapPin } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { DailyBrief } from "@/components/command/DailyBrief";
+import { LiveFeed } from "@/components/command/LiveFeed";
 import { KpiTile } from "@/components/ui/kpi";
 import { Badge, Empty, Panel, Tip } from "@/components/ui/primitives";
 import { Staggered } from "@/components/ui/Staggered";
 import { api, unwrap } from "@/lib/api";
-import { ageLabel, formatNumber } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { useKpi, useLiveFeed, useSources } from "@/lib/queries";
 import { ENTITY_TYPES, category } from "@/lib/taxonomy";
 
@@ -105,6 +106,7 @@ export function CommandCenter() {
           heat={heat.data ?? []}
           toggles={TOGGLES}
           autoRotate
+          anomalies={(unusual.data ?? []).filter((z) => z.status === "unusual")}
           initialZoom={1.4}
         />
         <div className="absolute right-3 bottom-12 left-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2 text-[11px]">
@@ -120,31 +122,7 @@ export function CommandCenter() {
 
       <div className="min-h-[240px] space-y-3 overflow-y-auto xl:min-h-0">
         <Staggered index={2} className="h-64 shrink-0">
-          <Panel title="Fil live" live={live.connected} className="h-full">
-            <ul className="h-52 space-y-px overflow-y-auto p-1.5">
-              {live.items.length === 0 && <Empty>En attente de nouveaux éléments…</Empty>}
-              {live.items.map((item) => (
-                <li key={`${item.kind}-${item.id}`}>
-                  <Link
-                    href={item.kind === "event" ? `/events?event=${item.id}` : "/events"}
-                    className="flex gap-2 rounded-md px-1.5 py-1 hover:bg-raised"
-                  >
-                    {item.kind === "event" ? (
-                      <MapPin className="mt-0.5 size-3.5 shrink-0 text-cyan" />
-                    ) : (
-                      <FileText className="mt-0.5 size-3.5 shrink-0 text-faint" />
-                    )}
-                    <span className="min-w-0">
-                      <span className="line-clamp-2 text-xs">{item.title}</span>
-                      <span className="font-mono text-[10px] text-faint">
-                        {item.meta} · {ageLabel(item.at)}
-                      </span>
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+          <LiveFeed items={live.items} state={live.state} lastAt={live.lastAt} />
         </Staggered>
         <Staggered index={3}>
           <Panel title="Activité inhabituelle (24 h)">

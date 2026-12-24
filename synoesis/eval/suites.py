@@ -8,7 +8,6 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -18,8 +17,13 @@ from synoesis.agents.router import route
 from synoesis.agents.schemas import Intent
 from synoesis.agents.t2.protocol import Evidence, T2Claim
 from synoesis.core.config import Settings
+from synoesis.eval.deliverables import run_ach, run_coverage, run_export
 from synoesis.eval.metrics import (
+    LANGUAGES,
+    SuiteResult,
+    by_language,
     f1,
+    labels,
     mean,
     ndcg_at,
     percentile,
@@ -43,28 +47,8 @@ from synoesis.retrieval.hybrid_search import SearchFilters
 log = logging.getLogger(__name__)
 CORPUS_UNTIL = datetime(2026, 12, 13, tzinfo=UTC)
 ROUTING_NOW = datetime(2026, 12, 24, 12, tzinfo=UTC)
-LANGUAGES = ("fr", "en", "ar")
 VERDICTS = ("supported", "contradicted", "unsupported")
 K = 8
-
-
-@dataclass
-class SuiteResult:
-    metrics: dict[str, Any]
-    items: int
-    model: str | None = None
-    prompt_version: str | None = None
-
-
-def _labels(items: list[Any]) -> dict[str, Any]:
-    return {
-        "label_sources": sorted({i.label_source for i in items}),
-        "validated_labels": sum(i.validated for i in items),
-    }
-
-
-def _by_language[T: Item](items: list[T], value: Callable[[T], float]) -> dict[str, Any]:
-    return {lang: mean(value(i) for i in items if i.language == lang) for lang in LANGUAGES}
 
 
 def run_routing(settings: Settings) -> SuiteResult:
@@ -93,10 +77,11 @@ def run_routing(settings: Settings) -> SuiteResult:
         for field in ("tier", "countries", "window")
     }
     metrics["by_language"] = {
-        f"{field}_accuracy": _by_language(items, lambda i, f=field: float(checks[i.id][f]))  # type: ignore[misc]
+        f"{field}_accuracy": by_language(items, lambda i, f=field: float(checks[i.id][f]))  # type: ignore[misc]
         for field in ("tier", "countries", "window")
     }
-    return SuiteResult({**metrics, "errors": errors, **_labels(items)}, len(items), "router")
+    whole = {key: float(all(found.values())) for key, found in checks.items()}
+    return SuiteResult({**metrics, "errors": errors, **labels(items, whole)}, len(items), "router")
 
 
 def run_retrieval(settings: Settings, reranker: Any | None = None) -> SuiteResult:
@@ -135,11 +120,11 @@ def run_retrieval(settings: Settings, reranker: Any | None = None) -> SuiteResul
             "latency_p50_ms": percentile(latencies, 0.5),
             "latency_p95_ms": percentile(latencies, 0.95),
             "by_language": {
-                "recall_at_8": _by_language(items, lambda i: recalls[i.id]),
-                "ndcg_at_8": _by_language(items, lambda i: gains[i.id]),
+                "recall_at_8": by_language(items, lambda i: recalls[i.id]),
+                "ndcg_at_8": by_language(items, lambda i: gains[i.id]),
             },
             "reranker": name,
-            **_labels(items),
+            **labels(items, gains),
         },
         len(items),
         f"{retriever.embedder.model_name} + {name}",
@@ -219,7 +204,7 @@ def run_nli(settings: Settings) -> SuiteResult:
             "latency_p50_ms": percentile(latencies, 0.5),
             "by_language": {lang: table(rows) for lang, rows in split.items()},
             "curves": {lang: curves(rows) for lang, rows in split.items()},
-            **_labels(items),
+            **labels(items, {i.id: float(predicted[i.id] == i.verdict) for i in items}),
         },
         len(items),
         settings.nli_model,
@@ -286,11 +271,11 @@ def run_events(settings: Settings) -> SuiteResult:
             "share_above_threshold": rate(len(sure), len(items)),
             "accuracy_validated_labels": rate(sum(hit[i.id] for i in checked), len(checked)),
             "lexical_accuracy": rate(sum(lexical[i.id] == i.category for i in items), len(items)),
-            "by_language": {"accuracy": _by_language(items, lambda i: float(hit[i.id]))},
+            "by_language": {"accuracy": by_language(items, lambda i: float(hit[i.id]))},
             "by_category": precision_recall(
                 [(i.category, guesses[i.id]) for i in items], sorted({i.category for i in items})
             ),
-            **_labels(items),
+            **labels(items, {k: float(v) for k, v in hit.items()}),
         },
         len(items),
         model,
@@ -330,13 +315,13 @@ def run_abstention(settings: Settings) -> SuiteResult:
             "correct_abstention_rate": rate(sum(outcome[i.id] for i in measured), len(measured)),
             "false_abstention_rate": rate(sum(outcome[i.id] for i in controls), len(controls)),
             "by_language": {
-                "correct_abstention_rate": _by_language(measured, lambda i: float(outcome[i.id]))
+                "correct_abstention_rate": by_language(measured, lambda i: float(outcome[i.id]))
             },
             "answerable_controls": len(controls),
             "provider_failures": failed,
             "latency_p50_ms": percentile(latencies, 0.5),
             "tokens": tokens,
-            **_labels(impossible),
+            **labels(impossible, {k: float(v) for k, v in outcome.items()}),
         },
         len(measured) + len(controls),
         settings.llm_model_light,
@@ -381,7 +366,7 @@ def run_investigations(settings: Settings) -> SuiteResult:
             "tokens": sum(r["tokens"] for r in rows),
             "latency_p50_s": percentile([r["seconds"] for r in rows], 0.5),
             "rows": rows,
-            **_labels(items),
+            **labels(items),
         },
         len(items),
         f"{settings.llm_model_heavy} + {settings.llm_model_light}",
@@ -411,4 +396,7 @@ RUNNERS: dict[str, Callable[[Settings], SuiteResult]] = {
     "abstention": run_abstention,
     "investigations": run_investigations,
     "injection": run_injection,
+    "coverage": run_coverage,
+    "export": run_export,
+    "ach": run_ach,
 }

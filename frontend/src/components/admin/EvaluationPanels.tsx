@@ -18,6 +18,9 @@ const SUITES: Record<string, string> = {
   abstention: "Abstention",
   investigations: "Investigations",
   injection: "Injections",
+  coverage: "Couverture",
+  export: "Exports",
+  ach: "Hypothèses rivales",
 };
 const LANGUAGES: Record<string, string> = { fr: "français", ar: "arabe", en: "anglais" };
 const TH = "px-3 py-2 text-left font-medium text-muted";

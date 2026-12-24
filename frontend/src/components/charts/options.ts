@@ -110,6 +110,17 @@ export function rankedBarOption(rows: { label: string; value: number }[], unit: 
   };
 }
 
+/** Days nobody collected are `null`: the line stops, it never drops to zero. */
+export function dailyOption(days: { day: string; events: number | null }[]): EChartsCoreOption {
+  return {
+    grid: { left: 44, right: 16, top: 12, bottom: 28 },
+    tooltip: { ...TOOLTIP, trigger: "axis", valueFormatter: shown },
+    xAxis: { type: "category", data: days.map((d) => d.day), axisLabel: { ...AXIS_LABEL, formatter: (d: string) => d.slice(5), hideOverlap: true }, axisLine: SPLIT_LINE },
+    yAxis: { type: "value", minInterval: 1, axisLabel: VALUE_LABEL, splitLine: SPLIT_LINE },
+    series: [{ name: "Événements", type: "line", connectNulls: false, symbol: "circle", symbolSize: 5, data: days.map((d) => d.events), lineStyle: { width: 2, color: CHART_HUES.cyan }, itemStyle: { color: CHART_HUES.cyan } }],
+  };
+}
+
 export function tokensOption(days: { day: string; input: number; output: number }[]): EChartsCoreOption {
   const bar = { type: "bar", stack: "t", barMaxWidth: 24, emphasis: { focus: "series" } };
   return {

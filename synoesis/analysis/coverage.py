@@ -612,7 +612,7 @@ def _atoms(
         for part in atomize(claim.text):
             if part.strip() and all(part != known for known, *_ in queues[document.id]):
                 queues[document.id].append((part.strip(), document, source))
-    chosen = []
+    chosen: list[tuple[str, Document, Source]] = []
     depth = 0
     while len(chosen) < MAX_FACTS and any(len(q) > depth for q in queues.values()):
         chosen.extend(q[depth] for q in queues.values() if len(q) > depth)
@@ -767,9 +767,9 @@ def _actors(
             for sentence in re.split(r"(?<=[.!?؟])\s+", text):
                 if surface.lower() in sentence.lower():
                     sentences[key][sentence] = (sentence, document.language)
-    top = Counter()
-    for (entity_id, _, _), n in counts.items():
-        top[entity_id] += n
+    top: Counter[str] = Counter()
+    for (entity, _, _), n in counts.items():
+        top[entity] += n
     kept = {i for i, _ in top.most_common(8)}
     out = []
     for key, n in counts.most_common():
@@ -804,7 +804,7 @@ def _vocabulary(
     for document, source in documents.values():
         text = " ".join([document.title, *passages.get(document.id, [])])
         by_language[document.language or "?"][group[source.id]].update(words(text))
-    out = []
+    out: list[Term] = []
     since = datetime.now(UTC) - timedelta(days=BASELINE_DAYS)
     comparable = {k: v for k, v in by_language.items() if len(v) >= 2}
     for language, counts in comparable.items():

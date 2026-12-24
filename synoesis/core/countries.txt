@@ -1,0 +1,149 @@
+# Countries and names missing from the hand-written table of geo.py. Names from Unicode CLDR
+# (Unicode licence) in English, French, Arabic and Japanese; positions from GeoNames (CC BY 4.0).
+# Left out: French names that are common words or first names (Grenade, Maurice, Dominique).
+AD|42.51|1.52|andorra,andorre,أندورا,アンドラ
+AE|23.42|53.85|الإمارات العربية المتحدة,アラブ首長国連邦
+AG|17.06|-61.80|antigua & barbuda,antigua-et-barbuda,أنتيغوا وبربودا
+AL|41.33|19.82|albania,albanie,ألبانيا,アルバニア
+AM|40.18|44.51|armenia,arménie,أرمينيا,アルメニア
+AO|-8.84|13.23|angola,أنغولا,アンゴラ
+AZ|40.38|49.89|azerbaijan,azerbaïdjan,أذربيجان,アゼルバイジャン
+BA|43.85|18.36|bosnia & herzegovina,bosnie-herzégovine,البوسنة والهرسك,ボスニア・ヘルツェゴビナ
+BB|13.11|-59.62|barbados,barbade,بربادوس,バルバドス
+BF|12.24|-1.56|ブルキナファソ
+BG|42.34|23.56|bulgaria,bulgarie,بلغاريا,ブルガリア
+BH|26.07|50.56|バーレーン
+BI|-3.43|29.92|burundi,بوروندي,ブルンジ
+BJ|9.31|2.32|ベナン
+BN|4.89|114.94|brunei,بروناي,ブルネイ
+BO|-19.03|-65.26|bolivia,bolivie,بوليفيا,ボリビア
+BS|25.06|-77.34|bahamas,جزر البهاما,バハマ
+BT|27.47|89.64|bhutan,bhoutan,بوتان,ブータン
+BW|-24.65|25.91|botswana,بوتسوانا,ボツワナ
+BY|54.23|28.50|belarus,biélorussie,بيلاروس,ベラルーシ
+BZ|17.25|-88.76|belize,بليز,ベリーズ
+CD|-4.04|21.76|congo-kinshasa,الكونغو-كينشاسا,コンゴ民主共和国,kinshasa
+CF|6.61|20.94|république centrafricaine,جمهورية أفريقيا الوسطى,中央アフリカ共和国
+CG|-4.27|15.28|congo-brazzaville,الكونغو-برازافيل,コンゴ共和国,brazzaville
+CI|7.54|-5.55|コートジボワール
+CL|-33.46|-70.65|chile,chili,تشيلي
+CM|7.37|12.35|カメルーン
+CO|4.57|-74.30|コロンビア
+CR|9.93|-84.08|costa rica,كوستاريكا,コスタリカ
+CU|21.52|-77.78|キューバ
+CV|14.93|-23.51|cape verde,cap-vert,الرأس الأخضر,カーボベルデ
+CY|35.17|33.35|cyprus,chypre,قبرص,キプロス
+CZ|50.09|14.42|czechia,tchéquie,التشيك,チェコ
+DJ|11.59|43.15|djibouti,جيبوتي,ジブチ
+DK|56.26|9.50|الدانمرك,デンマーク
+DM|15.30|-61.39|dominica,دومينيكا,ドミニカ国
+DO|18.47|-69.89|dominican republic,république dominicaine,جمهورية الدومينيكان,ドミニカ共和国
+EC|-0.23|-78.52|ecuador,équateur,الإكوادور,エクアドル
+EE|59.44|24.75|estonia,estonie,إستونيا,エストニア
+ER|15.18|39.78|エリトリア
+FI|61.92|25.75|フィンランド
+FJ|-18.14|178.43|fiji,fidji,فيجي,フィジー
+FM|6.92|158.16|micronesia,micronésie,ميكرونيزيا,ミクロネシア連邦
+GA|0.39|9.45|gabon,الغابون,ガボン
+GB|55.38|-3.44|uk,u.k.
+GD|12.12|-61.68|grenada,غرينادا,グレナダ
+GE|41.69|44.83|géorgie,جورجيا,ジョージア
+GH|7.95|-1.02|ガーナ
+GM|13.44|-16.68|gambia,gambie,غامبيا,ガンビア
+GN|9.95|-9.70|ギニア
+GQ|1.59|10.82|equatorial guinea,guinée équatoriale,غينيا الاستوائية,赤道ギニア
+GT|14.64|-90.51|guatemala,غواتيمالا,グアテマラ
+GW|11.86|-15.60|guinea-bissau,guinée-bissau,غينيا بيساو,ギニアビサウ
+GY|6.80|-58.16|guyana,غيانا,ガイアナ
+HN|14.08|-87.21|honduras,هندوراس,ホンジュラス
+HR|45.81|15.98|croatia,croatie,كرواتيا,クロアチア
+HT|18.97|-72.29|ハイチ
+HU|47.50|19.04|hungary,hongrie,هنغاريا,ハンガリー
+IE|53.41|-8.24|アイルランド
+IS|64.14|-21.90|iceland,islande,آيسلندا,アイスランド
+JM|18.00|-76.79|jamaica,jamaïque,جامايكا,ジャマイカ
+JO|30.59|36.24|ヨルダン
+KE|-0.02|37.91|ケニア
+KG|42.87|74.59|kyrgyzstan,kirghizstan,قيرغيزستان,キルギス
+KH|11.56|104.92|cambodia,cambodge,كمبوديا,カンボジア
+KI|1.33|172.98|kiribati,كيريباتي,キリバス
+KM|-11.70|43.26|comoros,comores,جزر القمر,コモロ
+KN|17.30|-62.72|st. kitts & nevis,saint-christophe-et-niévès,سانت كيتس ونيفيس,セントクリストファー・ネーヴィス
+KR|35.91|127.77|south korean
+KW|29.31|47.48|クウェート
+KZ|48.02|66.92|カザフスタン
+LA|18.92|102.45|laos,لاوس,ラオス
+LC|14.00|-61.01|st. lucia,sainte-lucie,سانت لوسيا,セントルシア
+LI|47.14|9.52|liechtenstein,ليختنشتاين,リヒテンシュタイン
+LK|6.94|79.85|sri lanka,سريلانكا,スリランカ
+LR|6.30|-10.80|liberia,ليبيريا,リベリア
+LS|-29.32|27.48|lesotho,ليسوتو,レソト
+LT|54.69|25.28|lithuania,lituanie,ليتوانيا,リトアニア
+LU|49.61|6.13|luxembourg,لوكسمبورغ,ルクセンブルク
+LV|56.95|24.11|latvia,lettonie,لاتفيا,ラトビア
+MC|43.74|7.42|monaco,موناكو,モナコ
+MD|47.01|28.86|moldova,moldavie,مولدوفا,モルドバ
+ME|42.44|19.26|montenegro,الجبل الأسود,モンテネグロ
+MG|-18.91|47.54|madagascar,مدغشقر,マダガスカル
+MH|7.09|171.38|marshall islands,îles marshall,جزر مارشال,マーシャル諸島
+MK|42.00|21.43|north macedonia,macédoine du nord,مقدونيا الشمالية,北マケドニア
+MN|47.91|106.88|mongolia,mongolie,منغوليا,モンゴル
+MR|21.01|-10.94|モーリタニア
+MT|35.90|14.51|malta,malte,مالطا,マルタ
+MU|-20.16|57.50|mauritius,موريشيوس,モーリシャス,ile maurice
+MV|4.18|73.51|maldives,جزر المالديف,モルディブ
+MW|-13.97|33.79|malawi,ملاوي,マラウイ
+MY|3.14|101.69|malaysia,malaisie,ماليزيا,マレーシア
+MZ|-18.67|35.53|モザンビーク
+NA|-22.56|17.08|namibia,namibie,ناميبيا,ナミビア
+NI|12.13|-86.25|nicaragua,نيكاراغوا,ニカラグア
+NL|52.13|5.29|the netherlands
+NO|60.47|8.47|ノルウェー
+NP|27.70|85.32|nepal,نيبال,ネパール
+NR|-0.55|166.93|nauru,ناورو,ナウル
+NZ|-41.29|174.78|new zealand,nouvelle-zélande,نيوزيلندا,ニュージーランド
+OM|21.47|55.98|オマーン
+PA|8.99|-79.52|panama,بنما,パナマ
+PE|-9.19|-75.02|بيرو,ペルー
+PG|-9.48|147.15|papua new guinea,papouasie-nouvelle-guinée,بابوا غينيا الجديدة,パプアニューギニア
+PS|31.95|35.23|palestinian territories,territoires palestiniens,الأراضي الفلسطينية,パレスチナ自治区
+PT|39.40|-8.22|ポルトガル
+PW|7.50|134.62|palau,palaos,بالاو,パラオ
+PY|-25.29|-57.65|paraguay,باراغواي,パラグアイ
+RO|45.94|24.97|ルーマニア
+RS|44.80|20.47|serbia,serbie,صربيا,セルビア
+RW|-1.94|29.87|ルワンダ
+SA|23.89|45.08|المملكة العربية السعودية
+SB|-9.43|159.95|solomon islands,îles salomon,جزر سليمان,ソロモン諸島
+SC|-4.62|55.46|seychelles,سيشل,セーシェル
+SE|60.13|18.64|スウェーデン
+SI|46.05|14.51|slovenia,slovénie,سلوفينيا,スロベニア
+SK|48.15|17.11|slovakia,slovaquie,سلوفاكيا,スロバキア
+SL|8.49|-13.24|sierra leone,سيراليون,シエラレオネ
+SM|43.94|12.45|san marino,saint-marin,سان مارينو,サンマリノ
+SN|14.50|-14.45|セネガル
+SR|5.87|-55.17|suriname,سورينام,スリナム
+SS|6.88|31.31|南スーダン
+ST|0.34|6.73|são tomé & príncipe,sao tomé-et-principe,ساو تومي وبرينسيبي,サントメ・プリンシペ
+SV|13.69|-89.19|el salvador,السلفادور,エルサルバドル
+SZ|-26.32|31.13|eswatini,إسواتيني,エスワティニ
+TD|15.45|18.73|チャド
+TG|6.13|1.22|togo,توغو,トーゴ
+TJ|38.54|68.78|tajikistan,tadjikistan,طاجيكستان,タジキスタン
+TL|-8.56|125.57|timor-leste,timor oriental,تيمور-ليشتي,東ティモール
+TM|37.95|58.38|turkmenistan,تركمانستان,トルクメニスタン
+TO|-21.21|-175.20|tonga,تونغا,トンガ
+TT|10.67|-61.52|trinidad & tobago,trinité-et-tobago,ترينيداد وتوباغو,トリニダード・トバゴ
+TV|-8.52|179.19|tuvalu,توفالو,ツバル
+TZ|-6.17|35.74|tanzania,tanzanie,تنزانيا,タンザニア
+UG|0.32|32.58|uganda,ouganda,أوغندا,ウガンダ
+US|37.09|-95.71|アメリカ合衆国,u.s.
+UY|-34.90|-56.19|uruguay,أورغواي,ウルグアイ
+UZ|41.26|69.22|uzbekistan,ouzbékistan,أوزبكستان,ウズベキスタン
+VA|41.90|12.45|vatican city,état de la cité du vatican,الفاتيكان,バチカン市国
+VC|13.16|-61.23|st. vincent & grenadines,saint-vincent-et-les grenadines,سانت فنسنت وجزر غرينادين,セントビンセント及びグレナディーン諸島
+VU|-17.74|168.31|vanuatu,فانواتو,バヌアツ
+WS|-13.83|-171.77|samoa,ساموا,サモア
+XK|42.67|21.17|kosovo,كوسوفو,コソボ
+ZM|-15.41|28.29|zambia,zambie,زامبيا,ザンビア
+ZW|-17.83|31.05|zimbabwe,زيمبابوي,ジンバブエ

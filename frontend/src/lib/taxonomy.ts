@@ -4,6 +4,7 @@ export const CATEGORIES = {
   diplomacy: { label: "Diplomatie", color: "#8B5CF6" },
   domestic_politics: { label: "Politique intérieure", color: "#A78BFA" },
   defense: { label: "Défense", color: "#FB7185" },
+  justice: { label: "Justice et criminalité", color: "#C084FC" },
   economy: { label: "Économie et finance", color: "#22D3EE" },
   energy: { label: "Énergie", color: "#FBBF24" },
   technology: { label: "Technologie", color: "#38BDF8" },
@@ -12,6 +13,8 @@ export const CATEGORIES = {
   natural_disaster: { label: "Catastrophe naturelle", color: "#FB923C" },
   health: { label: "Santé", color: "#F472B6" },
   society: { label: "Société et environnement", color: "#F59E0B" },
+  accident: { label: "Accident", color: "#FDBA74" },
+  culture: { label: "Culture et médias", color: "#5EEAD4" },
   other: { label: "Autre", color: "#94A3B8" },
 } as const;
 
@@ -39,6 +42,9 @@ export const CHART_STYLE: Record<Category, LineStyle> = {
   defense: { color: CHART_HUES.cyan, dash: "dotted", symbol: "circle" },
   society: { color: CHART_HUES.green, dash: "dotted", symbol: "rect" },
   natural_disaster: { color: CHART_HUES.amber, dash: "dashed", symbol: "diamond" },
+  justice: { color: CHART_HUES.violet, dash: "solid", symbol: "triangle" },
+  accident: { color: CHART_HUES.amber, dash: "solid", symbol: "diamond" },
+  culture: { color: CHART_HUES.green, dash: "solid", symbol: "circle" },
   other: { color: CHART_INK.axis, dash: "dotted", symbol: "circle" },
 };
 
@@ -56,6 +62,16 @@ export const CONFIRMATION = {
   corroborated: { label: "Corroboré", tone: "cyan" },
   widely_reported: { label: "Largement rapporté", tone: "green" },
 } as const;
+
+/** Who controls the source. Neutral hues: the group is a fact of its sheet, not a verdict. */
+export const OWNERSHIP: Record<string, { label: string; color: string }> = {
+  state_controlled: { label: "Contrôlé par l'État", color: "#D97706" },
+  foreign_state_media: { label: "Média d'État étranger", color: "#FBBF24" },
+  independent_public: { label: "Public indépendant", color: "#0891B2" },
+  private: { label: "Privé", color: "#8B5CF6" },
+  partisan: { label: "Partisan", color: "#F472B6" },
+  unknown: { label: "Non renseigné", color: "#475569" },
+};
 
 export const EPISTEMIC = {
   verified_fact: { label: "Fait vérifié", tone: "green" },

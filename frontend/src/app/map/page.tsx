@@ -3,8 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { Layers } from "lucide-react";
 import dynamic from "next/dynamic";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { LiveBadge } from "@/components/command/LiveFeed";
 import { EventList } from "@/components/events/EventList";
 import { EventSheet } from "@/components/events/EventSheet";
 import { ContextFilters } from "@/components/events/Filters";
@@ -90,9 +91,15 @@ function MapView() {
       }>,
     refetchInterval: 60_000,
   });
+  const unusual = useQuery({
+    queryKey: ["unusual"],
+    queryFn: () => unwrap(api.GET("/activity/unusual", { params: { query: { hours: 24 } } })),
+    refetchInterval: 120_000,
+  });
+  const anomalies = useMemo(() => (unusual.data ?? []).filter((z) => z.status === "unusual"), [unusual.data]);
   const live = useUi((s) => s.live);
   const setLive = useUi((s) => s.setLive);
-  useLiveFeed(live);
+  const feed = useLiveFeed(live);
   // The map shows the whole world for the filters; the list follows the visible area.
   const map = useMapData({ ...ctx, bbox: null }, zoom, false);
   const visible = useEvents(ctx, { limit: 300 });
@@ -129,11 +136,13 @@ function MapView() {
             onViewChange={onView}
             signals={signals.data?.features ?? []}
             tracks={signals.data?.tracks ?? []}
+            anomalies={anomalies}
           />
           <div className="panel absolute top-2 left-2 z-10 max-h-[calc(100%-0.5rem)] w-52 space-y-1 overflow-y-auto p-2 text-xs">
             <p className="flex items-center gap-1.5 text-muted">
               <Layers className="size-3.5" /> Couches
             </p>
+            {live && <LiveBadge state={feed.state} lastAt={feed.lastAt} />}
             {(Object.keys(LAYER_LABELS) as (keyof LayerToggles)[]).map((key) => (
               <label key={key} className="flex items-center gap-2">
                 <input
@@ -164,6 +173,7 @@ function MapView() {
               <p className="flex items-center gap-1.5">
                 <span className="inline-block h-2 w-2 rounded-full bg-red" /> urgence
               </p>
+              <p>Cercle ambre : activité au-dessus de l&apos;habitude. Point pâle : événement de plus de 24 h. Traînée : positions observées, sans vitesse.</p>
               <p>30 appareils les plus utiles par zone · cap survolé</p>
             </div>
             <CraftWatch features={signals.data?.features ?? []} />

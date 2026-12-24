@@ -2,9 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
 
+import { SheetEditor } from "@/components/sources/SheetEditor";
 import { QuotaCell } from "@/components/sources/QuotaCell";
 import { Badge, Button, ExternalLink, Panel, Tip } from "@/components/ui/primitives";
 import { api, type SourceOut, unwrap } from "@/lib/api";
@@ -125,6 +126,7 @@ export default function Page() {
   const sources = useSources();
   const client = useQueryClient();
   const [filter, setFilter] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
   const rows = (sources.data ?? []).filter((source) => {
     const hay = `${source.name} ${source.id} ${source.status}`.toLowerCase();
     return hay.includes(filter.trim().toLowerCase());
@@ -175,7 +177,8 @@ export default function Page() {
             </thead>
             <tbody>
               {rows.map((s) => (
-                <tr key={s.id} className="border-b border-line/60 hover:bg-raised/60">
+                <Fragment key={s.id}>
+                <tr className="border-b border-line/60 hover:bg-raised/60">
                   <td className="px-3 py-1.5">
                     <p>{s.name}</p>
                     <a href={`/events?source=${s.id}`} className="text-[11px] text-cyan hover:underline">événements</a>
@@ -222,8 +225,11 @@ export default function Page() {
                   </td>
                   <td className="px-3 py-1.5">
                     <StatusToggle source={s} />
+                    <Button tone="ghost" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>Fiche</Button>
                   </td>
                 </tr>
+                {open === s.id && <tr className="border-b border-line"><td colSpan={10}><SheetEditor id={s.id} /></td></tr>}
+                </Fragment>
               ))}
             </tbody>
           </table>

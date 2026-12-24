@@ -97,7 +97,7 @@ def with_critics(plan: InvestigationPlan, limits: PlanLimits) -> InvestigationPl
         step = PlannedStep(
             id=critic,
             question=plan.objective[:300] if len(plan.objective) >= 3 else "analyst question",
-            agent=critic,  # type: ignore[arg-type]
+            agent=critic,
             tools=tools,
             max_tokens=min(limits.worker_max_tokens, 6000),
             max_calls=1,
@@ -158,9 +158,9 @@ Workers and the only tools they may use:
 - hypotheses: events_search. Compares rival hypotheses once the evidence is in. At most one.
 
 Rules:
-- 1 to {max_steps} collecting steps; each step has a short id (a-z, 0-9, _ or -), a focused sub-question,
-  one worker, 1 to 3 tools from that worker's list, a token budget (at most {worker_tokens})
-  and 1 to 2 LLM calls.
+- 1 to {max_steps} collecting steps; each step has a short id (a-z, 0-9, _ or -), a focused
+  sub-question, one worker, 1 to 3 tools from that worker's list, a token budget
+  (at most {worker_tokens}) and 1 to 2 LLM calls.
 - The sum of step budgets must stay under {total_tokens} tokens.
 - stop_criterion: when the evidence is sufficient to answer.
 - Output a JSON object with exactly the keys: objective, steps, stop_criterion."""

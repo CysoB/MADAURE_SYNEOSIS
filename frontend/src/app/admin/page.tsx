@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import { CapacityPanel, ClassifierPanel, CoverageGroupsPanel, DisabledPanel } from "@/components/admin/OperationsPanels";
 import { EvaluationPanel, InjectionPanel, QuotaPanel } from "@/components/admin/EvaluationPanels";
 import { ChartPanel } from "@/components/charts/Chart";
 import { tokensOption } from "@/components/charts/options";
@@ -76,6 +77,10 @@ export default function Page() {
         />
       </div>
       {u?.days.length ? <TokensChart days={u.days} /> : <Panel title="Jetons LLM par jour"><Empty>Aucun appel LLM enregistré.</Empty></Panel>}
+      <CapacityPanel />
+      <DisabledPanel />
+      <ClassifierPanel />
+      <CoverageGroupsPanel />
       <EvaluationPanel />
       <InjectionPanel />
       <QuotaPanel />
@@ -119,7 +124,7 @@ export default function Page() {
               <p>Fidélité moyenne des investigations : {quality.data.metrics.investigations?.mean_faithfulness ?? "—"}</p>
               {quality.data.metrics.investigations?.t2_zero && (
                 <div className="space-y-1 pt-1">
-                  <p>Investigation à fidélité {quality.data.metrics.investigations.t2_zero.faithfulness}. Les critères de vérification n'ont pas été assouplis.</p>
+                  <p>Investigation à fidélité {quality.data.metrics.investigations.t2_zero.faithfulness}. Les critères de vérification n&apos;ont pas été assouplis.</p>
                   {(quality.data.metrics.investigations.t2_zero.removed ?? []).map((claim) => (
                     <p key={claim.text} className="text-faint">
                       {claim.text} {claim.note ? `· ${claim.note}` : ""}

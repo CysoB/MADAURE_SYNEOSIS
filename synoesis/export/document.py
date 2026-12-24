@@ -207,7 +207,7 @@ def to_pdf(report: Report) -> bytes:
     pdf.set_title(clean(report.title)[:250])
     pdf.set_author("SYNOESIS")
     pdf.add_page()
-    known = pdf.fonts["dejavu"].cmap
+    known = getattr(pdf.fonts["dejavu"], "cmap", {})
 
     def shown(text: str) -> str:
         """Characters the font lacks (Japanese, emoji) are named as missing, not boxed."""
