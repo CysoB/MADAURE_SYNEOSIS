@@ -1,4 +1,4 @@
-# MADAURE SYNOESIS — v0.3
+# MADAURE SYNOESIS — v0.5
 
 Plateforme OSINT multi-agentique et prospective (prototype de portfolio, **sans usage commercial**).
 
@@ -117,6 +117,16 @@ uv run synoesis-ingest activate ma_source   # sortie de probation
 
 La page Sources du front fait la même chose (formulaire, puis bascule probation / actif).
 Une source qui échoue 3 fois de suite passe en `degraded` et bascule sur son repli (`fallback` du registre, sinon Google News `site:<domaine>`) ; le canal principal est retenté toutes les 24 h.
+
+## Commandes ajoutées en v0.5
+
+- `python -m synoesis.cli llm status` : requêtes restantes par modèle, file d'attente, arriéré. `llm run` traite la file, `llm simulate --documents 650` simule une journée sans appeler de modèle.
+- `python -m synoesis.cli replay --source <id> --since AAAA-MM-JJ` : reconstruit les documents d'une source depuis la zone brute, sans nouvelle collecte.
+- `python -m synoesis.cli classifier` et `reclassify` : classifieur local et reclassement des événements. Une décision d'analyste n'est jamais remplacée.
+- `python -m synoesis.eval run --suite all --tag <version> --compare v0.4` : bancs d'essai, avec un code de sortie 1 en cas de régression.
+- Avant une migration : `python -m synoesis.cli backup`.
+
+Un connecteur ou un fournisseur dont la clé manque dans `.env` reste désactivé et le dit dans la page Administration. Les choix de conception sont dans `docs/DECISIONS.md` (D53 à D66 pour la v0.5).
 
 ## Tests
 

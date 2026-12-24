@@ -80,6 +80,28 @@ def test_429_pauses_the_model_until_reset_then_resumes() -> None:
     assert ask(p).model == "small"
 
 
+def test_a_model_that_cannot_produce_the_schema_leaves_its_place() -> None:
+    class BadRequestError(Exception):
+        status_code = 400
+
+    p, log = provider(set(), QuotaBook("groq", MemoryStateStore(), {}))
+    answering = p.factory
+
+    def factory(model: str, seconds: float) -> Any:
+        chat = answering(model, seconds)
+        if model == "small":
+
+            def refuse(_: Any) -> dict[str, Any]:
+                raise BadRequestError("json_validate_failed")
+
+            chat.invoke = refuse  # type: ignore[method-assign]
+        return chat
+
+    p.factory = factory
+    assert ask(p).model == "alt"
+    assert log == ["alt"]
+
+
 def test_background_work_leaves_the_reserve_to_the_analyst() -> None:
     now = datetime(2026, 1, 1, tzinfo=UTC)
     book = QuotaBook("groq", MemoryStateStore(), {4: 0.35}, now=lambda: now)

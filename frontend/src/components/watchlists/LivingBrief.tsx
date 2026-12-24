@@ -58,7 +58,7 @@ export function LivingBriefPanel({ id }: { id: string }) {
                   </p>
                   <p dir="auto"><a href={`/events?event=${f.event_id}`} className="hover:text-cyan">{f.sentence}</a></p>
                   <p className="text-[11px] text-muted">
-                    {f.citations.map((c) => <span key={c.chunk_id} className="mr-2"><ExternalLink href={c.url}>{c.source_id}</ExternalLink> {formatUtc(c.published_at)}</span>)}
+                    {f.citations.map((c) => <span key={c.chunk_id} className="mr-2"><ExternalLink href={c.url}>{c.source_id}</ExternalLink> {c.published_at ? formatUtc(c.published_at) : "(sans date de publication)"}</span>)}
                   </p>
                 </li>
               ))}

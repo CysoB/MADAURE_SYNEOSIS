@@ -26,7 +26,7 @@ const AGENTS: Record<string, string> = {
   hypotheses: "Hypothèses rivales",
   reporter: "Rédacteur",
 };
-const VERDICT: Record<string, string> = { supported: "vérifiée", partial: "partielle", unsupported: "non soutenue" };
+const VERDICT: Record<string, string> = { supported: "vérifiée", partial: "partielle", weak: "preuve partielle", contradicted: "contredite", unsupported: "non soutenue" };
 const STATUS: Record<string, string> = { running: "en cours", pending: "en attente", done: "terminée", failed: "en échec", abstained: "abstention" };
 /** Pause between two steps when a finished investigation is replayed. */
 const REPLAY_MS = 350;
@@ -250,7 +250,7 @@ function InvestigationsView() {
                       transition={{ duration: 0.25 }}
                       className="rounded-lg border border-line bg-raised/60 px-2.5 py-2 text-sm"
                     >
-                      <Badge tone={claim.verdict === "supported" ? "green" : claim.verdict === "unsupported" ? "red" : "amber"}>
+                      <Badge tone={claim.verdict === "supported" ? "green" : claim.verdict === "unsupported" || claim.verdict === "contradicted" ? "red" : "amber"}>
                         {VERDICT[claim.verdict ?? ""] ?? claim.verdict ?? "en cours"}
                       </Badge>{" "}
                       {!playing && <><RatingBadge rating={claim.rating} />{" "}</>}

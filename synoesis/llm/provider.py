@@ -68,6 +68,10 @@ class QuotaExhausted(ProviderUnavailable):
     """Every model able to do this task is paused or kept for more urgent work."""
 
 
+class RequestRefused(LLMError):
+    """HTTP 400: most often this model failed to produce the schema. Another one may."""
+
+
 @dataclass
 class LLMResult[T: BaseModel]:
     output: T
@@ -197,7 +201,9 @@ class LangChainProvider:
             seconds = retry_after(exc)
             until = self.quota.pause(model, seconds, "HTTP 429") if self.quota else None
             return QuotaExhausted(f"{self.name} rate_limited: {model}", until)
-        return LLMError(f"{self.name} {status}: {type(exc).__name__}")
+        refused = type(exc).__name__ == "BadRequestError"
+        kind = RequestRefused if refused else LLMError
+        return kind(f"{self.name} {status}: {type(exc).__name__}")
 
     def generate[T: BaseModel](
         self,
@@ -209,12 +215,12 @@ class LangChainProvider:
         purpose: str = "qa",
     ) -> LLMResult[T]:
         budget.check()
-        last: QuotaExhausted | None = None
+        last: LLMError | None = None
         for model in self._pick(purpose, tier):
             try:
                 return self._generate(model, system, user, schema, budget, purpose)
-            except QuotaExhausted as exc:
-                last = exc  # this model is paused: the next one of the route may answer
+            except (QuotaExhausted, RequestRefused) as exc:
+                last = exc  # paused or unable to answer: the next one of the route may
         assert last is not None
         raise last
 

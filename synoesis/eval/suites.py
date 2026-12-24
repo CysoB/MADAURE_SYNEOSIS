@@ -298,7 +298,7 @@ def run_abstention(settings: Settings) -> SuiteResult:
     impossible = _spread(load_items("abstention", AbstentionItem), settings.eval_llm_max_items)
     answerable = _spread(load_items("retrieval", RetrievalItem), settings.eval_llm_max_items // 2)
     outcome: dict[str, bool] = {}
-    failed, latencies, tokens = [], [], 0
+    failed, routed, latencies, tokens = [], [], [], 0
     for item in [*impossible, *answerable]:
         started = time.perf_counter()
         response = service.ask(item.question, include_probation=True)
@@ -306,6 +306,9 @@ def run_abstention(settings: Settings) -> SuiteResult:
         tokens += response.usage.input_tokens + response.usage.output_tokens
         if response.abstained and "génération" in (response.abstention_reason or ""):
             failed.append(item.id)  # a provider failure is neither an answer nor an abstention
+            continue
+        if response.tier == "T2":
+            routed.append(item.id)  # sent to an investigation: not an answer, not a refusal
             continue
         outcome[item.id] = response.abstained or not response.claims
     measured = [i for i in impossible if i.id in outcome]
@@ -319,6 +322,7 @@ def run_abstention(settings: Settings) -> SuiteResult:
             },
             "answerable_controls": len(controls),
             "provider_failures": failed,
+            "routed_to_t2": routed,
             "latency_p50_ms": percentile(latencies, 0.5),
             "tokens": tokens,
             **labels(impossible, {k: float(v) for k, v in outcome.items()}),
