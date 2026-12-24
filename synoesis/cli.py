@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 from datetime import UTC, datetime
+from pathlib import Path
 
 import typer
 from rich.console import Console
@@ -282,6 +283,24 @@ def signals_run() -> None:
     stats = run_cycle(get_settings())
     for name, value in stats.items():
         console.print(f"{name}: {value}")
+
+
+@app.command("scan-bundle")
+def scan_bundle_command(
+    root: Path = typer.Option(Path("frontend/.next"), help="Production build to scan"),
+) -> None:
+    """Fail if a secret (pattern or .env value) appears in the front's production bundle."""
+    from synoesis.bundle_scan import scan, secret_values
+
+    if not root.exists():
+        console.print(f"[red]{root} absent: run `pnpm build` first[/red]")
+        raise typer.Exit(2)
+    findings = scan(root, secret_values(Path(".env")))
+    for finding in findings:
+        console.print(f"[red]KO[/red] {finding.what} in {finding.path}")
+    if findings:
+        raise typer.Exit(1)
+    console.print("OK: no secret in the bundle")
 
 
 if __name__ == "__main__":
