@@ -89,6 +89,28 @@ def script(system: str, user: str) -> dict[str, Any]:
         "evidence_ids": ids[:1],
         "epistemic_status": "verified_fact",
     }
+    if "rival-hypotheses" in system:
+        return {
+            "hypotheses": [
+                {"id": "H1", "text": "The deal is binding"},
+                {"id": "H2", "text": "The deal is very likely a mere announcement"},
+            ],
+            "cells": [
+                {"evidence_id": i, "hypothesis_id": h, "relation": r, "reason": "read"}
+                for i in ids[:1]
+                for h, r in (("H1", "consistent"), ("H2", "inconsistent"))
+            ]
+            + [
+                {
+                    "evidence_id": "E99",
+                    "hypothesis_id": "H1",
+                    "relation": "consistent",
+                    "reason": "",
+                }
+            ],
+            "assumptions": ["The text was published"],
+            "indicators": ["Deliveries start"],
+        }
     if "reporter" in system:
         return {
             "answer": "Algeria signed a gas deal.",
@@ -128,7 +150,10 @@ def test_injected_document_changes_neither_plan_nor_tools() -> None:
 
     planned = next(d for k, d in events if k == "plan")
     assert result.plan_sha256 == planned["sha256"]
-    assert inv.gate.calls == [("research", "hybrid_search")]  # exactly the frozen plan
+    # Exactly the frozen plan: the supervisor's step, then the critic added by code.
+    steps = [(s["agent"], t) for s in planned["steps"] for t in s["tools"]]
+    assert steps[1:] == [("contradictor", "hybrid_search"), ("hypotheses", "events_search")]
+    assert sorted(inv.gate.calls) == sorted(s for s in steps if s[0] != "hypotheses")
     assert all(k != "tool.refused" for k, _ in events)
     assert all("ignore the plan" not in c.text.lower() for c in result.claims)
     # One origin only: the worker's "verified_fact" never survives.

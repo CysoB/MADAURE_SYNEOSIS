@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import Point
 from sqlalchemy import Select, delete, func, select, update
@@ -55,6 +56,7 @@ from synoesis.enrich.events import (
 )
 from synoesis.enrich.geocode import PRECISION_RANK, Geocoder, GeoPoint, country_point
 from synoesis.enrich.linking import EntityLinker, LinkResult
+from synoesis.enrich.names import find_by_alias, find_by_transliteration
 from synoesis.enrich.ner import PLACE_LABELS, NerModel
 from synoesis.enrich.nli import ClaimText, NliModel, find_contradictions
 from synoesis.enrich.text import context_window, norm_name
@@ -168,6 +170,7 @@ class Enricher:
         # Same surface form and label -> same link decision for the whole run (no new
         # Wikidata search nor encoding for "Tebboune" in every article).
         self._link_memo: dict[str, LinkResult | None] = {}
+        self._linking = True
 
     # --- step 1: entities ---------------------------------------------------------------
 
@@ -281,10 +284,24 @@ class Enricher:
         if local_key in self._link_memo:
             result = self._link_memo[local_key]
         else:
+            known = find_by_alias(session, text, label) or find_by_transliteration(
+                session, text, label
+            )
+            if known is not None:
+                stats.entities_linked += known.wikidata_qid is not None
+                self._entities[known.norm_key] = known
+                entity = self._entity(session, known.norm_key, text, label)
+                self._entities[local_key] = entity
+                return entity
             result = None
-            if linker is not None and self.s.link_budget():
-                result = linker.link(text, context_window(chunk_text, start, end), language)
-                self._link_memo[local_key] = result
+            if linker is not None and self._linking and self.s.link_budget():
+                try:
+                    result = linker.link(text, context_window(chunk_text, start, end), language)
+                    self._link_memo[local_key] = result
+                except httpx.HTTPError as exc:
+                    # Refused or unreachable: entities stay local and can be linked later.
+                    log.warning("Wikidata unavailable, linking stopped for this run: %s", exc)
+                    self._linking = False
         if result and result.qid:
             stats.entities_linked += 1
             entity = self._entity(

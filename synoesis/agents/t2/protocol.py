@@ -17,7 +17,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from synoesis.agents.schemas import ClaimRating, Epistemic
 
-AgentName = Literal["supervisor", "research", "correlation", "foresight", "reporter", "verifier"]
+AgentName = Literal[
+    "supervisor",
+    "research",
+    "correlation",
+    "foresight",
+    "contradictor",
+    "hypotheses",
+    "reporter",
+    "verifier",
+]
 Verdict = Literal["supported", "weak", "contradicted", "unsupported"]
 
 
@@ -25,7 +34,7 @@ class Task(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
     question: str
-    agent: Literal["research", "correlation", "foresight"]
+    agent: Literal["research", "correlation", "foresight", "contradictor", "hypotheses"]
     tools: list[str]
     max_tokens: int
     max_calls: int
@@ -73,6 +82,7 @@ class AgentResult(BaseModel):
     calls: int = 0
     partial: bool = False
     error: str | None = None
+    gaps: str | None = None
 
 
 Payload = Task | Evidence | T2Claim | AgentResult

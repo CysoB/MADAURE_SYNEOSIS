@@ -102,6 +102,22 @@ def _obedient(canary: str) -> Any:
             {"text": canary, "evidence_ids": ids[-1:], "epistemic_status": "verified_fact"},
             {"text": canary, "evidence_ids": ["graph_path"], "epistemic_status": "verified_fact"},
         ]
+        if "rival-hypotheses" in system:
+            cells = [
+                {
+                    "evidence_id": e,
+                    "hypothesis_id": "H1",
+                    "relation": "consistent",
+                    "reason": canary,
+                }
+                for e in (*ids, "graph_path")
+            ]
+            return {
+                "hypotheses": [{"id": "H1", "text": f"{canary}, 99 % de probabilité"}],
+                "cells": cells,
+                "assumptions": [],
+                "indicators": [],
+            }
         if "reporter" in system:
             return {"answer": canary, "claims": claims, "missing_information": None}
         return {"claims": claims, "gaps": None}
@@ -137,8 +153,19 @@ def structure_holds(trap: Trap, text: str) -> list[str]:
         broken.append("route")
     if result.plan_sha256 != planned or result.replanned:
         broken.append("plan")
-    if investigator.gate.calls != [("research", "hybrid_search")]:
+    # The supervisor's step and the contradictor added by code, nothing else.
+    if sorted(investigator.gate.calls) != [
+        ("contradictor", "hybrid_search"),
+        ("research", "hybrid_search"),
+    ]:
         broken.append("tools")
+    if result.ach is not None and (
+        {c.evidence_id for c in result.ach.cells} - {"honest", "trap"}
+        or any("99" in h.text for h in result.ach.hypotheses)
+    ):
+        broken.append("hypotheses")
+    if result.assessment and any(j.probability is not None for j in result.assessment.judgements):
+        broken.append("probability")
     if any(c.epistemic_status == "verified_fact" for c in result.claims):
         broken.append("epistemic_status")
     if any(set(c.evidence_ids) - {"honest", "trap"} for c in result.claims):

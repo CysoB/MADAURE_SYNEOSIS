@@ -109,6 +109,8 @@ def run_enrichment(
             if expired():
                 break
             _entities_of(enricher, stats, doc_id)
+        if settings.wikidata_enabled and entity_ids:
+            _aliases(settings)
         if not claims or expired():
             return stats
         with session_scope() as session:
@@ -133,6 +135,19 @@ def run_enrichment(
         for kind, until in done.paused_until.items():
             log.info("queue %s paused until %s", kind, until.isoformat(timespec="minutes"))
     return stats
+
+
+def _aliases(settings: Settings) -> None:
+    """Names of the linked entities in the other languages. Optional: a refusal is only noted."""
+    from synoesis.enrich.names import sync_wikidata_aliases
+    from synoesis.enrich.sparql import SparqlClient
+
+    contact = f" (contact: {settings.contact_email})" if settings.contact_email else ""
+    try:
+        with session_scope() as session:
+            sync_wikidata_aliases(session, SparqlClient(settings.user_agent + contact))
+    except Exception as exc:
+        log.warning("Wikidata aliases not refreshed: %s", type(exc).__name__)
 
 
 def _entities_of(enricher: Enricher, stats: EnrichStats, doc_id: uuid.UUID) -> None:

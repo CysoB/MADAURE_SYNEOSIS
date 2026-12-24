@@ -19,6 +19,7 @@ from synoesis.core.geo import detect_countries
 from synoesis.core.metrics import INJECTION_FLAGS
 from synoesis.core.models import Chunk, Document
 from synoesis.core.outbox import DOCUMENT_INDEXED, enqueue
+from synoesis.enrich.names import arabic_variety
 from synoesis.ingest.core.models import RawItem, SourceConfig
 from synoesis.processing.chunking import chunk_document
 from synoesis.processing.dedup import (
@@ -128,6 +129,11 @@ def prepare(item: RawItem, source: SourceConfig, detector: InjectionDetector) ->
     )
 
 
+def _with_variety(meta: dict[str, object], p: PreparedDocument) -> dict[str, object]:
+    variety = arabic_variety(f"{p.title}\n{p.body}") if p.language == "ar" else None
+    return {**meta, "arabic_variety": variety} if variety else meta
+
+
 class Processor:
     def __init__(self, embedder: Embedder, detector: InjectionDetector, dedup: DedupIndex) -> None:
         self.embedder = embedder
@@ -222,7 +228,7 @@ class Processor:
             sanitize_report=p.sanitize_report,
             wire_agency=p.wire_agency,
             minhash=minhash_to_bytes(p.minhash) if p.minhash is not None else None,
-            meta=item.metadata,
+            meta=_with_variety(item.metadata, p),
         )
         exact = session.scalars(
             select(Document).where(Document.content_hash == p.content_hash).limit(1)

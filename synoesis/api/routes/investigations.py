@@ -17,9 +17,10 @@ from sqlalchemy import func, select, update
 from synoesis.agents.router import route
 from synoesis.agents.schemas import Tier
 from synoesis.agents.t2 import service
+from synoesis.agents.t2.ach import AchMatrix, Assessment, CellEdit, edit
 from synoesis.api.routes.stream import SSE_HEADERS, sse
 from synoesis.core.db import session_scope
-from synoesis.core.models import Investigation
+from synoesis.core.models import AuditLog, Investigation
 
 router = APIRouter(prefix="/investigations", tags=["investigations"])
 FINAL = ("done", "partial", "error", "interrupted")
@@ -53,6 +54,8 @@ class InvestigationDetail(InvestigationSummary):
     plan_sha256: str | None
     steps: list[dict[str, Any]]
     result: dict[str, Any] | None
+    assessment: Assessment | None = None
+    ach: AchMatrix | None = None
     error: str | None
 
 
@@ -116,6 +119,33 @@ def list_investigations(
 @router.get("/{investigation_id}")
 def get_investigation(investigation_id: uuid.UUID) -> InvestigationDetail:
     return InvestigationDetail.model_validate(_load(investigation_id), from_attributes=True)
+
+
+@router.patch("/{investigation_id}/ach")
+def edit_ach(investigation_id: uuid.UUID, change: CellEdit) -> AchMatrix:
+    """The analyst corrects one cell. Counts and ranks are computed again, and the change is
+    written in the audit log."""
+    with session_scope() as session:
+        row = session.get(Investigation, investigation_id, with_for_update=True)
+        if row is None or not row.ach:
+            raise HTTPException(404, "no hypothesis matrix for this investigation")
+        try:
+            matrix = edit(AchMatrix.model_validate(row.ach), change)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        row.ach = matrix.model_dump(mode="json")
+        if row.assessment:
+            alternatives = [h.model_dump(mode="json") for h in matrix.hypotheses]
+            row.assessment = {**row.assessment, "alternatives": alternatives}
+        session.add(
+            AuditLog(
+                actor="analyst",
+                action="investigation.ach",
+                target=str(investigation_id),
+                details=change.model_dump(),
+            )
+        )
+        return matrix
 
 
 async def _events(

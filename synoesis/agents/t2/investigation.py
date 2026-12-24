@@ -21,7 +21,16 @@ from pydantic import BaseModel, ConfigDict, Field
 from synoesis.agents.prompts import new_nonce
 from synoesis.agents.rating import ReliabilityLookup, rate_claim
 from synoesis.agents.schemas import Epistemic
-from synoesis.agents.t2.plan import FrozenPlan, PlanLimits, default_plan, make_plan, validate_plan
+from synoesis.agents.t2.ach import AchMatrix, Assessment, assess, build_matrix
+from synoesis.agents.t2.grounding import Sentence, ground
+from synoesis.agents.t2.plan import (
+    FrozenPlan,
+    PlanLimits,
+    default_plan,
+    make_plan,
+    validate_plan,
+    with_critics,
+)
 from synoesis.agents.t2.protocol import (
     AgentResult,
     Envelope,
@@ -78,6 +87,11 @@ it, copied exactly. epistemic_status: "reported_claim" for what a source reports
 explanations{extra}. Never "verified_fact". If the evidence does not answer, return no
 claims and say what is missing in `gaps`. Output a JSON object with exactly the keys:
 claims, gaps."""
+
+CONTRADICTOR = """
+Your role is to contradict: report only what goes against the expected answer to the
+sub-question (denials, opposite figures, competing accounts, facts that weaken it). If nothing
+in the evidence does, return no claims and say so in `gaps`."""
 
 REPORTER_SYSTEM = """You are the reporter of SYNOESIS. You format the final answer to the
 analyst's question from the workers' claims and the evidence between <data-{nonce}> and
@@ -181,6 +195,10 @@ class InvestigationResult(BaseModel):
     plan_source: str
     replanned: bool = False
     answer: str
+    sentences: list[Sentence] | None = None  # None: an answer made of assertions only
+    removed_sentences: list[str] = Field(default_factory=list)
+    assessment: Assessment | None = None
+    ach: AchMatrix | None = None
     claims: list[T2Claim] = Field(default_factory=list)
     removed_claims: list[T2Claim] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
@@ -206,6 +224,11 @@ class T2State(TypedDict, total=False):
     evidence: dict[str, Evidence]
     worker_claims: list[T2Claim]
     verification: Verification
+    gaps: list[str]
+    kept: list[T2Claim]
+    ach: AchMatrix | None
+    assumptions: list[str]
+    indicators: list[str]
     partial_reason: str | None
 
 
@@ -266,6 +289,7 @@ class Investigator:
                 },
             )
             for task in frozen.tasks()
+            if task.agent != "hypotheses"  # needs the evidence: runs after the verifier
         ]
 
     def worker(self, payload: dict[str, Any]) -> T2State:
@@ -286,8 +310,11 @@ class Investigator:
             result.partial, result.error = True, "investigation budget exhausted"
             self.emit("worker.end", {"task_id": task.id, "agent": task.agent, "skipped": True})
             return result
+        query = task.question
+        if task.agent == "contradictor":  # words of a dispute, chosen by code
+            query += " démenti conteste contredit denied disputed نفي"
         args = ToolArgs(
-            query=task.question,
+            query=query,
             filters=filters,
             entity_ids=self.deps.resolve_entities(f"{question} {task.question}"),
         )
@@ -336,6 +363,8 @@ class Investigator:
             ', "prediction" only to restate a cited forecast' if task.agent == "foresight" else ""
         )
         system = WORKER_SYSTEM.format(agent=task.agent, nonce=nonce, extra=extra)
+        if task.agent == "contradictor":
+            system += CONTRADICTOR
         aliases = evidence_aliases(result.evidence)
         user = (
             f"Sub-question: {task.question}\n\n{render_evidence(result.evidence, nonce, aliases)}"
@@ -364,11 +393,13 @@ class Investigator:
             if (ids := resolve_ids(c.evidence_ids, aliases)) and set(ids) <= known
         ]
         result.tokens, result.calls = local.tokens, local.calls
+        result.gaps = html.unescape(out.gaps)[:400] if out.gaps else None
         return result
 
     def collect(self, state: T2State) -> T2State:
         evidence: dict[str, Evidence] = {}
         claims: list[T2Claim] = []
+        gaps: list[str] = []
         for envelope in state.get("results", []):
             try:
                 result = open_envelope(self.key, envelope, "reporter")
@@ -379,7 +410,11 @@ class Investigator:
             for e in result.evidence:
                 evidence.setdefault(e.id, e)
             claims.extend(result.claims)
-        return {"evidence": evidence, "worker_claims": claims}
+            if result.gaps:
+                gaps.append(result.gaps)
+            if not result.evidence:
+                gaps.append(f"Étape « {result.task_id} » : aucune preuve trouvée.")
+        return {"evidence": evidence, "worker_claims": claims, "gaps": gaps}
 
     def after_collect(self, state: T2State) -> Literal["replan", "report"]:
         signal = (
@@ -394,7 +429,9 @@ class Investigator:
     def replan(self, state: T2State) -> T2State:
         """Structural signal only: no evidence at all. The new plan widens the period; it is
         built without reading any content, and only once."""
-        plan = validate_plan(default_plan(state["question"], self.deps.limits), self.deps.limits)
+        limits = self.deps.limits
+        plan = validate_plan(default_plan(state["question"], limits), limits)
+        plan = with_critics(plan, limits)
         frozen = FrozenPlan.freeze(plan, revision=1)
         filters = state["filters"].model_copy(update={"date_from": None, "include_probation": True})
         self.emit("replan", {"signal": "insufficient_evidence", "sha256": frozen.sha256})
@@ -468,7 +505,43 @@ class Investigator:
                     "evidence_ids": check.claim.evidence_ids,
                 },
             )
-        return {"verification": verification}
+        return {"verification": verification, "kept": self._finish(verification.kept, evidence)}
+
+    def compete(self, state: T2State) -> T2State:
+        """Rival hypotheses read against the evidence. Skipped, and said so, without budget."""
+        evidence = state.get("evidence", {})
+        task = next((t for t in state["plan"].tasks() if t.agent == "hypotheses"), None)
+        if task is None or not evidence or not state.get("kept") or self.budget.exhausted():
+            return {"ach": None}
+        self.emit("worker.start", {"task_id": task.id, "agent": task.agent, "tools": task.tools})
+        local = Budget(task.max_tokens, task.max_calls, 90)
+        matrix, assumptions, indicators = None, [], []
+        try:
+            matrix, assumptions, indicators = build_matrix(
+                self.deps.provider,
+                state["question"],
+                state["kept"],
+                evidence,
+                self.deps.verifier(local).nli,
+                local,
+            )
+            self.emit("ach", matrix.model_dump(mode="json"))
+        except (LLMError, BudgetExceeded, ValueError) as exc:
+            self.emit(
+                "tool.error", {"task_id": task.id, "tool": "ach", "error": type(exc).__name__}
+            )
+        self.budget.charge(task.agent, local)
+        self.emit(
+            "worker.end",
+            {
+                "task_id": task.id,
+                "agent": task.agent,
+                "claims": len(matrix.hypotheses) if matrix else 0,
+                "tokens": local.tokens,
+                "partial": matrix is None,
+            },
+        )
+        return {"ach": matrix, "assumptions": assumptions, "indicators": indicators}
 
     # --- graph -----------------------------------------------------------------------------
 
@@ -480,20 +553,22 @@ class Investigator:
         g.add_node("replan", self.replan)
         g.add_node("report", self.report)
         g.add_node("verify", self.verify)
+        g.add_node("compete", self.compete)
         g.set_entry_point("plan")
         g.add_conditional_edges("plan", self.dispatch, ["worker"])
         g.add_edge("worker", "collect")
         g.add_conditional_edges("collect", self.after_collect, ["replan", "report"])
         g.add_conditional_edges("replan", self.dispatch, ["worker"])
         g.add_edge("report", "verify")
-        g.add_edge("verify", END)
+        g.add_edge("verify", "compete")
+        g.add_edge("compete", END)
         return g.compile()
 
     def run(self, question: str, filters: SearchFilters) -> InvestigationResult:
         with get_tracer().start_as_current_span("t2.investigation") as span:
             state: T2State = self.graph().invoke(
                 {"question": question, "filters": filters, "results": []},
-                {"recursion_limit": 25, "max_concurrency": self.deps.limits.max_steps},
+                {"recursion_limit": 25, "max_concurrency": self.deps.limits.max_steps + 1},
             )
             result = self._result(question, state)
             span.set_attribute("synoesis.tier", "T2")
@@ -533,7 +608,7 @@ class Investigator:
         if self.budget.exhausted() and not partial_reason:
             partial_reason = "investigation budget exhausted"
         evidence = state.get("evidence", {})
-        kept = self._finish(verification.kept if verification else [], evidence)
+        kept = state.get("kept", [])
         cited = [i for c in kept for i in c.evidence_ids]
         if report:
             answer = enforce_terms(
@@ -543,6 +618,27 @@ class Investigator:
             answer = "Réponse partielle : " + " ".join(c.text for c in kept[:6])
         else:
             answer = "Aucune preuve suffisante n'a été trouvée pour répondre."
+        grounded = None
+        if report:
+            grounded = ground(answer, kept, self.deps.verifier(Budget(1, 0, 60)))
+            if grounded.sentences:
+                answer = grounded.text
+            elif verified := [c.text for c in kept if c.verdict == "supported"]:
+                answer = "Affirmations vérifiées : " + " ".join(verified[:6])
+            else:
+                answer = "Aucune affirmation vérifiée ne permet de répondre."
+        gaps = [*state.get("gaps", [])]
+        if report and report.missing_information:
+            gaps.insert(0, html.unescape(report.missing_information))
+        assessment = assess(
+            kept,
+            evidence,
+            state.get("ach"),
+            state.get("assumptions", []),
+            state.get("indicators", []),
+            [enforce_terms(g, None) for g in gaps],
+        )
+        self.emit("assessment", assessment.model_dump(mode="json"))
         budget = self.budget.budget
         return InvestigationResult(
             question=question,
@@ -551,6 +647,10 @@ class Investigator:
             plan_source=state.get("plan_source", ""),
             replanned=bool(state.get("replanned")),
             answer=answer,
+            sentences=grounded.sentences if grounded else None,
+            removed_sentences=grounded.removed if grounded else [],
+            assessment=assessment,
+            ach=state.get("ach"),
             claims=kept,
             removed_claims=verification.removed if verification else [],
             evidence=list(evidence.values()),

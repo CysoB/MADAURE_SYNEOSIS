@@ -15,13 +15,17 @@ from synoesis.agents.t2.protocol import Task
 from synoesis.llm.budgets import Budget
 from synoesis.llm.provider import LLMProvider
 
-WorkerName = Literal["research", "correlation", "foresight"]
+WorkerName = Literal["research", "correlation", "foresight", "contradictor", "hypotheses"]
+# Critics test the other workers' reading. Code adds them when the supervisor forgets.
+CRITICS = ("contradictor", "hypotheses")
 
 # Read-only tools each worker may call. Anything else is refused and traced.
 TOOL_WHITELIST: dict[str, frozenset[str]] = {
     "research": frozenset({"hybrid_search", "events_search", "entity_card"}),
     "correlation": frozenset({"graph_neighbors", "graph_path", "events_nearby", "signals_zone"}),
     "foresight": frozenset({"forecasts", "events_search", "graph_neighbors"}),
+    "contradictor": frozenset({"hybrid_search", "events_search"}),
+    "hypotheses": frozenset({"events_search"}),
 }
 REPLAN_SIGNALS = frozenset({"insufficient_evidence", "budget_exhausted"})
 
@@ -59,8 +63,14 @@ class PlanLimits:
 
 
 def validate_plan(plan: InvestigationPlan, limits: PlanLimits) -> InvestigationPlan:
-    if len(plan.steps) > limits.max_steps:
-        raise PlanError(f"{len(plan.steps)} steps > {limits.max_steps}")
+    workers = [s for s in plan.steps if s.agent not in CRITICS]
+    if len(workers) > limits.max_steps:
+        raise PlanError(f"{len(workers)} steps > {limits.max_steps}")
+    if not workers:
+        raise PlanError("a plan needs at least one collecting step")
+    for critic in CRITICS:
+        if sum(s.agent == critic for s in plan.steps) > 1:
+            raise PlanError(f"more than one {critic} step")
     ids = [s.id for s in plan.steps]
     if len(set(ids)) != len(ids):
         raise PlanError("duplicate step ids")
@@ -76,6 +86,27 @@ def validate_plan(plan: InvestigationPlan, limits: PlanLimits) -> InvestigationP
         raise PlanError("steps exceed the investigation token budget")
     if sum(s.max_calls for s in plan.steps) + 3 > limits.max_calls:  # + supervisor/reporter/judge
         raise PlanError("steps exceed the investigation call budget")
+    return plan
+
+
+def with_critics(plan: InvestigationPlan, limits: PlanLimits) -> InvestigationPlan:
+    """Add the missing critics as long as the plan stays inside its limits."""
+    for critic, tools in (("contradictor", ["hybrid_search"]), ("hypotheses", ["events_search"])):
+        if any(s.agent == critic for s in plan.steps):
+            continue
+        step = PlannedStep(
+            id=critic,
+            question=plan.objective[:300] if len(plan.objective) >= 3 else "analyst question",
+            agent=critic,  # type: ignore[arg-type]
+            tools=tools,
+            max_tokens=min(limits.worker_max_tokens, 6000),
+            max_calls=1,
+        )
+        larger = plan.model_copy(update={"steps": [*plan.steps, step]})
+        try:
+            plan = validate_plan(larger, limits)
+        except PlanError:
+            continue
     return plan
 
 
@@ -122,9 +153,12 @@ Workers and the only tools they may use:
   proximity), signals_zone (flights, ships, connectivity, straits anomalies)
 - foresight: forecasts (statistical forecasts), events_search, graph_neighbors.
   Use foresight ONLY if the question asks about the future.
+- contradictor: hybrid_search, events_search. Looks for denials and facts that go against the
+  expected answer. At most one step.
+- hypotheses: events_search. Compares rival hypotheses once the evidence is in. At most one.
 
 Rules:
-- 1 to {max_steps} steps; each step has a short id (a-z, 0-9, _ or -), a focused sub-question,
+- 1 to {max_steps} collecting steps; each step has a short id (a-z, 0-9, _ or -), a focused sub-question,
   one worker, 1 to 3 tools from that worker's list, a token budget (at most {worker_tokens})
   and 1 to 2 LLM calls.
 - The sum of step budgets must stay under {total_tokens} tokens.
@@ -200,7 +234,9 @@ def make_plan(
         result = provider.generate(
             system, user, InvestigationPlan, "large", budget, "t2.supervisor"
         )
-        return FrozenPlan.freeze(validate_plan(result.output, limits)), "supervisor"
+        plan = with_critics(validate_plan(result.output, limits), limits)
+        return FrozenPlan.freeze(plan), "supervisor"
     except Exception as exc:  # invalid plan, LLM error, budget: never run an unchecked plan
         reason = f"default: {type(exc).__name__}: {str(exc)[:160]}"
-        return FrozenPlan.freeze(validate_plan(default_plan(question, limits), limits)), reason
+        plan = with_critics(validate_plan(default_plan(question, limits), limits), limits)
+        return FrozenPlan.freeze(plan), reason
