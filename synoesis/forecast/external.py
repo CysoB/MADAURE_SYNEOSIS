@@ -116,9 +116,7 @@ def monthly_deaths(store: ObjectStore) -> tuple[dict[tuple[str, date], int], dat
     return dict(deaths), last
 
 
-def views_resolutions(
-    session: Session, store: ObjectStore, country: str
-) -> list[dict[str, Any]]:
+def views_resolutions(session: Session, store: ObjectStore, country: str) -> list[dict[str, Any]]:
     """VIEWS forecasts whose month is entirely covered by UCDP, with their Brier score.
     Only the first month ahead of each run is scored (one forecast per month)."""
     deaths, last = monthly_deaths(store)

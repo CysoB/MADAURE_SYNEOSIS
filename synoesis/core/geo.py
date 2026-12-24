@@ -1,7 +1,7 @@
 """Country-level gazetteer (v0.1 geocoding seed, derived from APP_NEWS map_geography.py).
 
-Maps multilingual country names (EN/FR/JA) to ISO 3166-1 alpha-2 codes and centroids.
-City-level geocoding (GeoNames) arrives in R4.
+Maps country names (EN/FR/JA/AR) and main cities (`cities.txt`) to ISO 3166-1 alpha-2 codes
+and centroids. City-level geocoding uses GeoNames (`enrich/gazetteer.py`).
 """
 
 from __future__ import annotations
@@ -9,6 +9,9 @@ from __future__ import annotations
 import re
 import unicodedata
 from functools import lru_cache
+from pathlib import Path
+
+from synoesis.processing.arabic import LETTERS, has_arabic, normalize_arabic
 
 # ISO2 | lat | lon | aliases (comma separated, EN, FR, JA)
 _TABLE = """
@@ -105,10 +108,105 @@ YE|15.55|48.52|yemen,yémen,イエメン
 """
 
 
+# Arabic names, with the alternative spellings the press uses.
+_ARABIC = """
+AF|افغانستان
+DZ|الجزائر
+AR|الارجنتين
+AU|استراليا
+AT|النمسا
+BH|البحرين
+BD|بنغلادش,بنغلاديش
+BE|بلجيكا
+BJ|بنين
+BR|البرازيل
+BF|بوركينا فاسو,بوركينافاسو,بوركينا
+CM|الكاميرون
+CA|كندا
+CF|افريقيا الوسطى
+TD|تشاد
+CN|الصين
+CO|كولومبيا
+CD|الكونغو الديمقراطية,جمهورية الكونغو الديمقراطية
+CU|كوبا
+DK|الدنمارك,الدانمارك
+EG|مصر
+ER|اريتريا
+ET|اثيوبيا
+FI|فنلندا
+FR|فرنسا
+DE|المانيا
+GH|غانا
+GR|اليونان
+GN|غينيا كوناكري,غينيا
+HT|هايتي
+IN|الهند
+ID|اندونيسيا
+IR|ايران
+IQ|العراق
+IE|ايرلندا
+IL|اسرائيل
+IT|ايطاليا
+CI|ساحل العاج,كوت ديفوار
+JP|اليابان
+JO|الاردن
+KZ|كازاخستان
+KE|كينيا
+KW|الكويت
+LB|لبنان
+LY|ليبيا
+ML|مالي
+MR|موريتانيا
+MX|المكسيك
+MA|المغرب
+MZ|موزمبيق
+MM|ميانمار
+NL|هولندا
+NE|النيجر
+NG|نيجيريا
+KP|كوريا الشمالية
+NO|النرويج
+OM|سلطنة عمان
+PK|باكستان
+PS|فلسطين,قطاع غزة
+PE|البيرو
+PH|الفلبين
+PL|بولندا
+PT|البرتغال
+QA|قطر
+RO|رومانيا
+RU|روسيا
+RW|رواندا
+SA|السعودية
+SN|السنغال
+SG|سنغافورة
+SO|الصومال
+ZA|جنوب افريقيا
+KR|كوريا الجنوبية
+SS|جنوب السودان
+ES|اسبانيا
+SD|السودان
+SE|السويد
+CH|سويسرا
+SY|سوريا,سورية
+TW|تايوان
+TH|تايلاند,تايلند
+TN|تونس
+TR|تركيا
+UA|اوكرانيا
+AE|الامارات
+GB|بريطانيا,المملكة المتحدة
+US|الولايات المتحدة,امريكا,اميركا
+VE|فنزويلا
+VN|فيتنام
+YE|اليمن
+"""
+
+
 def _fold(text: str) -> str:
     """Lowercase and strip accents (applied identically to aliases and text)."""
     decomposed = unicodedata.normalize("NFKD", text.lower())
-    return "".join(c for c in decomposed if not unicodedata.combining(c))
+    return normalize_arabic("".join(c for c in decomposed if not unicodedata.combining(c)))
 
 
 def _parse() -> tuple[dict[str, tuple[float, float]], dict[str, str]]:
@@ -119,31 +217,160 @@ def _parse() -> tuple[dict[str, tuple[float, float]], dict[str, str]]:
         centroids[iso2] = (float(lat), float(lon))
         for name in names.split(","):
             aliases[_fold(name.strip())] = iso2
+    for line in _ARABIC.strip().splitlines():
+        iso2, names = line.split("|")
+        for name in names.split(","):
+            aliases[_fold(name)] = iso2
     return centroids, aliases
 
 
+def _cities() -> dict[str, str]:
+    table: dict[str, str] = {}
+    text = Path(__file__).with_name("cities.txt").read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if line and not line.startswith("#"):
+            iso2, names = line.split("|")
+            for name in names.split(","):
+                table[_fold(name)] = iso2
+    return table
+
+
 CENTROIDS, ALIASES = _parse()
+CITIES = {name: iso2 for name, iso2 in _cities().items() if name not in ALIASES}
+_PLACES = {**CITIES, **ALIASES}
+# "The Algerian press" names Algeria. "Malian" is left out: the same word means "financial".
+_ADJECTIVES = {
+    _fold(word): iso2
+    for iso2, word in (
+        pair.split("|")
+        for pair in [
+            "DZ|جزائري",
+            "MA|مغربي",
+            "TN|تونسي",
+            "LY|ليبي",
+            "MR|موريتاني",
+            "EG|مصري",
+            "SD|سوداني",
+            "SY|سوري",
+            "IQ|عراقي",
+            "YE|يمني",
+            "LB|لبناني",
+            "PS|فلسطيني",
+            "JO|أردني",
+            "SA|سعودي",
+            "AE|إماراتي",
+            "TR|تركي",
+            "IR|إيراني",
+            "IL|إسرائيلي",
+            "RU|روسي",
+            "UA|أوكراني",
+            "FR|فرنسي",
+            "GB|بريطاني",
+            "US|أمريكي",
+            "US|أميركي",
+            "CN|صيني",
+            "TD|تشادي",
+            "NG|نيجيري",
+            "NE|نيجري",
+            "SN|سنغالي",
+            "BF|بوركيني",
+        ]
+    )
+}
+# "Mali" is also "financial" or "my money": it only counts after a word that introduces a place.
+_MALI = _fold("مالي")
+_BEFORE_MALI = [
+    _fold(w)
+    for w in [
+        "في",
+        "من",
+        "الى",
+        "عن",
+        "بين",
+        "على",
+        "ضد",
+        "نحو",
+        "شمال",
+        "جنوب",
+        "شرق",
+        "غرب",
+        "وسط",
+        "دولة",
+        "جمهورية",
+        "حكومة",
+        "رئيس",
+        "جيش",
+        "سفير",
+        "وزراء",
+        "وزير",
+        "شعب",
+        "عاصمة",
+        "باماكو",
+        "و",
+        "داخل",
+        "خارج",
+        "اخبار",
+        "الوضع",
+        "حول",
+        "ان",
+    ]
+]
 
 
 @lru_cache(maxsize=1)
-def _pattern() -> re.Pattern[str]:
-    latin = sorted((a for a in ALIASES if not _is_cjk(a)), key=len, reverse=True)
-    cjk = sorted((a for a in ALIASES if _is_cjk(a)), key=len, reverse=True)
-    parts = [rf"(?<![\w-]){re.escape(a)}(?![\w-])" for a in latin]
-    parts += [re.escape(a) for a in cjk]  # no word boundaries in Japanese
-    return re.compile("|".join(parts))
+def _patterns() -> tuple[re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
+    """One pattern per script (Latin, CJK, Arabic); the longest name wins."""
+    names = sorted(_PLACES, key=len, reverse=True)
+    latin = "|".join(re.escape(n) for n in names if not _is_cjk(n) and not has_arabic(n))
+    cjk = "|".join(re.escape(n) for n in names if _is_cjk(n))  # no word boundaries
+    arabic = [n for n in names if has_arabic(n) and n != _MALI]
+    defined = "|".join(re.escape(n[2:]) for n in arabic if n.startswith("ال"))
+    plain = "|".join(re.escape(n) for n in arabic if not n.startswith("ال"))
+    before = "|".join(rf"(?<=\b{w} )" for w in _BEFORE_MALI)
+    adjectives = "|".join(sorted(_ADJECTIVES, key=len, reverse=True))
+    return (
+        re.compile(rf"(?<![\w-])(?:{latin})(?![\w-])"),
+        re.compile(cjk),
+        re.compile(
+            rf"(?<![{LETTERS}])(?:"
+            rf"[وف]?(?:[بك]?ال|لل)(?:{defined})|[وف]?[بكل]?(?:{plain})"
+            rf"|(?:{before}|^){_MALI}|[وبفل]{_MALI}"
+            rf"|(?<!اللغه )[وف]?(?:[بك]?ال|لل)?(?:{adjectives})(?:ه|ين|ون|ات|تين)?)(?![{LETTERS}])"
+        ),
+    )
 
 
 def _is_cjk(text: str) -> bool:
     return any("぀" <= c <= "鿿" for c in text)
 
 
+def _place(found: str) -> str:
+    """Country of a match, once the particles attached to an Arabic name are removed."""
+    if found in _PLACES:
+        return _PLACES[found]
+    bare = found.removeprefix("و").removeprefix("ف") if found[0] in "وف" else found
+    for candidate in (bare, bare[1:], "ال" + bare[2:], found[1:]):
+        if candidate in _PLACES:
+            return _PLACES[candidate]
+    for stem, iso2 in _ADJECTIVES.items():
+        if stem in found:
+            return iso2
+    raise KeyError(found)
+
+
 def detect_countries(text: str, limit: int = 5) -> list[str]:
     """Return ISO2 codes of countries mentioned in `text`, most frequent first."""
     counts: dict[str, int] = {}
-    for match in _pattern().finditer(_fold(text)):
-        iso2 = ALIASES[match.group(0)]
-        counts[iso2] = counts.get(iso2, 0) + 1
+    folded = _fold(text)
+    latin, cjk, arabic = _patterns()
+    for pattern in (latin, cjk, arabic):
+        if (pattern is cjk and not _is_cjk(folded)) or (
+            pattern is arabic and not has_arabic(folded)
+        ):
+            continue
+        for match in pattern.finditer(folded):
+            iso2 = _place(match.group(0))
+            counts[iso2] = counts.get(iso2, 0) + 1
     return sorted(counts, key=lambda k: -counts[k])[:limit]
 
 

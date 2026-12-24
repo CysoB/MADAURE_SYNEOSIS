@@ -1,6 +1,10 @@
 # Google News RSS par requête : couvre la presse sans flux propre (notamment algérienne).
 # Pas de conditions publiées pour l'accès automatisé : volume modéré, usage prototype.
+# Désactivé en v0.5 : robots.txt de news.google.com refuse /rss/search. La presse algérienne
+# est lue directement (press_maghreb.yaml).
 - id: gnews-algerie-fr
+  enabled: false
+  disabled_reason: blocked_by_publisher
   name: Google News - Algérie (FR)
   kind: google_news
   query: "Algérie when:1d"

@@ -32,7 +32,9 @@ def _event(entities, confirmation="single_source"):
 
 
 def _claim(event_id, entities, **extra):
-    payload = dict(id=uuid4(), event_id=event_id, entity_ids=entities, document_id=uuid4(), confidence=0.6)
+    payload = dict(
+        id=uuid4(), event_id=event_id, entity_ids=entities, document_id=uuid4(), confidence=0.6
+    )
     payload.update(extra)
     return SimpleNamespace(**payload)
 
@@ -77,8 +79,24 @@ def test_recurrent_group_needs_two_shared_events():
 
 
 def test_compare_flags_a_documentation_surge():
-    left = [{"signature": "event:1", "confidence": 0.4, "members": ["a"], "title": "un", "event_id": "1"}]
-    right = [{"signature": "event:2", "confidence": 0.4, "members": ["b"], "title": "deux", "event_id": "2"}]
+    left = [
+        {
+            "signature": "event:1",
+            "confidence": 0.4,
+            "members": ["a"],
+            "title": "un",
+            "event_id": "1",
+        }
+    ]
+    right = [
+        {
+            "signature": "event:2",
+            "confidence": 0.4,
+            "members": ["b"],
+            "title": "deux",
+            "event_id": "2",
+        }
+    ]
     result = compare_windows(left, right, left_documents=10, right_documents=20)
     assert result["appeared"][0]["title"] == "deux"
     assert result["disappeared"][0]["title"] == "un"
@@ -102,7 +120,9 @@ def test_organizer_role_requires_the_verb_and_the_name():
         object="Niamey et Ouagadougou",
         quote="Bamako accueille Niamey et Ouagadougou",
     )
-    roles = assign_roles([host.id, guest.id, other.id], [claim], {host.id: host, guest.id: guest, other.id: other})
+    roles = assign_roles(
+        [host.id, guest.id, other.id], [claim], {host.id: host, guest.id: guest, other.id: other}
+    )
     assert roles[str(host.id)]["role"] == "organizer"
     assert roles[str(host.id)]["claim_id"] == str(claim.id)
     assert "accueille" in roles[str(host.id)]["justification"]
@@ -111,15 +131,36 @@ def test_organizer_role_requires_the_verb_and_the_name():
 
 def test_signale_par_does_not_become_an_observer():
     entity = _entity("Institut")
-    claim = _claim(uuid4(), [entity.id], subject="Institut", predicate="signalé par", object="une dépêche", quote="Institut")
+    claim = _claim(
+        uuid4(),
+        [entity.id],
+        subject="Institut",
+        predicate="signalé par",
+        object="une dépêche",
+        quote="Institut",
+    )
     roles = assign_roles([entity.id], [claim], {entity.id: entity})
     assert roles[str(entity.id)]["role"] == "undetermined"
 
 
 def test_conflicting_roles_stay_undetermined():
     entity = _entity("Bamako")
-    first = _claim(uuid4(), [entity.id], subject="Bamako", predicate="accueille", object="les parties", quote="Bamako accueille")
-    second = _claim(uuid4(), [entity.id], subject="Bamako", predicate="a été sanctionné", object="par le conseil", quote="Bamako a été sanctionné")
+    first = _claim(
+        uuid4(),
+        [entity.id],
+        subject="Bamako",
+        predicate="accueille",
+        object="les parties",
+        quote="Bamako accueille",
+    )
+    second = _claim(
+        uuid4(),
+        [entity.id],
+        subject="Bamako",
+        predicate="a été sanctionné",
+        object="par le conseil",
+        quote="Bamako a été sanctionné",
+    )
     roles = assign_roles([entity.id], [first, second], {entity.id: entity})
     assert roles[str(entity.id)]["role"] == "undetermined"
     assert "différents" in roles[str(entity.id)]["justification"]
@@ -177,8 +218,26 @@ def test_group_profile_counts_distinct_events_and_sources():
         "edge_ids": ["e1", "e2"],
     }
     edges = [
-        {"id": "e1", "event_id": "ev1", "story_id": "s1", "members": ["a", "b", "c"], "category": "diplomacy", "confidence": 0.5, "valid_from": None, "document_ids": ["d1"]},
-        {"id": "e2", "event_id": "ev2", "story_id": "s2", "members": ["a", "b", "c"], "category": "diplomacy", "confidence": 0.4, "valid_from": None, "document_ids": ["d2", "d3"]},
+        {
+            "id": "e1",
+            "event_id": "ev1",
+            "story_id": "s1",
+            "members": ["a", "b", "c"],
+            "category": "diplomacy",
+            "confidence": 0.5,
+            "valid_from": None,
+            "document_ids": ["d1"],
+        },
+        {
+            "id": "e2",
+            "event_id": "ev2",
+            "story_id": "s2",
+            "members": ["a", "b", "c"],
+            "category": "diplomacy",
+            "confidence": 0.4,
+            "valid_from": None,
+            "document_ids": ["d2", "d3"],
+        },
     ]
     documents = {
         "d1": {"source_id": "monde", "origin_cluster_id": "o1", "duplicate_of": None},
@@ -215,13 +274,37 @@ def test_new_group_during_a_coverage_surge_is_not_a_formation():
 
 
 def test_role_change_needs_two_specific_roles():
-    left = [{"members": ["a"], "roles": {"a": {"role": "participant", "claim_id": "c1", "confidence": 0.5, "quote": "participe"}}}]
-    right = [{"members": ["a"], "roles": {"a": {"role": "target", "claim_id": "c2", "confidence": 0.5, "quote": "sanctionné"}}}]
+    left = [
+        {
+            "members": ["a"],
+            "roles": {
+                "a": {
+                    "role": "participant",
+                    "claim_id": "c1",
+                    "confidence": 0.5,
+                    "quote": "participe",
+                }
+            },
+        }
+    ]
+    right = [
+        {
+            "members": ["a"],
+            "roles": {
+                "a": {"role": "target", "claim_id": "c2", "confidence": 0.5, "quote": "sanctionné"}
+            },
+        }
+    ]
     changes = role_changes(left, right)
     assert changes[0]["from"] == "participant"
     assert changes[0]["to"] == "target"
     assert changes[0]["claim_id"] == "c2"
-    vague = [{"members": ["a"], "roles": {"a": {"role": "undetermined", "claim_id": "c0", "confidence": 0.2}}}]
+    vague = [
+        {
+            "members": ["a"],
+            "roles": {"a": {"role": "undetermined", "claim_id": "c0", "confidence": 0.2}},
+        }
+    ]
     assert role_changes(vague, right) == []
 
 
@@ -286,7 +369,9 @@ def test_undetermined_co_citation_is_not_an_alliance():
 
 def test_warning_and_world_war_do_not_draw_a_conflict():
     assert quote_supports_stance("Heatwave warnings have been issued", "conflict") is False
-    assert quote_supports_stance("avant le début de la première guerre mondiale", "conflict") is False
+    assert (
+        quote_supports_stance("avant le début de la première guerre mondiale", "conflict") is False
+    )
     assert quote_supports_stance("26 civils tués dans des frappes russes", "conflict") is True
     edges = [
         _edge(
@@ -302,7 +387,16 @@ def test_warning_and_world_war_do_not_draw_a_conflict():
     ]
     links = ensemble_links(
         edges,
-        [{"source": "au", "target": "vic", "stance": "conflict", "confidence": 0.7, "quote": "Heatwave warnings have been issued", "claim_id": "c"}],
+        [
+            {
+                "source": "au",
+                "target": "vic",
+                "stance": "conflict",
+                "confidence": 0.7,
+                "quote": "Heatwave warnings have been issued",
+                "claim_id": "c",
+            }
+        ],
     )
     assert links["entity_links"] == []
 
@@ -322,11 +416,22 @@ def test_supported_stance_stays_an_inference_between_entities():
     ]
     links = ensemble_links(
         edges,
-        [{"source": "ua", "target": "kyiv", "stance": "conflict", "confidence": 0.7, "quote": "frappes sur la ville", "claim_id": "c2"}],
+        [
+            {
+                "source": "ua",
+                "target": "kyiv",
+                "stance": "conflict",
+                "confidence": 0.7,
+                "quote": "frappes sur la ville",
+                "claim_id": "c2",
+            }
+        ],
     )
     assert links["entity_links"][0]["label"] == "Indice : conflit"
     assert "attestée" in links["entity_links"][0]["reading"]
-    country = next(item for item in links["country_links"] if {item["a"], item["b"]} == {"RU", "UA"})
+    country = next(
+        item for item in links["country_links"] if {item["a"], item["b"]} == {"RU", "UA"}
+    )
     assert country["label"] == "Militaire"
     assert "conflict" not in country["stances"]
 
@@ -346,7 +451,16 @@ def test_alliance_cue_between_two_countries_is_labeled_alliance():
     ]
     links = ensemble_links(
         edges,
-        [{"source": "fr", "target": "de", "stance": "ally", "confidence": 0.65, "quote": "une alliance défensive", "claim_id": "c3"}],
+        [
+            {
+                "source": "fr",
+                "target": "de",
+                "stance": "ally",
+                "confidence": 0.65,
+                "quote": "une alliance défensive",
+                "claim_id": "c3",
+            }
+        ],
     )
     link = links["country_links"][0]
     assert link["label"] == "Alliance"

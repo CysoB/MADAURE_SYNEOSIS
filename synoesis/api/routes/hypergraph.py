@@ -25,11 +25,28 @@ from synoesis.analysis.hypergraph import (
 )
 from synoesis.core.db import session_scope
 from synoesis.core.geo import country_from_name
-from synoesis.core.models import Claim, Document, Entity, EventCorrelation, FactionHypothesis, Hyperedge, Relation
+from synoesis.core.models import (
+    Claim,
+    Document,
+    Entity,
+    EventCorrelation,
+    FactionHypothesis,
+    Hyperedge,
+    Relation,
+)
 
 router = APIRouter(tags=["hypergraph"])
 FLOOR = datetime(2026, 9, 1, tzinfo=UTC)
-SPECIFIC = {"principal", "organizer", "participant", "institution", "party", "mediator", "target", "observer"}
+SPECIFIC = {
+    "principal",
+    "organizer",
+    "participant",
+    "institution",
+    "party",
+    "mediator",
+    "target",
+    "observer",
+}
 
 
 def _parse(value: str | None, default: datetime) -> datetime:
@@ -138,18 +155,23 @@ def _named(items: list, names: dict[str, str], limit: int = 8) -> list[dict]:
         member_ids = [str(member) for member in item.get("members") or []]
         packed.append(
             {
-                "label": item.get("label") or ", ".join(names.get(member, member) for member in member_ids[:4]),
+                "label": item.get("label")
+                or ", ".join(names.get(member, member) for member in member_ids[:4]),
                 "kind": item.get("kind"),
                 "change": item.get("change"),
                 "story_count": item.get("story_count"),
                 "before_stories": item.get("before_stories"),
                 "after_stories": item.get("after_stories"),
-                "members": [{"id": member, "name": names.get(member, member)} for member in member_ids[:8]],
+                "members": [
+                    {"id": member, "name": names.get(member, member)} for member in member_ids[:8]
+                ],
                 "members_added": [
-                    {"id": member, "name": names.get(member, member)} for member in (item.get("members_added") or [])[:8]
+                    {"id": member, "name": names.get(member, member)}
+                    for member in (item.get("members_added") or [])[:8]
                 ],
                 "members_removed": [
-                    {"id": member, "name": names.get(member, member)} for member in (item.get("members_removed") or [])[:8]
+                    {"id": member, "name": names.get(member, member)}
+                    for member in (item.get("members_removed") or [])[:8]
                 ],
                 "parts": item.get("parts") or [],
                 "not_a_faction": True,
@@ -172,7 +194,9 @@ def _pack(
     member_ids = {uuid.UUID(node) for edge in analysis for node in edge["members"]}
     entities = {
         item.id: item
-        for item in session.scalars(select(Entity).where(Entity.id.in_(member_ids or {uuid.uuid4()})))
+        for item in session.scalars(
+            select(Entity).where(Entity.id.in_(member_ids or {uuid.uuid4()}))
+        )
     }
     claim_ids = {node for row in rows for node in (row.claim_ids or [])[:6]}
     claims = {
@@ -288,7 +312,9 @@ def _pack(
         )
         groups.append(profile)
     structural = []
-    for row in session.scalars(select(FactionHypothesis).where(FactionHypothesis.recorded_to.is_(None)).limit(8)):
+    for row in session.scalars(
+        select(FactionHypothesis).where(FactionHypothesis.recorded_to.is_(None)).limit(8)
+    ):
         structural.append(
             {
                 "id": str(row.id),
@@ -305,7 +331,9 @@ def _pack(
     if not edges:
         limits.append("Aucune interaction collective à trois entités ou plus dans ce filtre.")
     elif specific_roles == 0:
-        limits.append("Aucune assertion de ce filtre ne justifie un rôle plus précis que la mention ou l'indéterminé.")
+        limits.append(
+            "Aucune assertion de ce filtre ne justifie un rôle plus précis que la mention ou l'indéterminé."
+        )
     visible = {member["id"] for edge in edges for member in edge["members"]}
     stance_rows = []
     if visible:
@@ -322,7 +350,9 @@ def _pack(
     stance_claim_ids = {claim_id for row in stance_rows for claim_id in (row.claim_ids or [])[:1]}
     stance_claims = {
         item.id: item
-        for item in session.scalars(select(Claim).where(Claim.id.in_(stance_claim_ids or {uuid.uuid4()})))
+        for item in session.scalars(
+            select(Claim).where(Claim.id.in_(stance_claim_ids or {uuid.uuid4()}))
+        )
     }
     stances = []
     for row in stance_rows:
@@ -349,9 +379,13 @@ def _pack(
         for member in edge["members"]:
             member["home"] = linked["homes"].get(member["id"])
     if edges and not linked["country_links"]:
-        limits.append("Aucune hyperarête de ce filtre ne cite deux pays à la fois. Les cercles restent séparés.")
+        limits.append(
+            "Aucune hyperarête de ce filtre ne cite deux pays à la fois. Les cercles restent séparés."
+        )
     if edges and not linked["entity_links"]:
-        limits.append("Aucune posture dont la citation porte encore l'indice n'est tracée entre les entités de ce filtre.")
+        limits.append(
+            "Aucune posture dont la citation porte encore l'indice n'est tracée entre les entités de ce filtre."
+        )
     bridges = bridge_actors(groups, memberships)
     several = members_in_several_groups(groups)
     frequent = frequent_actors(plain)
@@ -371,9 +405,15 @@ def _pack(
         "groups": groups,
         "group_reason": found["reason"],
         "bridges": [{"id": item, "name": names.get(item, item)} for item in bridges],
-        "members_in_several_groups": [{"id": item, "name": names.get(item, item)} for item in several],
+        "members_in_several_groups": [
+            {"id": item, "name": names.get(item, item)} for item in several
+        ],
         "frequent_actors": [
-            {"id": item["id"], "name": names.get(item["id"], item["id"]), "hyperedges": item["hyperedges"]}
+            {
+                "id": item["id"],
+                "name": names.get(item["id"], item["id"]),
+                "hyperedges": item["hyperedges"],
+            }
             for item in frequent
         ],
         "centrality_note": "Être souvent cité n'est pas une importance stratégique.",
@@ -398,7 +438,9 @@ def hypergraph(
     end = _parse(date_to, datetime.now(UTC))
     with session_scope(readonly=True) as session:
         rows = _rows(session, start, end)
-        return _pack(rows, session, country, category, entity_type, interaction_type, min_confidence)
+        return _pack(
+            rows, session, country, category, entity_type, interaction_type, min_confidence
+        )
 
 
 @router.post("/hypergraph/rebuild")
@@ -434,7 +476,14 @@ def compare(
         changes["role_changes"] = role_changes(left, right)
         changes["rising"] = rising_actors(left, right)
         needed = set(result["members_added"] + result["members_removed"])
-        for bucket in ("formed", "possible_coverage", "disappeared", "apparent_disappearance", "strengthened", "weakened"):
+        for bucket in (
+            "formed",
+            "possible_coverage",
+            "disappeared",
+            "apparent_disappearance",
+            "strengthened",
+            "weakened",
+        ):
             for item in changes[bucket]:
                 needed.update(str(member) for member in item.get("members") or [])
         for item in changes["composition"]:
@@ -444,10 +493,20 @@ def compare(
             needed.add(item["id"])
         names = {
             str(item.id): item.name
-            for item in session.scalars(select(Entity).where(Entity.id.in_({uuid.UUID(item) for item in needed if _uuid_ok(item)} or {uuid.uuid4()})))
+            for item in session.scalars(
+                select(Entity).where(
+                    Entity.id.in_(
+                        {uuid.UUID(item) for item in needed if _uuid_ok(item)} or {uuid.uuid4()}
+                    )
+                )
+            )
         }
-    result["members_added"] = [{"id": item, "name": names.get(item, item)} for item in result["members_added"][:12]]
-    result["members_removed"] = [{"id": item, "name": names.get(item, item)} for item in result["members_removed"][:12]]
+    result["members_added"] = [
+        {"id": item, "name": names.get(item, item)} for item in result["members_added"][:12]
+    ]
+    result["members_removed"] = [
+        {"id": item, "name": names.get(item, item)} for item in result["members_removed"][:12]
+    ]
     for key in ("appeared", "disappeared", "strengthened", "weakened"):
         result[key] = [
             {"title": item["title"], "event_id": item["event_id"], "confidence": item["confidence"]}
@@ -470,7 +529,9 @@ def compare(
     result["role_changes"] = [
         {**item, "name": names.get(item["id"], item["id"])} for item in changes["role_changes"][:12]
     ]
-    result["rising"] = [{**item, "name": names.get(item["id"], item["id"])} for item in changes["rising"][:12]]
+    result["rising"] = [
+        {**item, "name": names.get(item["id"], item["id"])} for item in changes["rising"][:12]
+    ]
     return result
 
 
@@ -486,7 +547,9 @@ def _window_groups(session, edges: list[dict]) -> list[dict]:
     memberships = [(edge["id"], set(edge["members"])) for edge in edges]
     story_of = {edge["id"]: edge["story_id"] for edge in edges}
     found = recurrent_groups(memberships, story_of)
-    document_ids = {uuid.UUID(item) for edge in edges for item in edge["document_ids"] if _uuid_ok(item)}
+    document_ids = {
+        uuid.UUID(item) for edge in edges for item in edge["document_ids"] if _uuid_ok(item)
+    }
     documents = _documents(session, document_ids)
     profiles = []
     for group in found["groups"]:

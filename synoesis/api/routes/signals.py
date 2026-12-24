@@ -229,7 +229,12 @@ def map_signals(zoom: float = Query(2.0, ge=0, le=22)) -> dict[str, Any]:
                         },
                     }
                 )
-    return {"type": "FeatureCollection", "features": features, "tracks": tracks, "total": len(features)}
+    return {
+        "type": "FeatureCollection",
+        "features": features,
+        "tracks": tracks,
+        "total": len(features),
+    }
 
 
 def _aircraft_rank(rows: list[Signal]) -> tuple[int, int, float]:
@@ -255,7 +260,16 @@ def _merged_attributes(rows: list[Signal]) -> dict[str, Any]:
             if value not in (None, "") or key not in merged:
                 merged[key] = value
     latest = rows[-1].attributes or {}
-    for key in ("callsign", "squawk", "spi", "ship_type", "name", "flight_type", "summary", "origin_country"):
+    for key in (
+        "callsign",
+        "squawk",
+        "spi",
+        "ship_type",
+        "name",
+        "flight_type",
+        "summary",
+        "origin_country",
+    ):
         if key in latest:
             merged[key] = latest.get(key)
     return merged

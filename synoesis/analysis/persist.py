@@ -29,7 +29,9 @@ def stance_decision(current: str | None, new: str) -> str:
     return "version"
 
 
-def eligible_pairs(observations: list[tuple[str, str, str, str]]) -> dict[tuple[str, str, str], set[str]]:
+def eligible_pairs(
+    observations: list[tuple[str, str, str, str]],
+) -> dict[tuple[str, str, str], set[str]]:
     """`(document_id, left, right, label)` -> pairs seen in two or more documents."""
     docs: dict[tuple[str, str, str], set[str]] = defaultdict(set)
     for document_id, left, right, label in observations:
@@ -128,7 +130,9 @@ def materialize_stances(session: Session, limit: int = 2000) -> dict[str, int]:
 
 def _kind(label: str, texts: list[str]) -> str:
     blob = " ".join(texts).lower()
-    if label in {"ally", "partner"} and any(word in blob for word in ("alliance", "traité", "traite", "treaty")):
+    if label in {"ally", "partner"} and any(
+        word in blob for word in ("alliance", "traité", "traite", "treaty")
+    ):
         return "official_alliance"
     if label in {"ally", "partner"}:
         return "coalition"
@@ -139,7 +143,15 @@ def _kind(label: str, texts: list[str]) -> str:
 
 def materialize_factions(session: Session) -> dict[str, int]:
     rows = session.execute(
-        select(Claim.id, Claim.document_id, Claim.entity_ids, Claim.text, Claim.quote, Claim.event_id, Claim.time_from)
+        select(
+            Claim.id,
+            Claim.document_id,
+            Claim.entity_ids,
+            Claim.text,
+            Claim.quote,
+            Claim.event_id,
+            Claim.time_from,
+        )
         .join(Document, Document.id == Claim.document_id)
         .where(Claim.entity_ids.is_not(None))
         .order_by(Claim.extracted_at.desc())
@@ -177,7 +189,7 @@ def materialize_factions(session: Session) -> dict[str, int]:
         if ra != rb:
             parent[(label, rb)] = ra
     grouped: dict[tuple[str, str], set[str]] = defaultdict(set)
-    for (left, right, label) in kept:
+    for left, right, label in kept:
         root = find(label, left)
         grouped[(label, root)].update({left, right})
     now = datetime.now(UTC)

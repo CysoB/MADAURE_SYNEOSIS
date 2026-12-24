@@ -4,10 +4,13 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from synoesis.agents.schemas import ClaimRating
 from synoesis.analysis.admiralty import confidence, effective_reliability
+from synoesis.analysis.classifier import decide
+from synoesis.analysis.taxonomy import Category
 from synoesis.api.queries import EVENT_LAT, EVENT_LON, EventFilters, event_out, event_ref_date
 from synoesis.api.schemas import (
     ClaimOut,
@@ -154,3 +157,23 @@ def get_event(event_id: str) -> EventDetail:
             entities=entities,
             history=history,
         )
+
+
+class CategoryDecision(BaseModel):
+    category: Category | None = None  # None validates the current one
+
+
+@router.post("/events/{event_id}/category")
+def decide_category(event_id: str, decision: CategoryDecision) -> EventOut:
+    """Analyst's decision: final for this event, and one more example for the classifier."""
+    key = _uuid(event_id)
+    with session_scope() as session:
+        event = session.get(Event, key)
+        if event is None:
+            raise HTTPException(404, "unknown event")
+        decide(session, event, decision.category or event.category)
+        session.flush()
+        ev, lat, lon = session.execute(
+            select(Event, EVENT_LAT, EVENT_LON).where(Event.id == key)
+        ).one()
+        return event_out(ev, lat, lon)

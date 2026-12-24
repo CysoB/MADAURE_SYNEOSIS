@@ -45,6 +45,7 @@ def test_signal_anomaly_never_confirms_an_event() -> None:
 def test_ntfy_uses_urgent_priority_and_never_logs_topic(caplog: object) -> None:
     settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
+        ntfy_enabled=True,
         ntfy_topic="secret-topic-do-not-log",
         ntfy_base_url="https://ntfy.test",
         env="test",

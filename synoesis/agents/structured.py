@@ -29,7 +29,11 @@ TOP_KEYS = {"answer", "claims", "missing_information", "sources"}
 
 def _errors(exc: ValidationError) -> list[dict[str, Any]]:
     return [
-        {"loc": [str(part) for part in err.get("loc", ())], "type": err.get("type"), "msg": err.get("msg")}
+        {
+            "loc": [str(part) for part in err.get("loc", ())],
+            "type": err.get("type"),
+            "msg": err.get("msg"),
+        }
         for err in exc.errors()
     ]
 
@@ -55,7 +59,10 @@ def repair_payload(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
                 continue
             item = dict(claim)
             if "chunk_ids" not in item:
-                alias = next((item.get(name) for name in CLAIM_ALIASES if isinstance(item.get(name), str)), None)
+                alias = next(
+                    (item.get(name) for name in CLAIM_ALIASES if isinstance(item.get(name), str)),
+                    None,
+                )
                 if alias:
                     item["chunk_ids"] = [alias]
                     repairs.append("claims.chunk_ids")

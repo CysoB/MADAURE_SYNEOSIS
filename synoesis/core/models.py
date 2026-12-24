@@ -86,6 +86,10 @@ class Source(Base):
         JSONB, default=dict, server_default="{}"
     )
     reliability_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Who controls the outlet (see `ingest/core/ownership.py`), then the sourced facts of its
+    # sheet: {field: {value, evidence}}. Written from documents, never by a model.
+    ownership: Mapped[str | None] = mapped_column(String(24))
+    profile: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     status: Mapped[str] = mapped_column(String(16), default="probation", index=True)
     fetch_state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -301,6 +305,13 @@ class Event(Base):
     lexical_category: Mapped[str | None] = mapped_column(String(64))
     # automatic | validated | uncertain
     category_status: Mapped[str] = mapped_column(String(16), default="automatic")
+    # Who chose `category`: "local-classifier", "lexical", an LLM name or "analyst".
+    category_model: Mapped[str | None] = mapped_column(String(128))
+    category_version: Mapped[str | None] = mapped_column(String(64))
+    category_confidence: Mapped[float | None] = mapped_column(Float)
+    # Correspondence with the PLOVER and ACLED ontologies (None: no equivalent type).
+    plover_type: Mapped[str | None] = mapped_column(String(16))
+    acled_type: Mapped[str | None] = mapped_column(String(48))
     title: Mapped[str] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
     geom: Mapped[Any] = mapped_column(Geometry("GEOMETRY", srid=4326), nullable=True)
@@ -635,6 +646,10 @@ class Investigation(Base):
     partial: Mapped[bool] = mapped_column(Boolean, default=False)
     tokens: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text)
+    # Key judgements, probabilities, confidence, indicators and gaps.
+    assessment: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # Evidence x hypotheses matrix; the analyst may edit its cells.
+    ach: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
@@ -808,16 +823,26 @@ class EventCorrelation(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
     signature: Mapped[str] = mapped_column(String(200))
     kind: Mapped[str] = mapped_column(String(32), index=True)
-    left_event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
-    right_event_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("events.id", ondelete="CASCADE"), index=True)
+    left_event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), index=True
+    )
+    right_event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), index=True
+    )
     confidence: Mapped[float] = mapped_column(Float)
     explanation: Mapped[str] = mapped_column(Text)
-    shared_entity_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    shared_entity_ids: Mapped[list[uuid.UUID]] = mapped_column(
+        ARRAY(UUID(as_uuid=True)), default=list
+    )
     source_ids: Mapped[list[str]] = mapped_column(ARRAY(String(64)), default=list)
     claim_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
-    epistemic_status: Mapped[EpistemicStatus] = mapped_column(epistemic_enum, default=EpistemicStatus.inference)
+    epistemic_status: Mapped[EpistemicStatus] = mapped_column(
+        epistemic_enum, default=EpistemicStatus.inference
+    )
     method: Mapped[str] = mapped_column(String(64), default="correlate-v1")
-    recorded_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    recorded_from: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
     recorded_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
@@ -936,4 +961,155 @@ class ExternalForecast(Base):
         UniqueConstraint(
             "provider", "run_id", "country_code", "target_month", name="uq_external_forecast"
         ),
+    )
+
+
+# --- v0.5: LLM capacity, local classifier, source profiles, living documents --------------
+
+
+class LLMModelState(Base):
+    """Quota of one model as its own response headers give it, kept across restarts."""
+
+    __tablename__ = "llm_model_state"
+
+    provider: Mapped[str] = mapped_column(String(32), primary_key=True)
+    model: Mapped[str] = mapped_column(String(128), primary_key=True)
+    available: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    limit_requests: Mapped[int | None] = mapped_column(Integer)
+    remaining_requests: Mapped[int | None] = mapped_column(Integer)
+    reset_requests_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    limit_tokens: Mapped[int | None] = mapped_column(Integer)
+    remaining_tokens: Mapped[int | None] = mapped_column(Integer)
+    reset_tokens_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paused_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class LLMTask(Base):
+    """Background work that needs a model. A refusal puts the task back, never closes it."""
+
+    __tablename__ = "llm_tasks"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    ref: Mapped[str] = mapped_column(String(128))
+    priority: Mapped[int] = mapped_column(SmallInteger)
+    status: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    last_error: Mapped[str | None] = mapped_column(Text)
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_llm_tasks_next", "status", "priority", "id"),
+        Index(
+            "uq_llm_tasks_open",
+            "kind",
+            "ref",
+            unique=True,
+            postgresql_where="status IN ('pending', 'running')",
+        ),
+    )
+
+
+class EventLabel(Base):
+    """Training label of the local classifier: an analyst's decision or a distilled LLM one."""
+
+    __tablename__ = "event_labels"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    event_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("events.id", ondelete="SET NULL"), index=True
+    )
+    text: Mapped[str] = mapped_column(Text)
+    text_sha256: Mapped[str] = mapped_column(String(64))
+    language: Mapped[str | None] = mapped_column(String(8))
+    category: Mapped[str] = mapped_column(String(64))
+    previous_category: Mapped[str | None] = mapped_column(String(64))
+    label_source: Mapped[str] = mapped_column(String(16))  # analyst | llm
+    model: Mapped[str | None] = mapped_column(String(128))
+    model_version: Mapped[str | None] = mapped_column(String(64))
+    actor: Mapped[str | None] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (UniqueConstraint("text_sha256", "label_source", name="uq_event_label_text"),)
+
+
+class ClassifierVersion(Base):
+    __tablename__ = "classifier_versions"
+
+    version: Mapped[str] = mapped_column(String(64), primary_key=True)
+    embedding_model: Mapped[str] = mapped_column(String(128))
+    weights: Mapped[bytes] = mapped_column(LargeBinary)  # numpy .npz, no pickled object
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    active: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EntityAlias(Base):
+    """Name of an entity in another language or script, matched after normalization."""
+
+    __tablename__ = "entity_aliases"
+
+    entity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True
+    )
+    alias_norm: Mapped[str] = mapped_column(String(200), primary_key=True, index=True)
+    alias: Mapped[str] = mapped_column(Text)
+    language: Mapped[str | None] = mapped_column(String(8))
+    origin: Mapped[str] = mapped_column(String(16))  # wikidata | translit
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SourceProfileChange(Base):
+    __tablename__ = "source_profile_history"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    source_id: Mapped[str] = mapped_column(ForeignKey("sources.id", ondelete="CASCADE"), index=True)
+    field: Mapped[str] = mapped_column(String(32))
+    old_value: Mapped[str | None] = mapped_column(Text)
+    new_value: Mapped[str | None] = mapped_column(Text)
+    evidence: Mapped[str | None] = mapped_column(Text)
+    actor: Mapped[str] = mapped_column(String(128))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WatchlistBrief(Base):
+    """Living brief of a watchlist: one row per version, never overwritten."""
+
+    __tablename__ = "watchlist_briefs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    watchlist_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("watchlists.id", ondelete="CASCADE"))
+    version: Mapped[int] = mapped_column(Integer)
+    signature: Mapped[str] = mapped_column(String(64))  # events and claims it was built from
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    model: Mapped[str | None] = mapped_column(String(128))
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint("watchlist_id", "version", name="uq_watchlist_brief_version"),
+    )
+
+
+class EventCoverage(Base):
+    """Cached coverage comparison, recomputed when the claims of the event change."""
+
+    __tablename__ = "event_coverage"
+
+    event_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), primary_key=True
+    )
+    signature: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
     )

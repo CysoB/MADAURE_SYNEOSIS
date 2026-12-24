@@ -19,6 +19,7 @@ from synoesis.core.config import Settings
 from synoesis.core.metrics import OUTBOX_PROCESSED
 from synoesis.core.models import Chunk, Document, Source
 from synoesis.core.outbox import DOCUMENT_INDEXED, OutboxEvent, enqueue
+from synoesis.processing.arabic import search_text
 
 log = logging.getLogger(__name__)
 
@@ -92,6 +93,7 @@ class SqlChunkReader:
                 {
                     **base,
                     "text": c.text,
+                    SEARCH_FIELD: search_text(f"{document.title}\n{c.text}"),
                     "ordinal": c.ordinal,
                     "injection_suspected": document.injection_suspected or c.injection_suspected,
                 },
@@ -109,7 +111,13 @@ def all_indexable_chunk_ids(session: Session) -> dict[str, str]:
 
 # --- Weaviate side ----------------------------------------------------------------------
 
-_TEXT = [("text", Tokenization.WORD), ("title", Tokenization.WORD)]
+# Normalized Arabic (empty for the other languages): BM25 then ignores spelling variants.
+SEARCH_FIELD = "search_ar"
+_TEXT = [
+    ("text", Tokenization.WORD),
+    ("title", Tokenization.WORD),
+    (SEARCH_FIELD, Tokenization.WORD),
+]
 _KEYWORDS = [
     "document_id",
     "url",
@@ -132,6 +140,11 @@ def connect_weaviate(settings: Settings) -> weaviate.WeaviateClient:
 
 def ensure_collection(client: weaviate.WeaviateClient, name: str) -> None:
     if client.collections.exists(name):
+        collection = client.collections.get(name)
+        if SEARCH_FIELD not in {p.name for p in collection.config.get().properties}:
+            collection.config.add_property(
+                Property(name=SEARCH_FIELD, data_type=DataType.TEXT, tokenization=Tokenization.WORD)
+            )
         return
     properties = [Property(name=n, data_type=DataType.TEXT, tokenization=t) for n, t in _TEXT]
     properties += [

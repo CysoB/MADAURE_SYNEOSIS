@@ -79,7 +79,9 @@ def _reliability_counts(session: Session) -> dict[str, tuple[int, int]]:
 
 
 def _quotas(session: Session, rows: list[Source]) -> dict[str, QuotaState]:
-    sheets = {r.id: (r.quota_value, r.quota_period) for r in rows if r.quota_value and r.quota_period}
+    sheets = {
+        r.id: (r.quota_value, r.quota_period) for r in rows if r.quota_value and r.quota_period
+    }
     return quota_states(session, sheets)  # type: ignore[arg-type]
 
 

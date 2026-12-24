@@ -52,7 +52,14 @@ def matches_watchlist(
     entity_hit = bool(watched) and bool(watched & {str(item) for item in (entity_ids or [])})
     category_hit = bool(watchlist.categories) and category in watchlist.categories
     geo_configured = bool(watchlist.countries or watchlist.bbox or watchlist.zones)
-    logic = next((rule for rule in (getattr(watchlist, "rules", None) or []) if rule.get("op") in {"and", "or"}), None)
+    logic = next(
+        (
+            rule
+            for rule in (getattr(watchlist, "rules", None) or [])
+            if rule.get("op") in {"and", "or"}
+        ),
+        None,
+    )
     if logic:
         checks = {
             "country": bool(watchlist.countries) and country in (watchlist.countries or []),

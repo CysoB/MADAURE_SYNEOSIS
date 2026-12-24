@@ -64,7 +64,10 @@ def _scenario_out(session: Session, row: Scenario) -> ScenarioOut:
     middle = None if low is None or high is None else (low + high) / 2
     out.term = band_term(low, high)
     # Also applied on display: older rows were stored before this control existed.
-    out.title, out.narrative = enforce_terms(row.title, middle), enforce_terms(row.narrative, middle)
+    out.title, out.narrative = (
+        enforce_terms(row.title, middle),
+        enforce_terms(row.narrative, middle),
+    )
     ids = [i.removeprefix("event:") for i in row.evidence_ids or [] if i.startswith("event:")]
     found = session.execute(
         select(
@@ -139,7 +142,11 @@ def followed_indicators() -> list[dict[str, Any]]:
             if marker in seen:
                 continue
             seen.add(marker)
-            scenario = scenarios.get(__import__("uuid").UUID(rule["scenario_id"])) if rule.get("scenario_id") else None
+            scenario = (
+                scenarios.get(__import__("uuid").UUID(rule["scenario_id"]))
+                if rule.get("scenario_id")
+                else None
+            )
             index = int(rule.get("indicator_index") or 0)
             current = None
             if scenario and index < len(scenario.indicators or []):
@@ -152,8 +159,12 @@ def followed_indicators() -> list[dict[str, Any]]:
                     "title": scenario.title if scenario else None,
                     "indicator_index": index,
                     "indicator": current or rule.get("indicator"),
-                    "probability_low": scenario.probability_low if scenario else rule.get("probability_low"),
-                    "probability_high": scenario.probability_high if scenario else rule.get("probability_high"),
+                    "probability_low": scenario.probability_low
+                    if scenario
+                    else rule.get("probability_low"),
+                    "probability_high": scenario.probability_high
+                    if scenario
+                    else rule.get("probability_high"),
                     "changed": bool(
                         scenario
                         and (
@@ -167,7 +178,9 @@ def followed_indicators() -> list[dict[str, Any]]:
 
 
 @router.delete("/{scenario_id}/watch")
-def unfollow_indicator(scenario_id: uuid.UUID, watchlist_id: uuid.UUID, indicator_index: int = 0) -> dict[str, Any]:
+def unfollow_indicator(
+    scenario_id: uuid.UUID, watchlist_id: uuid.UUID, indicator_index: int = 0
+) -> dict[str, Any]:
     with session_scope() as session:
         watchlist = session.get(Watchlist, watchlist_id)
         if watchlist is None:
@@ -199,9 +212,9 @@ def check_followed() -> dict[str, Any]:
                 scenario = session.get(Scenario, uuid.UUID(rule["scenario_id"]))
                 if scenario is None:
                     continue
-                if scenario.probability_low == rule.get("probability_low") and scenario.probability_high == rule.get(
-                    "probability_high"
-                ):
+                if scenario.probability_low == rule.get(
+                    "probability_low"
+                ) and scenario.probability_high == rule.get("probability_high"):
                     continue
                 session.add(
                     Alert(
@@ -212,7 +225,10 @@ def check_followed() -> dict[str, Any]:
                         group_key=f"scenario:{scenario.id}",
                         title=f"Indicateur suivi modifié : {scenario.title}",
                         body="La fourchette de probabilité du scénario a changé depuis le suivi.",
-                        payload={"scenario_id": str(scenario.id), "reason": "changement de probabilité"},
+                        payload={
+                            "scenario_id": str(scenario.id),
+                            "reason": "changement de probabilité",
+                        },
                         status="new",
                     )
                 )
@@ -227,11 +243,10 @@ def check_followed() -> dict[str, Any]:
 def scenario_map() -> dict[str, Any]:
     """Zones named by stored scenarios. Exposure stays a hypothesis."""
     with session_scope(readonly=True) as session:
-        rows = list(session.scalars(select(Scenario).order_by(Scenario.created_at.desc()).limit(40)))
-        events = {
-            str(row.id): row
-            for row in session.scalars(select(Event).limit(400))
-        }
+        rows = list(
+            session.scalars(select(Scenario).order_by(Scenario.created_at.desc()).limit(40))
+        )
+        events = {str(row.id): row for row in session.scalars(select(Event).limit(400))}
     zones = []
     arcs = []
     for scenario in rows:

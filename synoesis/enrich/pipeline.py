@@ -21,7 +21,7 @@ from typing import Any
 
 from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import Point
-from sqlalchemy import Select, delete, func, select
+from sqlalchemy import Select, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from synoesis.analysis.admiralty import grade_claims
@@ -42,6 +42,7 @@ from synoesis.enrich.claims import (
     PROMPT_VERSION,
     ChunkInput,
     ClaimExtractor,
+    ExtractionResult,
     ValidClaim,
     extractor_of,
 )
@@ -75,7 +76,15 @@ def fingerprint(step: str, document: Document) -> str:
 
 def step_done(session: Session, document: Document, step: str) -> bool:
     row = session.get(ProcessingStep, (document.id, step))
-    return row is not None and row.fingerprint == fingerprint(step, document)
+    if row is None or row.fingerprint != fingerprint(step, document):
+        return False
+    return not refused_by_provider(row.detail)
+
+
+def refused_by_provider(detail: dict[str, Any] | None) -> bool:
+    """Until v0.4 a refused call closed the document for good. Such a mark means "not read
+    yet": the document can be extracted again without deleting anything."""
+    return str((detail or {}).get("rejected") or "").startswith("groq:")
 
 
 def mark_step(session: Session, document: Document, step: str, **detail: Any) -> None:
@@ -145,6 +154,8 @@ class EnrichStats:
     deferred: int = 0  # provider unavailable: still pending, not rejected
     cached: int = 0
     rejected: int = 0
+    calls: int = 0  # extraction calls (one call may read several short documents)
+    irrelevant: int = 0  # set aside before any call, with the reason on the step
     translations: int = 0
     errors: list[str] = field(default_factory=list)
 
@@ -189,6 +200,17 @@ class Enricher:
         self._entities.clear()  # ORM objects never cross sessions
         if self.s.ner is None or step_done(session, document, "entities"):
             return
+        # Read again: its previous mentions leave the counters before the new ones come in.
+        for entity_id, count in session.execute(
+            select(Mention.entity_id, func.count())
+            .where(Mention.document_id == document.id, Mention.entity_id.is_not(None))
+            .group_by(Mention.entity_id)
+        ).all():
+            session.execute(
+                update(Entity)
+                .where(Entity.id == entity_id)
+                .values(mention_count=func.greatest(0, Entity.mention_count - count))
+            )
         session.execute(delete(Mention).where(Mention.document_id == document.id))
         linker = self.s.linker(session)
         geocoder = self.s.geocoder(session)
@@ -310,9 +332,18 @@ class Enricher:
             return max(candidates, key=lambda p: PRECISION_RANK.get(p.precision, 0))
         return country_point(document.countries[0]) if document.countries else None
 
+    def claim_chunks(self, document: Document) -> list[ChunkInput]:
+        return [ChunkInput(str(c.id), c.text) for c in document.chunks[:MAX_CHUNKS_FOR_CLAIMS]]
+
     def enrich_claims(
-        self, session: Session, document: Document, stats: EnrichStats, tokens_left: int
+        self,
+        session: Session,
+        document: Document,
+        stats: EnrichStats,
+        tokens_left: int,
+        extracted: ExtractionResult | None = None,
     ) -> list[Claim]:
+        """`extracted` comes from a batched call; without it the document is read alone."""
         self._entities.clear()
         if step_done(session, document, "claims"):
             return []
@@ -320,11 +351,11 @@ class Enricher:
             valid = [self._structured_claim(document)]
             model = "structured"
         else:
-            chunks = [
-                ChunkInput(str(c.id), c.text) for c in document.chunks[:MAX_CHUNKS_FOR_CLAIMS]
-            ]
-            budget = Budget(max_tokens=min(8000, tokens_left), max_calls=1, max_seconds=90)
-            result = self.s.extractor.extract(session, document.title, chunks, budget)
+            result = extracted
+            if result is None:
+                chunks = self.claim_chunks(document)
+                budget = Budget(max_tokens=min(8000, tokens_left), max_calls=1, max_seconds=90)
+                result = self.s.extractor.extract(session, document.title, chunks, budget)
             stats.cached += int(result.cached)
             stats.claims_dropped += len(result.dropped)
             if result.rejected:

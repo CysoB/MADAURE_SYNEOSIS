@@ -12,7 +12,9 @@ Reliability = Literal["A", "B", "C", "D", "E", "F"]
 FulltextPolicy = Literal["allowed", "metadata_only", "none"]
 ConnectorType = Literal["rss_sitemap", "rest_api", "websocket", "bulk_file", "imap", "html_scrape"]
 QuotaPeriod = Literal["10min", "hour", "day", "month"]
-AuthType = Literal["none", "api_key", "token_header", "oauth2_client_credentials", "appname", "password"]
+AuthType = Literal[
+    "none", "api_key", "token_header", "oauth2_client_credentials", "appname", "password"
+]
 RightsPolicy = Literal["full_text", "excerpt_link"]
 SourceKind = Literal["agence", "officiel", "média", "ONG", "réseau social", "capteur"]
 

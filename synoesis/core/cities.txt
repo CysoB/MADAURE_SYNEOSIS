@@ -1,0 +1,89 @@
+# Cities used to find the country of a text. Names from GeoNames (CC BY 4.0), normalized;
+# common words and names shared by two countries were left out.
+AE|ابو ظبي,ابوظبي,دبي,abou dhabi,abu dhabi,dubai
+AF|كابل,كابول,kabul
+AR|بوينس ايرس,بوينوس ايرس,بوينوس ايريس,بيونس ايرس,buenos aires
+AT|فيينا,vienna,vienne
+AU|كانبرا,كينبرا,canberra
+BD|داكا,دكا,dhaka
+BE|بروكسل,brussels,bruxelles
+BF|بانفورا,بوبو ديولاسو,بوبوديولاسو,جيبو,كودوغو,واغادوغو,واهيغويا,banfora,bobo-dioulasso,djibo,koudougou,ouagadougou,ouahigouya,saaba
+BH|المنامه,manama
+BJ|بورتو نوفو,porto-novo
+BR|برازيليا,براسيليا,بيرازيليا,brasilia
+CA|اتاوا,اوتاوا,ottawa
+CD|كنشاسا,كينشاسا,kinshasa
+CF|bangui
+CI|ياموسسوكرو,ياموسوكرو,يوموسوكرو,yamoussoukro
+CM|ياوندي,يايونده,yaounde
+CN|بكين,بيكين,beijing,pekin
+CO|بوجوتا,بوغوتا,bogota
+CU|هافانا,هاوانا,havana
+DE|برلين,berlin
+DK|كوبنهاغن,copenhagen,copenhague
+DZ|ولايه بشار,ولايه الوادي,ادرار,الاغواط,البليده,الجزاير العاصمه,الجزاير مدينه,الجلفه,الرويبه,الشلف,المديه,المسيله,اورليانفيل,باب الزوار,باتنه,بجايه,برج الكيفان,برج باجي مختار,برج بوعريريج,بسكره,بو سعاده,بوسعاده,تبسه,تقرت,تلمسان,تمنراست,تندوف,توقرت,تيارت,تيزي وزو,جيجل,خنشله,ستيف,سطف,سطيف,سكيكده,سوق اهراس,سيدي بلعباس,عنابه,عين صالح,غردايه,غليزان,فيليبفيل,قالمه,قسنطينه,مدينه الجزاير,مستاغانم,مستغانم,مسكره,وادي سوف,ورقله,ولايه الجلفه,ولايه باتنه,ولايه بسكره,ولايه سطيف,ولايه سعيده,ولايه سيدي بلعباس,ولايه غردايه,ولايه غليزان,ولايه وهران,وهران,ain beida,alger,algiers,annaba,bab ezzouar,baraki,batna,bechar,bejaia,biskra,blida,bordj bou arreridj,bordj el kiffan,bou saada,chlef,constantine,djelfa,el achir,el eulma,el oued,ghardaia,guelma,jijel,khenchela,laghouat,m'sila,mostaganem,oran,ouargla,relizane,rouiba,setif,sidi bel abbes,skikda,souk ahras,tebessa,tiaret,tizi ouzou,tlemcen,touggourt
+EG|اسوان,اسيوط,الاسكندريه,الاسماعيليه,الاقصر,الجيزه,الزقازيق,السويس,الفيوم,القاهره,المحله الكبري,بور سعيد,بورسعيد,سيناء,شبرا الخيمه,محافظه الفيوم,مدينه الاسماعيليه,مصر الجديده,al fayyum,al khusus,al mahallah al kubra,al mansurah,alexandria,assiut,aswan,cairo,heliopolis,ismailia,kom ombo,le caire,luxor,madinat an nasr,port said,shubra al khaymah,tanta,zagazig
+ER|اسمارا,اسمره,asmara
+ES|مادريد,مدريد,madrid
+ET|اديس ابابا,addis ababa,addis-abeba
+FI|هلسنكي,هلسينكي,هيلسينكي,helsinki
+FR|باريس,paris
+GB|لاندان,لندن,لوندون,london,londres
+GH|اكرا,accra
+GN|conakry
+GR|اثينا,athenes,athens
+HT|بورت او برانس,port-au-prince
+ID|جاكارتا,جكارتا,jakarta
+IE|دبلن,دوبلين,dublin
+IL|تل ابيب
+IN|دلهي الجديده,نيودلهي,new delhi
+IQ|ابو غريب,اربيل,البصره,السليمانيه,الموصل,الموصل الجديده,الناصريه,النجف,النجف الاشرف,بغداد,كربلا,كربلاء,كربلاء المقدسه,كركوك,مدينه الصدر,abu al-kahsib,abu ghurayb,al hillah,al mawsil al jadidah,bagdad,baghdad,basrah,bassora,erbil,karbala,kirkuk,mossoul,mosul,najaf,nasiriyah,sadr city,sulaymaniyah
+IR|تهران,تهرون,طهران,teheran,tehran
+IT|روما,rome
+JO|amman
+JP|توكيو,طوكيو,tokyo
+KE|نايروبي,نيروبي,nairobi
+KP|بيونغيانغ,pyongyang
+KR|سيول,seoul
+KW|مدينه الكويت,kuwait city
+KZ|استانا,استانه,اسطانا,نورسلطان,نورسولتان,ياستانا,astana
+LB|بيروت,beirut,beyrouth
+LY|مدينه الزاويه,اجدابيا,العجيلات,الكفره,بنغازي,ترابلس,جنزور,درنه,زليتن,سبها,سبهه,سرت,شعبيه اجدابيا,شعبيه سبها,شعبيه سرت,طبرق,طرابلس,غدامس,مصراته,ajdabiya,al ajaylat,al jumayl,al khums,az zawiyah,benghazi,darnah,janzur,misrata,misratah,qasr bin ghashir,sabha,sirte,syrte,tobruk,tripoli,zawiya,zliten
+MA|مدينه العيون,مدينه وجده,اسفي,اغادير,اكادير,الحسيمه,الداخله,الدار البيضاء,الرباط,الرشيديه,العرايش,القنيطره,المحمديه,الناظور,الهراويين,بركان,بني ملال,تطوان,خريبكه,خنيفره,دارالبيضا,سطات,طنجه,فاس,كازابلانكا,كاسابلانكا,كنيترا,مراكش,مكناس,واد زم,وادي زم,وجده انجاد,وجده انكاد,agadir,ait melloul,al fqih ben calah,al hoceima,beni mellal,berkane,berrechid,bouskoura,casablanca,dar bouazza,dchira el jihadia,el jadida,el kelaa des srarhna,errachidia,fes,fes al bali,guelmim,inezgane,kenitra,khemisset,khenifra,khouribga,ksar el kebir,laayoune,larache,marrakech,marrakesh,meknes,mohammedia,nador,oued zem,oujda,rabat,sale al jadida,sidi slimane,tanger,tangier,taourirt,temara,tetouan
+ML|باماكو,تمبكتو,سيغو,سيكاسو,غاو,كيدال,مبتي,موبتي,ميناكا,bamako,gao,kalaban-koro,kayes,kidal,koutiala,menaka,mopti,segou,sikasso,timbuktu,tombouctou
+MM|nay pyi taw
+MR|النعمه,نواديبو,نواذيبو,نواكشوت,نواكشوط,nouadhibou,nouakchott
+MX|مدينه مكسيكو,مكزيكو,مكزيكوسيتي,mexico city
+MZ|مابوتو,maputo
+NE|ارليت,اغاديز,اغاديس,تاهوا,تيلابيري,ديفا,زندر,زيندر,نيامي,agadez,arlit,diffa,maradi,niamey,tahoua,tillaberi,zinder
+NG|ابوجا,abuja
+NL|امستردام,amsterdam
+NO|اسلو,اوسلو,يوسلو,oslo
+OM|مسقط,mascate,muscat
+PH|مانيل,مانيلا,manila
+PK|اسلام اباد,islamabad
+PL|وارسو,ورشو,varsovie,warsaw
+PS|الضفه الغربيه,القدس الشرقيه,جنين,خان يونس,رفح,غزه,نابلس,cisjordanie,east jerusalem,jerusalem-est,khan younes,khan younis,rafah
+PT|لشبونه,ليسابون,ليسبون,lisbon,lisbonne
+QA|الدوحه
+RO|بخارست,بوخارست,bucharest
+RU|ماسكو,مسكو,موسكو,moscou,moscow
+RW|كيغالي,kigali
+SA|مدينه جده,الرياض,djeddah,riyad,riyadh
+SD|الخرطوم,الخرطوم بحري,الفاشر,القضارف,ام درمان,بور سودان,بورتسودان,خارطوم,كسلا,نيالا,نياله,al qadarif,el fasher,el obeid,kassala,khartoum,khartoum north,nyala,omdurman,port sudan
+SE|استكهلم,ستوكهولم,stockholm
+SN|داكار,dakar,pikine,touba
+SO|مقديشو,مقديشيو,موغاديشو,موقاديشو,mogadiscio,mogadishu
+SS|جوبا
+SY|ادلب,الحسكه,الرقه,السويداء,اللاذقيه,ترطوس,حلب,حمص,درعا,دمشق,طرطوس,مدينه حمص,al hasakah,alep,aleppo,ar raqqah,damas,damascus,hamah,homs,latakia,tartus
+TD|ابشي,ابيشي,انجامنا,انجامينا,انجمينا,سارح,ماوندو,موندو,مووندوو,نجامينا,نجمينا,abeche,moundou,n'djamena,ndjamena
+TH|بانكوك,بنكاك,bangkok
+TN|تطاوين,مدنين,جندوبه,الكاف,اريانه,الحمامات,القصرين,القيروان,بن قردان,بنزرت,توونس,سوسه,سيدي بوزيد,صفاقس,قابس,ولايه قابس,aryanah,bizerte,el mourouj,gabes,hammamet,kairouan,sakiet ed daier,sakiet ez zit,sfax,sidi husayn,sousse,sukrah,tataouine,tunis
+TR|انقره,انكارا,ankara
+TW|تايبيه,taipei
+UA|كييف,kiev
+US|واشنطن,washington
+VE|كاراكاس,كراكس,caracas
+VN|خانوي,هانوي,hanoi
+YE|الحديده,المكلا,تعز,صنعاء,عدن,مارب,aden,al hudaydah,hodeida,mukalla,sanaa,taiz
+ZA|بريتوريا,pretoria

@@ -13,7 +13,11 @@ STANCES = ("ally", "partner", "neutral", "rival", "hostile", "conflict")
 
 _CUES: tuple[tuple[str, str, float], ...] = (
     (r"\b(guerre|war|frappes|airstrike|combat|invasion|bombard)\w*", "conflict", 0.7),
-    (r"\b(hostile|ennemi|enemy|condamne|condemns|sanction|rupture|menace|threat)\w*", "hostile", 0.6),
+    (
+        r"\b(hostile|ennemi|enemy|condamne|condemns|sanction|rupture|menace|threat)\w*",
+        "hostile",
+        0.6,
+    ),
     (r"\b(alli[ée]s?|allies|alliance|soutien militaire)\b", "ally", 0.65),
     (r"\b(partenariat|partnership|coop[ée]ration|accord|treaty|agreement)\b", "partner", 0.55),
     (r"\b(rival|concurrent|competition)\w*", "rival", 0.5),

@@ -45,7 +45,9 @@ class RateLimitPacer:
         max_wait_s: float = 90.0,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        on_headers: Callable[[str, Mapping[str, str]], None] | None = None,
     ) -> None:
+        self.on_headers = on_headers
         self.min_tokens = min_tokens
         self.max_wait_s = max_wait_s
         self.clock = clock
@@ -55,6 +57,8 @@ class RateLimitPacer:
         self.waited_s = 0.0
 
     def observe(self, model: str, headers: Mapping[str, str]) -> None:
+        if self.on_headers:
+            self.on_headers(model, headers)
         if "x-ratelimit-remaining-tokens" not in headers:
             return
         now = self.clock()

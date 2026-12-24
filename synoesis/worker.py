@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import signal
 import threading
+from collections.abc import Callable
 from functools import partial
 from typing import Any
 
@@ -98,12 +99,48 @@ def sync_graph(settings: Settings) -> None:
         driver.close()
 
 
+# Models, NLI and pg_dump never run side by side: the machine has little memory to spare.
+_heavy = threading.Lock()
+
+
+def heavy(name: str, job: Callable[[], object]) -> Callable[[], None]:
+    """One heavy job at a time. A job that finds the place taken waits for its turn."""
+
+    def run() -> None:
+        with _heavy:
+            log.info("%s: %s", name, job())
+
+    return run
+
+
+def living_briefs(settings: Settings) -> int:
+    from synoesis.briefs.living import enqueue_changed
+
+    with session_scope() as session:
+        return enqueue_changed(session, settings)
+
+
+def scheduled_backup(settings: Settings) -> str:
+    from synoesis.maintenance import dump_database
+
+    return dump_database(settings).name
+
+
+def check_llm(settings: Settings) -> dict[str, bool]:
+    from synoesis.llm.provider import check_models
+
+    return check_models(settings)
+
+
 def daily_brief(settings: Settings) -> None:
     from synoesis.api.deps import light_verifier
     from synoesis.briefs.daily import regenerate
     from synoesis.llm.provider import build_provider
+    from synoesis.llm.queue import BRIEF
+    from synoesis.llm.quota import llm_priority
     from synoesis.llm.usage import sql_recorder
 
+    llm_priority.set(BRIEF)
     brief = regenerate(settings, build_provider(settings, sql_recorder()), light_verifier())
     log.info("daily brief: %s fact(s)", len(brief.facts) if brief else "already running")
 
@@ -127,7 +164,22 @@ def main(settings: Settings | None = None) -> None:
     )
     if settings.enrich_interval_s > 0:
         scheduler.schedule_interval(
-            "enrich", settings.enrich_interval_s, partial(enrich_once, settings), immediate=False
+            "enrich",
+            settings.enrich_interval_s,
+            heavy("enrich", partial(enrich_once, settings)),
+            immediate=False,
+        )
+        scheduler.schedule_interval(
+            "living-briefs", 600, lambda: log.info("living briefs: %s", living_briefs(settings))
+        )
+    scheduler.schedule_interval(
+        "llm-models", 24 * 3600, lambda: log.info("models served: %s", check_llm(settings))
+    )
+    if settings.backup_interval_s > 0:
+        scheduler.schedule_interval(
+            "backup",
+            settings.backup_interval_s,
+            heavy("backup", partial(scheduled_backup, settings)),
         )
     if settings.graph_backend == "neo4j":
         scheduler.schedule_interval("graph-outbox", 30, partial(sync_graph, settings))
@@ -156,7 +208,10 @@ def main(settings: Settings | None = None) -> None:
         )
     if settings.brief_interval_s > 0:
         scheduler.schedule_interval(
-            "daily-brief", settings.brief_interval_s, partial(daily_brief, settings), immediate=False
+            "daily-brief",
+            settings.brief_interval_s,
+            heavy("daily brief", partial(daily_brief, settings)),
+            immediate=False,
         )
     scheduler.schedule_interval(
         "signals",

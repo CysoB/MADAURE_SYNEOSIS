@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from collections import defaultdict
 from datetime import UTC, datetime
 
 import networkx as nx
@@ -55,7 +54,11 @@ def detect(edges: list[tuple[str, str, float, str, str | None]]) -> dict:
     parts = nx.community.louvain_communities(graph, weight="weight", seed=7)
     modularity = float(nx.community.modularity(graph, parts, weight="weight"))
     if modularity < MIN_MODULARITY:
-        return {"groups": [], "modularity": round(modularity, 3), "reason": "modularité insuffisante"}
+        return {
+            "groups": [],
+            "modularity": round(modularity, 3),
+            "reason": "modularité insuffisante",
+        }
     groups = []
     for members in parts:
         if len(members) < 3:
@@ -66,7 +69,10 @@ def detect(edges: list[tuple[str, str, float, str, str | None]]) -> dict:
         density = internal / possible if possible else 0.0
         if internal < 2 or density < 0.2:
             continue
-        if not any(kind == "stance" and left in members and right in members for left, right, _weight, kind, _label in edges):
+        if not any(
+            kind == "stance" and left in members and right in members
+            for left, right, _weight, kind, _label in edges
+        ):
             continue
         degree = dict(subgraph.degree())
         central = sorted(degree, key=degree.get, reverse=True)[:3]
@@ -95,7 +101,11 @@ def detect(edges: list[tuple[str, str, float, str, str | None]]) -> dict:
             }
         )
     if not groups:
-        return {"groups": [], "modularity": round(modularity, 3), "reason": "aucune communauté assez dense"}
+        return {
+            "groups": [],
+            "modularity": round(modularity, 3),
+            "reason": "aucune communauté assez dense",
+        }
     return {"groups": groups, "modularity": round(modularity, 3), "reason": ""}
 
 
@@ -137,7 +147,9 @@ def materialize_communities(session: Session) -> dict[str, int | float | str]:
         signature = f"community:{digest}"
         seen.add(signature)
         members = set(group["members"])
-        if previous and not any(len(members & old) / len(members | old) >= 0.5 for old in previous.values()):
+        if previous and not any(
+            len(members & old) / len(members | old) >= 0.5 for old in previous.values()
+        ):
             evolved += 1
         claim_ids: list[uuid.UUID] = []
         for row in rows:

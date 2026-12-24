@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
-from datetime import UTC, datetime
 from pathlib import Path
 
 import typer
@@ -26,36 +24,126 @@ console = Console()
 
 @app.command()
 def backup() -> None:
-    """pg_dump of the project database into var/backups/ (custom format)."""
-    from synoesis.core.config import get_settings
-    from synoesis.maintenance import BACKUP_DIR
+    """pg_dump of the project database into var/backups/ (custom format). A manual dump is
+    never removed by the rotation."""
+    from synoesis.maintenance import dump_database
+
+    target = dump_database(get_settings(), prefix="synoesis-")
+    console.print(f"backup: {target} ({target.stat().st_size // 1024} KiB)")
+
+
+@app.command("replay")
+def replay_command(
+    source: str = typer.Option(..., help="Source id"),
+    since: str = typer.Option(..., help="Collection date, YYYY-MM-DD"),
+    steps: str = typer.Option("normalize", help="Comma separated: normalize, entities, claims"),
+) -> None:
+    """Rebuild the documents of a source from its raw zone, without collecting again."""
+    from synoesis.core.storage import MinioObjectStore
+    from synoesis.ingest.core.runner import build_services
+    from synoesis.ingest.replay import parse_since, replay
+    from synoesis.projections.weaviate_sync import drain_outbox
 
     settings = get_settings()
-    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-    target = BACKUP_DIR / f"synoesis-{datetime.now(UTC):%Y%m%d-%H%M%S}.dump"
-    user = settings.database_url.split("://", 1)[1].split(":", 1)[0]
-    database = settings.database_url.rsplit("/", 1)[-1]
-    with target.open("wb") as out:
-        subprocess.run(
-            [
-                "docker",
-                "compose",
-                "exec",
-                "-T",
-                "postgres",
-                "pg_dump",
-                "-U",
-                user,
-                "-d",
-                database,
-                "-Fc",
-                "-Z",
-                "6",
-            ],
-            stdout=out,
-            check=True,
-        )
-    console.print(f"backup: {target} ({target.stat().st_size // 1024} KiB)")
+    store = MinioObjectStore(settings)
+    services = build_services(settings, store)
+    wanted = tuple(x.strip() for x in steps.split(",") if x.strip())
+    stats = replay(settings, store, services.processor, source, parse_since(since), wanted)
+    drain_outbox(settings)
+    console.print({**vars(stats), "documents": len(stats.documents)})
+    if {"entities", "claims"} & set(wanted):
+        console.print("reopened steps run with the next `synoesis-enrich run`")
+
+
+llm_app = typer.Typer(help="Model quotas and background queue", no_args_is_help=True)
+app.add_typer(llm_app, name="llm")
+
+
+@llm_app.command("models")
+def llm_models() -> None:
+    """Which configured models the provider serves."""
+    from synoesis.llm.provider import check_models
+
+    console.print(check_models(get_settings()))
+
+
+@llm_app.command("backlog")
+def llm_backlog() -> None:
+    """Queue the documents that refused calls had closed (priority 4, any age)."""
+    from synoesis.core.db import session_scope
+    from synoesis.enrich.backlog import enqueue_backlog
+
+    with session_scope() as session:
+        console.print(enqueue_backlog(session))
+
+
+@llm_app.command("status")
+def llm_status() -> None:
+    from synoesis.core.db import session_scope
+    from synoesis.enrich.backlog import progress
+    from synoesis.llm.queue import queue_state
+
+    with session_scope(readonly=True) as session:
+        for row in queue_state(session):
+            console.print(row)
+        console.print({"backlog": progress(session)})
+
+
+@llm_app.command("simulate")
+def llm_simulate(documents: int = typer.Option(250, help="Documents collected in the day")) -> None:
+    """Virtual day of flow against the quotas (no model call)."""
+    from synoesis.llm.simulate import Flow, simulate_day
+
+    console.print(simulate_day(get_settings(), Flow(documents=documents)))
+
+
+@llm_app.command("run")
+def llm_run(
+    minutes: float = typer.Option(10.0),
+    kinds: str = typer.Option("", help="Comma separated task kinds (all by default)"),
+) -> None:
+    """Work through the queue now, within the quota reserves."""
+    from synoesis.enrich.pipeline import Enricher, EnrichStats
+    from synoesis.enrich.runner import build_enrich_services, queue_handlers
+    from synoesis.enrich.tasks import batch_sizes
+    from synoesis.llm.queue import run_queue
+
+    settings = get_settings()
+    services = build_enrich_services(settings)
+    stats = EnrichStats()
+    handlers = queue_handlers(settings, Enricher(services), stats, services.extractor.provider)
+    if kinds:
+        handlers = {k: handlers[k] for k in kinds.split(",")}
+    done = run_queue(handlers, minutes * 60, batch_sizes(settings))
+    console.print(vars(done))
+    console.print({k: v for k, v in vars(stats).items() if v})
+
+
+classifier_app = typer.Typer(help="Local event classifier", no_args_is_help=True)
+app.add_typer(classifier_app, name="classifier")
+
+
+@classifier_app.command("label")
+def classifier_label(limit: int = typer.Option(300, help="Documents to label")) -> None:
+    """Queue documents for distillation (priority 5), balanced between languages."""
+    from synoesis.analysis.classifier import queue_training_documents
+    from synoesis.core.db import session_scope
+
+    with session_scope() as session:
+        console.print(f"{queue_training_documents(session, limit)} document(s) queued")
+
+
+@classifier_app.command("train")
+def classifier_train() -> None:
+    """Train, cross-validate and activate a new version. The `events` bench is excluded."""
+    from synoesis.analysis.classifier import train
+    from synoesis.core.db import session_scope
+    from synoesis.processing.embeddings import embedder_from_settings
+
+    settings = get_settings()
+    with session_scope() as session:
+        result = train(session, settings, embedder_from_settings(settings))
+    console.print({k: v for k, v in result.items() if k != "confusion"})
 
 
 @app.command("purge-fake")
@@ -93,13 +181,18 @@ def fix_entities() -> None:
 
 
 @app.command("reclassify")
-def reclassify_command(limit: int = typer.Option(0, help="0 means every event not yet on taxonomy-v2")) -> None:
-    """Assign the current taxonomy. The previous category is kept on the event and in its history."""
+def reclassify_command(limit: int = typer.Option(0, help="0 means every event")) -> None:
+    """Classify the stored events again with the local model. The previous category stays in
+    the event history, and an analyst's decision is never replaced."""
     from synoesis.analysis.reclassify import reclassify_events
     from synoesis.core.db import session_scope
+    from synoesis.processing.embeddings import embedder_from_settings
 
+    settings = get_settings()
     with session_scope() as session:
-        stats = reclassify_events(session, None if limit == 0 else limit)
+        stats = reclassify_events(
+            session, settings, embedder_from_settings(settings), limit or None
+        )
     console.print(stats)
 
 
@@ -155,12 +248,13 @@ def translate_missing_command(
     lang: str = typer.Option("fr"),
 ) -> None:
     """Translate documents that have no cached translation. Cached rows are skipped."""
+    from sqlalchemy import select
+
     from synoesis.analysis.translate import cached_translation, ensure_translation
     from synoesis.core.db import session_scope
     from synoesis.core.models import Document
     from synoesis.llm.budgets import BudgetExceeded
     from synoesis.llm.provider import LLMError
-    from sqlalchemy import select
 
     settings = get_settings()
     done = skipped = errors = 0

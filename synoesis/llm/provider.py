@@ -7,6 +7,7 @@ import logging
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from langchain_core.language_models import BaseChatModel
@@ -24,6 +25,7 @@ from synoesis.core.telemetry import (
     get_tracer,
 )
 from synoesis.llm.budgets import Budget, BudgetExceeded, CircuitBreaker
+from synoesis.llm.quota import QuotaBook, SqlStateStore
 from synoesis.llm.ratelimit import RateLimitPacer
 from synoesis.llm.usage import UsageRecord, UsageRecorder, is_rate_limit
 
@@ -41,6 +43,14 @@ class InvalidOutput(LLMError):
 
 class ProviderUnavailable(LLMError):
     """Quota, network or open circuit: the same request may work later."""
+
+    def __init__(self, message: str, retry_at: datetime | None = None) -> None:
+        super().__init__(message)
+        self.retry_at = retry_at
+
+
+class QuotaExhausted(ProviderUnavailable):
+    """Every model able to do this task is paused or kept for more urgent work."""
 
 
 @dataclass
@@ -73,6 +83,19 @@ class LLMProvider(Protocol):
         ...
 
 
+def retry_after(exc: BaseException) -> float:
+    """Seconds asked by a 429 (60 when the response does not say)."""
+    from synoesis.llm.ratelimit import parse_duration
+
+    headers = getattr(getattr(exc, "response", None), "headers", None) or {}
+    return parse_duration(headers.get("retry-after")) or 60.0
+
+
+def _expected_tokens(system: str, user: str) -> int:
+    """Rough size of a call, answer included, bounded by the smallest window seen (8 000)."""
+    return min(7000, (len(system) + len(user)) // 3 + 1200)
+
+
 def _usage_of(message: Any) -> tuple[int, int]:
     usage = getattr(message, "usage_metadata", None) or {}
     return int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
@@ -90,7 +113,11 @@ class LangChainProvider:
         factory: Callable[[str, float], BaseChatModel],
         recorder: UsageRecorder | None = None,
         pacer: RateLimitPacer | None = None,
+        routes: dict[str, list[str]] | None = None,
+        quota: QuotaBook | None = None,
     ) -> None:
+        self.routes = routes or {}
+        self.quota = quota
         self.name = name
         self.models = models
         self.factory = factory
@@ -124,11 +151,37 @@ class LangChainProvider:
                 )
             )
 
+    def candidates(self, purpose: str, tier: ModelTier) -> list[str]:
+        """Models allowed for a task, in order: its own route, then its family's ("t2" for
+        "t2.research"), then the tier. The question never has a say in it."""
+        route = self.routes.get(purpose) or self.routes.get(purpose.split(".")[0])
+        return list(dict.fromkeys(route or [self.models[tier]]))
+
+    def _pick(self, purpose: str, tier: ModelTier) -> list[str]:
+        """Candidates that may be called now; raises when all of them must wait."""
+        models = self.candidates(purpose, tier)
+        if self.quota is None:
+            return models
+        waits = {m: self.quota.ready_at(m) for m in models}
+        ready = [m for m, at in waits.items() if at is None]
+        if not ready:
+            soonest = min(at for at in waits.values() if at is not None)
+            raise QuotaExhausted(
+                f"{self.name}: quota reserved or spent for {purpose}, "
+                f"next try {soonest:%Y-%m-%d %H:%M} UTC",
+                soonest,
+            )
+        return ready
+
     def _failed(self, model: str, purpose: str, started: float, exc: Exception) -> LLMError:
         status = "rate_limited" if is_rate_limit(exc) else "error"
         if status == "rate_limited":
             LLM_RATE_LIMITED.labels(self.name).inc()
         self._record(model, purpose, (0, 0), started, status, error=type(exc).__name__)
+        if status == "rate_limited":
+            seconds = retry_after(exc)
+            until = self.quota.pause(model, seconds, "HTTP 429") if self.quota else None
+            return QuotaExhausted(f"{self.name} rate_limited: {model}", until)
         return LLMError(f"{self.name} {status}: {type(exc).__name__}")
 
     def generate[T: BaseModel](
@@ -141,9 +194,20 @@ class LangChainProvider:
         purpose: str = "qa",
     ) -> LLMResult[T]:
         budget.check()
-        model = self.models[tier]
+        last: QuotaExhausted | None = None
+        for model in self._pick(purpose, tier):
+            try:
+                return self._generate(model, system, user, schema, budget, purpose)
+            except QuotaExhausted as exc:
+                last = exc  # this model is paused: the next one of the route may answer
+        assert last is not None
+        raise last
+
+    def _generate[T: BaseModel](
+        self, model: str, system: str, user: str, schema: type[T], budget: Budget, purpose: str
+    ) -> LLMResult[T]:
         if self.pacer:
-            self.pacer.wait(model)
+            self.pacer.wait(model, _expected_tokens(system, user))
         chat = self.factory(model, budget.remaining_seconds).with_structured_output(
             schema, method="json_schema", include_raw=True
         )
@@ -161,7 +225,9 @@ class LangChainProvider:
             span.set_attribute(GEN_AI_OUTPUT_TOKENS, tokens[1])
         budget.record(*tokens)
         parsed = result.get("parsed")
-        if (result.get("parsing_error") or not isinstance(parsed, schema)) and schema.__name__ == "LLMAnswer":
+        if (
+            result.get("parsing_error") or not isinstance(parsed, schema)
+        ) and schema.__name__ == "LLMAnswer":
             raw = result.get("raw")
             content = getattr(raw, "content", "") if raw is not None else ""
             if isinstance(content, str) and content.strip():
@@ -169,7 +235,11 @@ class LangChainProvider:
 
                 repaired, trace = parse_answer(content)
                 if repaired is not None:
-                    log.info("structured output repaired purpose=%s repair=%s", purpose, trace.get("repair"))
+                    log.info(
+                        "structured output repaired purpose=%s repair=%s",
+                        purpose,
+                        trace.get("repair"),
+                    )
                     parsed = repaired
         if result.get("parsing_error") and not isinstance(parsed, schema):
             self._record(model, purpose, tokens, started, "error", error="invalid output")
@@ -184,9 +254,26 @@ class LangChainProvider:
         self, system: str, user: str, tier: ModelTier, budget: Budget, purpose: str = "qa"
     ) -> Iterator[str]:
         budget.check()
-        model = self.models[tier]
+        emitted = False
+        last: QuotaExhausted | None = None
+        for model in self._pick(purpose, tier):
+            try:
+                for text in self._stream(model, system, user, budget, purpose):
+                    emitted = True
+                    yield text
+                return
+            except QuotaExhausted as exc:
+                if emitted:  # tokens already sent cannot be taken back
+                    raise
+                last = exc
+        assert last is not None
+        raise last
+
+    def _stream(
+        self, model: str, system: str, user: str, budget: Budget, purpose: str
+    ) -> Iterator[str]:
         if self.pacer:
-            self.pacer.wait(model)
+            self.pacer.wait(model, _expected_tokens(system, user))
         chat = self.factory(model, budget.remaining_seconds).bind(
             response_format={"type": "json_object"}
         )
@@ -226,14 +313,21 @@ class FallbackProvider:
     ) -> Iterator[str]:
         """Streams from the first provider whose breaker is closed (no mid-stream fallback:
         tokens already sent to the client cannot be taken back)."""
-        for provider in self.providers:
+        for i, provider in enumerate(self.providers):
             breaker = self.breakers[provider.name]
             if breaker.is_open:
                 continue
+            emitted = False
             try:
-                yield from provider.stream_text(system, user, tier, budget, purpose)
+                for text in provider.stream_text(system, user, tier, budget, purpose):
+                    emitted = True
+                    yield text
             except BudgetExceeded:
                 raise
+            except QuotaExhausted:
+                if emitted or i == len(self.providers) - 1:
+                    raise
+                continue
             except Exception:
                 breaker.failure()
                 LLM_ERRORS.labels(provider.name).inc()
@@ -253,6 +347,7 @@ class FallbackProvider:
     ) -> LLMResult[T]:
         errors: list[str] = []
         invalid = 0
+        retry_at: datetime | None = None
         for provider in self.providers:
             breaker = self.breakers[provider.name]
             if breaker.is_open:
@@ -262,6 +357,12 @@ class FallbackProvider:
                 result = provider.generate(system, user, schema, tier, budget, purpose)
             except BudgetExceeded:
                 raise
+            except QuotaExhausted as exc:
+                # A spent quota is not a broken service: the breaker stays closed.
+                errors.append(str(exc))
+                if exc.retry_at:
+                    retry_at = min(retry_at or exc.retry_at, exc.retry_at)
+                continue
             except Exception as exc:
                 breaker.failure()
                 LLM_ERRORS.labels(provider.name).inc()
@@ -271,8 +372,10 @@ class FallbackProvider:
                 continue
             breaker.success()
             return result
-        kind = InvalidOutput if errors and invalid == len(errors) else ProviderUnavailable
-        raise kind("; ".join(errors) or "no provider configured")
+        detail = "; ".join(errors) or "no provider configured"
+        if errors and invalid == len(errors):
+            raise InvalidOutput(detail)
+        raise ProviderUnavailable(detail, retry_at)
 
 
 def _groq(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvider:
@@ -282,7 +385,8 @@ def _groq(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvid
     if not key:
         raise LLMError("GROQ_API_KEY is not set (or use LLM_PROVIDER=openai_compatible)")
 
-    pacer = RateLimitPacer()
+    quota = QuotaBook("groq", SqlStateStore(), settings.llm_reserves)
+    pacer = RateLimitPacer(on_headers=quota.observe)
     http_client = pacer.http_client()
 
     def factory(model: str, timeout: float) -> BaseChatModel:
@@ -291,7 +395,8 @@ def _groq(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvid
             api_key=key,
             temperature=0,
             timeout=timeout,
-            max_retries=settings.llm_max_retries_429,
+            # A 429 pauses the model and moves on to the next one of the route.
+            max_retries=0,
             http_client=http_client,
         )
 
@@ -299,7 +404,61 @@ def _groq(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvid
         "light": settings.llm_model_light,
         "large": settings.llm_model_heavy,
     }
-    return LangChainProvider("groq", models, factory, recorder, pacer)
+    return LangChainProvider("groq", models, factory, recorder, pacer, settings.routes(), quota)
+
+
+def check_models(settings: Settings) -> dict[str, bool]:
+    """Ask Groq which of the configured models it serves and store the answer: a model that
+    was withdrawn leaves the routes instead of failing at each call."""
+    import httpx
+
+    key = settings.groq_api_key.get_secret_value()
+    if settings.llm_provider != "groq" or not key:
+        return {}
+    wanted = {m for route in settings.routes().values() for m in route}
+    wanted |= {settings.llm_model_light, settings.llm_model_heavy}
+    response = httpx.get(
+        "https://api.groq.com/openai/v1/models",
+        headers={"Authorization": f"Bearer {key}"},
+        timeout=15,
+    )
+    response.raise_for_status()
+    served = {m["id"] for m in response.json().get("data", []) if m.get("active", True)}
+    QuotaBook("groq", SqlStateStore()).set_available(served, wanted)
+    if absent := wanted - served:
+        log.warning("models not served by Groq: %s", ", ".join(sorted(absent)))
+    return {m: m in served for m in sorted(wanted)}
+
+
+def _backup(
+    settings: Settings, recorder: UsageRecorder | None, name: str, base_url: str, model: str
+) -> LangChainProvider | None:
+    """OpenAI-compatible free service, silent until its key is in the environment."""
+    from langchain_openai import ChatOpenAI
+
+    key = getattr(settings, f"{name}_api_key")
+    if not key.get_secret_value() or not model:
+        return None
+
+    def factory(model: str, timeout: float) -> BaseChatModel:
+        return ChatOpenAI(
+            model=model,
+            base_url=base_url,
+            temperature=0,
+            api_key=key,
+            timeout=timeout,
+            max_retries=0,
+        )
+
+    quota = QuotaBook(name, SqlStateStore(), settings.llm_reserves)
+    return LangChainProvider(name, {"light": model, "large": model}, factory, recorder, quota=quota)
+
+
+BACKUPS = {
+    "cerebras": "https://api.cerebras.ai/v1",
+    "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/",
+    "openrouter": "https://openrouter.ai/api/v1",
+}
 
 
 def _openai_compatible(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvider:
@@ -344,6 +503,9 @@ def build_provider(settings: Settings, recorder: UsageRecorder | None = None) ->
         and primary.name != "openai_compatible"
     ):
         providers.append(_openai_compatible(settings, recorder))
+    for name, base_url in BACKUPS.items():
+        if extra := _backup(settings, recorder, name, base_url, getattr(settings, f"{name}_model")):
+            providers.append(extra)
     breakers = {
         p.name: CircuitBreaker(settings.breaker_failures, settings.breaker_reset_s)
         for p in providers

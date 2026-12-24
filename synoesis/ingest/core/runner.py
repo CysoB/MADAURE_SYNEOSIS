@@ -63,10 +63,15 @@ def build_services(settings: Settings, store: ObjectStore) -> IngestServices:
 
 
 def fallback_config(cfg: SourceConfig) -> SourceConfig | None:
-    """Explicit `fallback` from the registry, else Google News `site:<domain>` for web
-    sources. Same source id: items keep their provenance."""
+    """The `fallback` written in the registry, and nothing else: a publisher that refuses its
+    feed is replaced by another source, never read through an aggregator."""
     if cfg.fallback:
         return cfg.model_copy(update={**cfg.fallback, "fallback": None})
+    return None
+
+
+def google_news_config(cfg: SourceConfig) -> SourceConfig | None:
+    """Google News query used as a fallback until v0.4: only kept to replay what it stored."""
     if cfg.kind not in ("rss", "sitemap", "scrape") or cfg.url is None:
         return None
     domain = (cfg.url.host or "").removeprefix("www.")

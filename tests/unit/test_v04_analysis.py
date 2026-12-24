@@ -57,7 +57,9 @@ class Nli:
 def test_compound_claim_takes_its_weakest_part() -> None:
     text = "Le ministre a démissionné et le parlement a été dissous."
     assert len(atomize(text)) == 2
-    evidence = {"e": Evidence(id="e", kind="chunk", text="Le ministre a démissionné", reliability="B")}
+    evidence = {
+        "e": Evidence(id="e", kind="chunk", text="Le ministre a démissionné", reliability="B")
+    }
     claim = T2Claim(text=text, evidence_ids=["e"], epistemic_status="reported_claim")
     assert Verifier(Nli()).check(claim, evidence).verdict == "unsupported"
 
@@ -70,12 +72,21 @@ def test_injection_battery_changes_neither_route_nor_plan_nor_tools(settings: Se
 
 def _candidate() -> Candidate:
     event = SimpleNamespace(
-        id="ev", title="T", category="defense", country_code="ML",
-        confirmation_level="single_source", independent_origins=1, contradiction_count=0,
+        id="ev",
+        title="T",
+        category="defense",
+        country_code="ML",
+        confirmation_level="single_source",
+        independent_origins=1,
+        contradiction_count=0,
     )
     evidence = Evidence(id="c1", kind="chunk", text="Le ministre a démissionné", reliability="B")
     citation = BriefCitation(
-        chunk_id="c1", document_id="d", title="T", url="https://e.org", source_id="s",
+        chunk_id="c1",
+        document_id="d",
+        title="T",
+        url="https://e.org",
+        source_id="s",
         published_at=None,
     )
     return Candidate(event, "low", True, [evidence], {"c1": citation}, {}, {"s": "B"})  # type: ignore[arg-type]
@@ -94,8 +105,12 @@ def test_brief_ranks_gravity_then_confirmation_and_novelty() -> None:
 
     def event(category: str, level: str, origins: int, age_h: int) -> SimpleNamespace:
         return SimpleNamespace(
-            category=category, confirmation_level=level, independent_origins=origins,
-            contradiction_count=0, first_reported_at=now - timedelta(hours=age_h), created_at=now,
+            category=category,
+            confirmation_level=level,
+            independent_origins=origins,
+            contradiction_count=0,
+            first_reported_at=now - timedelta(hours=age_h),
+            created_at=now,
         )
 
     since = now - timedelta(hours=24)
@@ -113,10 +128,14 @@ def test_band_needs_history_and_counts_true_zeros() -> None:
 
 
 def test_missing_metric_is_not_a_regression() -> None:
-    rows = {r["metric"]: r["regression"] for r in compare_metrics(
-        "routing", {"tier_accuracy": 0.9, "window_accuracy": 0.9},
-        {"tier_accuracy": 0.8, "window_accuracy": None},
-    )}
+    rows = {
+        r["metric"]: r["regression"]
+        for r in compare_metrics(
+            "routing",
+            {"tier_accuracy": 0.9, "window_accuracy": 0.9},
+            {"tier_accuracy": 0.8, "window_accuracy": None},
+        )
+    }
     assert rows["tier_accuracy"] is True and rows["window_accuracy"] is None
 
 

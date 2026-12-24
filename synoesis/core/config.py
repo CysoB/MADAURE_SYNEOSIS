@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # --- Ingestion ---------------------------------------------------------------
     sources_dir: Path = PACKAGE_DIR / "ingest" / "sources"
     user_agent: str = "SynoesisBot/0.1 (+https://github.com/; non-commercial research prototype)"
-    contact_email: str = "change-me@example.org"
+    contact_email: str = ""  # optional, added to the Wikidata User-Agent
     http_timeout_s: float = 20.0
     http_connect_timeout_s: float = 8.0
     http_retries: int = 2
@@ -91,6 +91,25 @@ class Settings(BaseSettings):
     llm_model_heavy: str = Field(
         "openai/gpt-oss-120b", validation_alias=AliasChoices("LLM_MODEL_HEAVY", "GROQ_MODEL_LARGE")
     )
+    # Second free model of Groq: every model has its own daily quota, so a route that ends on
+    # another model doubles what the platform can do in a day.
+    llm_model_alt: str = "qwen/qwen3.8-27b"
+    # Task -> models to try in order ("claims", "translate", "t2"...). Empty: `routes()`.
+    llm_routes: dict[str, list[str]] = {}
+    # Share of a model's daily requests a priority must leave untouched: 1 analyst, 2 briefs,
+    # 3 new documents, 4 backlog, 5 background batches.
+    llm_reserves: dict[int, float] = {2: 0.05, 3: 0.15, 4: 0.35, 5: 0.5}
+    # Short documents sent in one extraction call, and their total length.
+    llm_batch_documents: int = Field(default=8, ge=1, le=16)
+    llm_batch_chars: int = 9000
+    llm_queue_seconds: float = 900.0  # longest run of the background queue
+    # Free backup services, silent while their key is empty.
+    cerebras_api_key: SecretStr = SecretStr("")
+    cerebras_model: str = "gpt-oss-120b"
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-2.5-flash"
+    openrouter_api_key: SecretStr = SecretStr("")
+    openrouter_model: str = "openai/gpt-oss-20b:free"
     llm_daily_token_budget: int = 2_000_000
     llm_max_retries_429: int = 3
     openai_compat_base_url: str = Field(
@@ -121,6 +140,11 @@ class Settings(BaseSettings):
     geonames_dir: Path = Path("var/geonames")
     claims_docs_per_run: int = 200
     claims_lookback_days: int = 7
+    # Local classifier: under this confidence the language model decides.
+    classifier_threshold: float = 0.55
+    # Documents the local classifier surely files here are not sent to the extraction model.
+    relevance_skip: list[str] = ["sport", "culture"]
+    relevance_threshold: float = 0.8
     event_window_hours: int = 48
     event_max_distance_km: float = 300.0
     event_match_threshold: float = 0.45
@@ -185,6 +209,15 @@ class Settings(BaseSettings):
     brief_max_facts: int = 8
     brief_interval_s: float = 6 * 3600.0  # scheduled regeneration (0 disables it)
 
+    # Living brief of a watchlist: rebuilt when its events change, at most this often.
+    living_brief_debounce_s: float = 3600.0
+    living_brief_days: int = 14
+    living_brief_max_facts: int = 10
+
+    # --- Backups (var/backups, scheduled by the worker; 0 disables them) -----------------------
+    backup_interval_s: float = 24 * 3600.0
+    backup_keep: int = 7
+
     # --- Reference forecasts (VIEWS), shown beside ours and never merged ----------------------
     views_api_url: str = "https://api.viewsforecasting.org"
     views_model: str = "fatalities003"
@@ -196,6 +229,8 @@ class Settings(BaseSettings):
     forecast_config: Path = PACKAGE_DIR / "forecast" / "questions.yaml"
 
     # --- Watchlists and alerts (R9) -------------------------------------------------------
+    # Nothing leaves the machine without this explicit consent, even with a topic.
+    ntfy_enabled: bool = False
     ntfy_base_url: str = "https://ntfy.sh"
     ntfy_topic: SecretStr = SecretStr("")
     ntfy_max_per_hour: int = 30
@@ -230,6 +265,22 @@ class Settings(BaseSettings):
     ioda_interval_s: float = 3600.0
     portwatch_url: str = "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services"
     portwatch_interval_s: float = 86400.0
+
+    def routes(self) -> dict[str, list[str]]:
+        """Models of each task. The heavy one is kept for investigations and narratives."""
+        light, alt, heavy = self.llm_model_light, self.llm_model_alt, self.llm_model_heavy
+        return {
+            "qa": [light, alt, heavy],
+            "claims": [light, alt],
+            "classify": [alt, light],
+            "translate": [alt, light],
+            "brief": [alt, light],
+            "foresight": [heavy, alt],
+            "t2": [light, alt],
+            "t2.supervisor": [heavy, alt],
+            "t2.reporter": [heavy, alt],
+            **self.llm_routes,
+        }
 
     def is_test_database(self) -> bool:
         """The fake LLM may only ever write into a database whose name says it is a test one."""

@@ -11,8 +11,8 @@ from helpers import fixture_bytes
 from synoesis.core.config import Settings
 from synoesis.signals.aisstream import AisBuffer
 from synoesis.signals.flights import describe_flight, direction_label, notable_aircraft
-from synoesis.signals.ioda import parse_series
 from synoesis.signals.importance import aircraft_importance, ship_importance
+from synoesis.signals.ioda import parse_series
 from synoesis.signals.opensky import Aircraft, TokenCache, fetch_bbox, parse_states
 from synoesis.signals.portwatch import PAGE, paginate, parse_daily
 from synoesis.signals.store import drop_vs_baseline
@@ -50,7 +50,10 @@ def test_opensky_refreshes_token_and_honours_429() -> None:
     assert plane.callsign == "DAH123"
     assert plane.squawk == "1000"
     assert plane.altitude == 10000
-    assert aircraft_importance({"squawk": "7700", "callsign": "ABC"}) == ("critical", "squawk 7700, urgence")
+    assert aircraft_importance({"squawk": "7700", "callsign": "ABC"}) == (
+        "critical",
+        "squawk 7700, urgence",
+    )
     assert aircraft_importance({"callsign": ""})[0] == "attention"
     assert aircraft_importance({"callsign": "AFR123"})[0] == "routine"
     assert aircraft_importance({"heading": 12})[0] == "routine"
@@ -111,10 +114,7 @@ def test_flight_label_and_zone_cap() -> None:
     assert "nord-est" in profile["summary"]
     assert direction_label(180) == "le sud"
     assert describe_flight("")["flight_type"] == "unknown"
-    planes = [
-        Aircraft(f"{i:06x}", "N123AB", 0, 0, 90, False, altitude=1000)
-        for i in range(40)
-    ]
+    planes = [Aircraft(f"{i:06x}", "N123AB", 0, 0, 90, False, altitude=1000) for i in range(40)]
     planes[0] = Aircraft("abc123", "AFR1", 1, 1, 90, False, altitude=11000)
     kept = notable_aircraft(planes, limit=30)
     assert len(kept) == 30

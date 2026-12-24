@@ -76,7 +76,9 @@ def materialize_correlations(session: Session) -> dict[str, int]:
     docs = {
         row.id: row
         for row in session.scalars(
-            select(Document).where(Document.id.in_({claim.document_id for claim in claims} or {uuid.uuid4()}))
+            select(Document).where(
+                Document.id.in_({claim.document_id for claim in claims} or {uuid.uuid4()})
+            )
         )
     }
     chosen: dict[str, dict] = {}
@@ -95,7 +97,11 @@ def materialize_correlations(session: Session) -> dict[str, int]:
             right_text = " ".join(claim.text or "" for claim in right_claims)
             blob = f"{left_text} {right_text}"
             causal = bool(CAUSAL.search(blob)) and bool(shared_entities or shared_docs)
-            earlier, later = (left, right) if (left.time_from or left.created_at) <= (right.time_from or right.created_at) else (right, left)
+            earlier, later = (
+                (left, right)
+                if (left.time_from or left.created_at) <= (right.time_from or right.created_at)
+                else (right, left)
+            )
             later_text = " ".join(claim.text or "" for claim in by_event.get(later.id, []))
             influence = (
                 bool(shared_entities)
@@ -125,11 +131,7 @@ def materialize_correlations(session: Session) -> dict[str, int]:
                 "thematic": round(min(0.65, similarity * 0.7), 3),
             }[kind]
             sources = sorted(
-                {
-                    docs[doc_id].source_id
-                    for doc_id in (left_docs | right_docs)
-                    if doc_id in docs
-                }
+                {docs[doc_id].source_id for doc_id in (left_docs | right_docs) if doc_id in docs}
             )
             claim_ids = [claim.id for claim in left_claims + right_claims][:12]
             explanation = {
@@ -162,7 +164,9 @@ def materialize_correlations(session: Session) -> dict[str, int]:
             )
         )
         if current is None:
-            session.add(EventCorrelation(signature=signature, method=METHOD, recorded_from=now, **payload))
+            session.add(
+                EventCorrelation(signature=signature, method=METHOD, recorded_from=now, **payload)
+            )
         else:
             for key, value in payload.items():
                 setattr(current, key, value)

@@ -78,7 +78,9 @@ def compatible(left: str, right: str) -> bool:
         return False
     folded_left, folded_right = left.casefold(), right.casefold()
     for first, second in OPPOSITES:
-        if (first in folded_left and second in folded_right) or (second in folded_left and first in folded_right):
+        if (first in folded_left and second in folded_right) or (
+            second in folded_left and first in folded_right
+        ):
             return False
     return True
 
@@ -88,7 +90,9 @@ def is_correction(question: str) -> bool:
 
 
 def cache_key(question: str, context: dict[str, Any] | None) -> str:
-    blob = json.dumps({"q": normalize(question), "c": context or {}, "v": PROMPT_VERSION}, sort_keys=True)
+    blob = json.dumps(
+        {"q": normalize(question), "c": context or {}, "v": PROMPT_VERSION}, sort_keys=True
+    )
     return PREFIX + hashlib.sha256(blob.encode()).hexdigest()
 
 
@@ -112,7 +116,9 @@ class AnswerCache:
     def _bump(self, field: str) -> None:
         self.redis.hincrby(PREFIX + "metrics", field, 1)
 
-    def lookup(self, question: str, context: dict[str, Any] | None, corpus_stamp: str) -> dict[str, Any] | None:
+    def lookup(
+        self, question: str, context: dict[str, Any] | None, corpus_stamp: str
+    ) -> dict[str, Any] | None:
         if is_correction(question):
             self._bump("correction_bypass")
             return None
@@ -169,7 +175,13 @@ class AnswerCache:
             return True
         return row.get("corpus_stamp") == corpus_stamp
 
-    def store(self, question: str, context: dict[str, Any] | None, response: dict[str, Any], corpus_stamp: str) -> None:
+    def store(
+        self,
+        question: str,
+        context: dict[str, Any] | None,
+        response: dict[str, Any],
+        corpus_stamp: str,
+    ) -> None:
         if response.get("abstained"):
             return
         row = {
@@ -187,7 +199,9 @@ class AnswerCache:
         self._bump("stored")
 
     def reject(self, question: str, cached_question: str) -> None:
-        self.redis.sadd(PREFIX + "negative", json.dumps({"asked": question, "cached": cached_question}))
+        self.redis.sadd(
+            PREFIX + "negative", json.dumps({"asked": question, "cached": cached_question})
+        )
         self.redis.delete(cache_key(question, None))
         self._bump("invalidated")
 

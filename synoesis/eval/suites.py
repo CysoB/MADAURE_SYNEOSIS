@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
+
 from synoesis.agents.router import route
 from synoesis.agents.schemas import Intent
 from synoesis.agents.t2.protocol import Evidence, T2Claim
@@ -119,7 +121,9 @@ def run_retrieval(settings: Settings, reranker: Any | None = None) -> SuiteResul
             relevant = set(item.relevant_chunk_ids)
             # At most `max_per_origin` passages of one origin can come back.
             cap = min(len(relevant), retriever.max_per_origin)
-            recalls[item.id] = min(1.0, recall_at(ranked, relevant, K) * min(len(relevant), K) / cap)
+            recalls[item.id] = min(
+                1.0, recall_at(ranked, relevant, K) * min(len(relevant), K) / cap
+            )
             gains[item.id] = min(1.0, ndcg_at(ranked, relevant, K, ideal_hits=cap))
     finally:
         retriever.reranker = previous
@@ -222,27 +226,83 @@ def run_nli(settings: Settings) -> SuiteResult:
     )
 
 
+def analyst_events() -> list[EventItem]:
+    """Decisions taken in the event sheet: the only labels of this suite a person validated."""
+    from synoesis.analysis.classifier import for_bench
+    from synoesis.core.db import session_scope
+    from synoesis.core.models import EventLabel
+
+    with session_scope(readonly=True) as session:
+        rows = session.scalars(select(EventLabel).where(EventLabel.label_source == "analyst"))
+        return [
+            EventItem(
+                id=f"analyst-{r.text_sha256[:10]}",
+                language=r.language if r.language in LANGUAGES else "fr",
+                text=r.text,
+                category=r.category,
+                label_source="analyst",
+                validated=True,
+            )
+            for r in rows
+            if for_bench(r.text_sha256)
+        ]
+
+
 def run_events(settings: Settings) -> SuiteResult:
-    items = load_items("events", EventItem)
-    hit = {i.id: guess_category(i.text) == i.category for i in items}
-    categories = sorted({i.category for i in items})
-    pairs = [(i.category, guess_category(i.text)) for i in items]
+    """Local classifier alone (in production the language model settles what is under the
+    threshold). Seed labels predate the three newest categories: a prediction among these is
+    read as its v0.4 equivalent there, so that both versions are judged on the same labels."""
+    from synoesis.analysis.classifier import active_classifier
+    from synoesis.analysis.taxonomy import V3_PARENT
+    from synoesis.core.db import session_scope
+    from synoesis.processing.embeddings import embedder_from_settings
+
+    items = load_items("events", EventItem) + analyst_events()
+    embedder = embedder_from_settings(settings)
+    with session_scope(readonly=True) as session:
+        classifier = active_classifier(session, embedder.model_name)
+    lexical = {i.id: guess_category(i.text) for i in items}
+    confident: dict[str, bool] = {}
+    if classifier is None:
+        guesses, model = lexical, "lexical taxonomy"
+    else:
+        found = classifier.predict([i.text for i in items], embedder)
+        guesses = {
+            i.id: p.category if i.validated else V3_PARENT.get(p.category, p.category)
+            for i, p in zip(items, found, strict=True)
+        }
+        confident = {
+            i.id: p.confidence >= settings.classifier_threshold
+            for i, p in zip(items, found, strict=True)
+        }
+        model = classifier.version
+    hit = {i.id: guesses[i.id] == i.category for i in items}
+    sure = [i for i in items if confident.get(i.id)]
+    checked = [i for i in items if i.validated]
     return SuiteResult(
         {
             "accuracy": rate(sum(hit.values()), len(items)),
+            "accuracy_above_threshold": rate(sum(hit[i.id] for i in sure), len(sure)),
+            "share_above_threshold": rate(len(sure), len(items)),
+            "accuracy_validated_labels": rate(sum(hit[i.id] for i in checked), len(checked)),
+            "lexical_accuracy": rate(sum(lexical[i.id] == i.category for i in items), len(items)),
             "by_language": {"accuracy": _by_language(items, lambda i: float(hit[i.id]))},
-            "by_category": precision_recall(pairs, categories),
+            "by_category": precision_recall(
+                [(i.category, guesses[i.id]) for i in items], sorted({i.category for i in items})
+            ),
             **_labels(items),
         },
         len(items),
-        "lexical taxonomy",
+        model,
     )
 
 
 def _spread[T: Item](items: list[T], limit: int) -> list[T]:
     """First items of each language, so that a short run still covers the three of them."""
     per_language = max(1, limit // len(LANGUAGES))
-    return [i for lang in LANGUAGES for i in [x for x in items if x.language == lang][:per_language]]
+    return [
+        i for lang in LANGUAGES for i in [x for x in items if x.language == lang][:per_language]
+    ]
 
 
 def run_abstention(settings: Settings) -> SuiteResult:

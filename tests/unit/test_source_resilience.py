@@ -48,6 +48,9 @@ def test_three_failures_degrade_the_source_and_switch_to_fallback(
     web.add(FEED, b"Forbidden", status=403)
     web.add(GNEWS, fixture_bytes("google_news.xml"))
     cfg = source(id="japan-times", url=FEED, language="en", country="JP")
+    assert fallback_config(cfg) is None, "no detour unless the registry says so"
+    news = {"kind": "google_news", "query": "site:japantimes.co.jp", "hl": "en-US", "gl": "JP"}
+    cfg = cfg.model_copy(update={"fallback": {**news, "ceid": "JP:en", "url": None}})
     fallback = fallback_config(cfg)
     assert fallback is not None and fallback.query == "site:japantimes.co.jp"
 

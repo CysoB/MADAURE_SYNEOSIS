@@ -63,7 +63,9 @@ def compare_event(session: Session, event_id: uuid.UUID) -> dict | None:
                 "document_id": str(document.id),
                 "source_id": source.id,
                 "source_name": source.name,
-                "published_at": document.published_at.isoformat() if document.published_at else None,
+                "published_at": document.published_at.isoformat()
+                if document.published_at
+                else None,
                 "text": claim.text,
                 "quote": claim.quote,
                 "url": document.url,
@@ -112,14 +114,18 @@ def compare_event(session: Session, event_id: uuid.UUID) -> dict | None:
                 {
                     "entity": name,
                     "source_id": source_id,
-                    "reading": "critiquée dans le texte" if tone.label == "negative" else "valorisée dans le texte",
+                    "reading": "critiquée dans le texte"
+                    if tone.label == "negative"
+                    else "valorisée dans le texte",
                     "tone": tone.label,
                     "passage": hits[0][:240],
                 }
             )
     contested = []
     for item in session.scalars(select(Contradiction).where(Contradiction.event_id == event_id)):
-        contested.append({"kind": "contradiction", "claim_ids": [str(item.claim_a_id), str(item.claim_b_id)]})
+        contested.append(
+            {"kind": "contradiction", "claim_ids": [str(item.claim_a_id), str(item.claim_b_id)]}
+        )
     for passage in passages:
         if CONTEST.search(passage["text"] or ""):
             contested.append(

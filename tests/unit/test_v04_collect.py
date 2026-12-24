@@ -89,9 +89,12 @@ def test_robots_and_conditional_requests_on_feeds() -> None:
     with pytest.raises(RobotsDisallowed):
         list(build_connector(source(), context(web)).fetch(None))
     web.add("https://presse.example.org/robots.txt", "User-agent: *\nDisallow: /admin")
-    web.routes[feed] = lambda r: httpx.Response(304 if r.headers.get("if-none-match") else 200,
-        headers={"etag": "v1"}, text="<rss><channel><item><title>Titre</title>"
-        "<link>https://presse.example.org/a</link></item></channel></rss>")
+    web.routes[feed] = lambda r: httpx.Response(
+        304 if r.headers.get("if-none-match") else 200,
+        headers={"etag": "v1"},
+        text="<rss><channel><item><title>Titre</title>"
+        "<link>https://presse.example.org/a</link></item></channel></rss>",
+    )
     first = build_connector(source(), context(web))
     (item,) = first.fetch(None)
     assert item.robots_allowed is True and item.connector_version == "rss/1.0"
@@ -107,12 +110,20 @@ def test_usgs_items_carry_position_and_event_time() -> None:
     web = FakeWeb()
     feature = {
         "id": "us1",
-        "properties": {"mag": 5.1, "place": "10 km N of Chlef, Algeria", "time": 1798064451743,
-                       "updated": 1798065445040, "url": "https://earthquake.usgs.gov/e/us1"},
+        "properties": {
+            "mag": 5.1,
+            "place": "10 km N of Chlef, Algeria",
+            "time": 1798064451743,
+            "updated": 1798065445040,
+            "url": "https://earthquake.usgs.gov/e/us1",
+        },
         "geometry": {"type": "Point", "coordinates": [1.3, 36.2, 10]},
     }
-    web.add("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson",
-            json.dumps({"features": [feature]}), headers={"content-type": "application/json"})
+    web.add(
+        "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_week.geojson",
+        json.dumps({"features": [feature]}),
+        headers={"content-type": "application/json"},
+    )
     (item,) = build_connector(_source("usgs"), context(web)).fetch(None)
     assert item.country == "DZ" and item.metadata["lat"] == 36.2
     assert item.event_time and item.event_time < item.published_at  # type: ignore[operator]
@@ -145,5 +156,7 @@ def test_opensky_calls_are_counted_in_credits() -> None:
     web.add("https://opensky.example/states", "{}")
     store = MemoryUsageStore()
     ctx = context(web, QuotaLimiter("signal-opensky", 4000, "day", store, now=lambda: NOW))
-    FrameworkClient(ctx, "signal-opensky", cost=credit_cost).get("https://opensky.example/states", params=box)
+    FrameworkClient(ctx, "signal-opensky", cost=credit_cost).get(
+        "https://opensky.example/states", params=box
+    )
     assert list(store.used.values()) == [3]

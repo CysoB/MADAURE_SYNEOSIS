@@ -1,5 +1,5 @@
-"""Batch runner: one transaction per document (a failure never blocks the batch), traced per
-document and per step, stopped when the daily LLM token budget is spent."""
+"""Batch runner: local entities, then the model queue. One transaction per document, so that a
+failure never blocks the batch."""
 
 from __future__ import annotations
 
@@ -25,7 +25,9 @@ from synoesis.enrich.pipeline import (
     pending_claims,
     pending_entities,
 )
-from synoesis.llm.provider import LLMProvider, ProviderUnavailable, build_provider
+from synoesis.enrich.tasks import batch_sizes
+from synoesis.llm.provider import LLMProvider, build_provider
+from synoesis.llm.queue import NEW, Handler, enqueue_tasks, run_queue
 from synoesis.llm.usage import daily_tokens_left, sql_recorder
 from synoesis.processing.embeddings import embedder_from_settings
 
@@ -38,7 +40,9 @@ def build_enrich_services(
 ) -> EnrichServices:
     provider = provider or build_provider(settings, sql_recorder())
     embedder = embedder_from_settings(settings)
-    contact = f"{settings.user_agent} (contact: {settings.contact_email})"
+    contact = settings.user_agent + (
+        f" (contact: {settings.contact_email})" if settings.contact_email else ""
+    )
     wikidata = WikidataClient(contact, settings.wikidata_min_interval_s)
     model_label = "fake" if settings.llm_provider == "fake" else settings.llm_model_light
 
@@ -67,6 +71,21 @@ def _ids(documents: list[Document]) -> list[uuid.UUID]:
     return [d.id for d in documents]
 
 
+def queue_handlers(
+    settings: Settings, enricher: Enricher, stats: EnrichStats, provider: LLMProvider
+) -> dict[str, Handler]:
+    from synoesis.briefs.living import living_brief_handler
+    from synoesis.enrich import tasks
+
+    return {
+        "claims": tasks.claims_handler(enricher, stats),
+        "translate": tasks.translate_handler(provider),
+        "classify": tasks.classify_handler(provider),
+        "label": tasks.label_handler(provider),
+        "brief.watchlist": living_brief_handler(settings, provider),
+    }
+
+
 def run_enrichment(
     settings: Settings,
     services: EnrichServices,
@@ -74,84 +93,59 @@ def run_enrichment(
     claims: bool = True,
     max_seconds: float | None = None,
 ) -> EnrichStats:
-    """Enrich pending documents; with ``max_seconds``, stop starting new ones after it."""
+    """Entities of the new documents (local), then the model queue: new documents first, the
+    backlog and the background batches with what the quota leaves."""
     deadline = time.monotonic() + max_seconds if max_seconds else None
 
     def expired() -> bool:
         return deadline is not None and time.monotonic() >= deadline
 
-    tracer = get_tracer()
     enricher = Enricher(services)
     stats = EnrichStats()
-    with tracer.start_as_current_span("enrich.run"):
+    with get_tracer().start_as_current_span("enrich.run"):
         with session_scope() as session:
             entity_ids = _ids(pending_entities(session, limit))
         for doc_id in entity_ids:
             if expired():
                 break
-            _run_one(enricher, stats, doc_id, "entities")
+            _entities_of(enricher, stats, doc_id)
         if not claims or expired():
             return stats
         with session_scope() as session:
-            claim_ids = _ids(
-                pending_claims(session, settings.claims_docs_per_run, settings.claims_lookback_days)
+            fresh = pending_claims(
+                session, settings.claims_docs_per_run, settings.claims_lookback_days
             )
-        for doc_id in claim_ids:
-            if expired():
-                break
-            with session_scope() as session:
-                left = daily_tokens_left(session, settings.llm_daily_token_budget)
-            if left < MIN_TOKENS_PER_DOCUMENT:
-                log.warning("daily LLM token budget reached: claim extraction paused")
-                stats.errors.append("daily token budget reached")
-                break
-            _run_one(enricher, stats, doc_id, "claims", left)
+            enqueue_tasks(session, "claims", [str(d.id) for d in fresh], NEW)
+            left = daily_tokens_left(session, settings.llm_daily_token_budget)
+        if left < MIN_TOKENS_PER_DOCUMENT:
+            log.warning("daily LLM token budget reached: the queue waits")
+            stats.errors.append("daily token budget reached")
+            return stats
+        done = run_queue(
+            queue_handlers(settings, enricher, stats, services.extractor.provider),
+            deadline - time.monotonic() if deadline else settings.llm_queue_seconds,
+            batch_sizes(settings),
+        )
+        stats.deferred, stats.errors = (
+            done.deferred,
+            stats.errors + [f"{done.failed} task(s) gave no usable answer"] * bool(done.failed),
+        )
+        for kind, until in done.paused_until.items():
+            log.info("queue %s paused until %s", kind, until.isoformat(timespec="minutes"))
     return stats
 
 
-def _run_one(
-    enricher: Enricher, stats: EnrichStats, doc_id: uuid.UUID, step: str, tokens_left: int = 0
-) -> None:
-    tracer = get_tracer()
+def _entities_of(enricher: Enricher, stats: EnrichStats, doc_id: uuid.UUID) -> None:
     try:
-        with tracer.start_as_current_span(f"enrich.{step}") as span, session_scope() as session:
+        with (
+            get_tracer().start_as_current_span("enrich.entities") as span,
+            session_scope() as session,
+        ):
             span.set_attribute(SYN_DOCUMENT_ID, str(doc_id))
             document = session.get(Document, doc_id)
-            if document is None:
-                return
-            stats.documents += 1
-            enricher.enrich_entities(session, document, stats)
-            if step == "claims":
-                for claim in enricher.enrich_claims(session, document, stats, tokens_left):
-                    with tracer.start_as_current_span("enrich.event"):
-                        enricher.attach(session, claim, stats)
-                _translate_new(session, document, stats)
-    except ProviderUnavailable as exc:
-        # Not marked as done: these documents come back at the next run.
-        stats.deferred += 1
-        if stats.deferred == 1:
-            log.warning("claim extraction deferred: %s", exc)
+            if document is not None:
+                stats.documents += 1
+                enricher.enrich_entities(session, document, stats)
     except Exception as exc:
-        log.exception("enrichment failed for %s", doc_id)
+        log.exception("entities failed for %s", doc_id)
         stats.errors.append(f"{doc_id}: {type(exc).__name__}: {str(exc)[:160]}")
-
-
-def _translate_new(session, document: Document, stats: EnrichStats) -> None:
-    """Interface languages only, and only up to the per-run cap. Original text stays."""
-    from synoesis.core.config import get_settings
-
-    settings = get_settings()
-    if not settings.translate_on_ingest or stats.translations >= settings.translate_max_per_run:
-        return
-    language = (document.language or "").lower()
-    if language.startswith("fr"):
-        return
-    from synoesis.analysis.translate import BudgetExceeded, LLMError, ensure_translation
-
-    try:
-        rendered = ensure_translation(session, document, settings, "fr")
-    except (LLMError, BudgetExceeded):
-        stats.errors.append(f"{document.id}: translation unavailable")
-        return
-    if rendered.get("translated"):
-        stats.translations += 1

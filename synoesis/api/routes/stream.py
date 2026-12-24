@@ -58,6 +58,7 @@ def _cache() -> AnswerCache:
 
     rerank = None
     if settings.rerank_enabled:
+
         def rerank(left: str, right: str) -> bool:
             from synoesis.retrieval.rerank import CrossEncoderReranker
 
@@ -108,7 +109,10 @@ def ask_events(request: AskStreamRequest) -> Iterator[str]:
         request.question, request.context, request.session_id, request.user_id, stamp
     )
     if early is not None:
-        yield sse("meta", {"tier": early.tier.value, "intent": None, "trace_id": None, "memory": "clarify"})
+        yield sse(
+            "meta",
+            {"tier": early.tier.value, "intent": None, "trace_id": None, "memory": "clarify"},
+        )
         yield sse("result", {"response": early.model_dump(mode="json")})
         yield sse("done", {})
         return

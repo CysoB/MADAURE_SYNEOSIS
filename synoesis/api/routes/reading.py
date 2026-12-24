@@ -9,17 +9,15 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
-from sqlalchemy.orm.attributes import flag_modified
+from sqlalchemy import func, select
 
 from synoesis.analysis.reading import stance_of, tone_of
 from synoesis.analysis.translate import ensure_translation
 from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import Claim, Document, Entity, Event, FactionHypothesis, Relation, Source
-from synoesis.llm.budgets import Budget, BudgetExceeded
-from synoesis.llm.provider import LLMError, build_provider
-from synoesis.llm.usage import sql_recorder
+from synoesis.llm.budgets import BudgetExceeded
+from synoesis.llm.provider import LLMError
 
 router = APIRouter(tags=["reading"])
 CORPUS_START = datetime(2026, 9, 1, tzinfo=UTC)
@@ -161,7 +159,9 @@ def event_reading(event_id: str) -> ReadingOut:
     arguments = []
     for text, _language, _source_id, source_name in rows:
         for sentence in re.split(r"(?<=[.!?])\s+", text or ""):
-            if re.search(r"\b(affirme|selon|dénonce|claims|said|declared|a déclaré)\b", sentence, re.I):
+            if re.search(
+                r"\b(affirme|selon|dénonce|claims|said|declared|a déclaré)\b", sentence, re.I
+            ):
                 arguments.append(f"{source_name}: {sentence.strip()[:220]}")
             if len(arguments) >= 6:
                 break
@@ -265,7 +265,9 @@ def factions(limit: int = Query(8, ge=1, le=20)) -> FactionsOut:
         name_ids = {node for row in rows for node in (row.member_ids or [])}
         labels = {
             row.id: row.name
-            for row in session.scalars(select(Entity).where(Entity.id.in_(name_ids or {uuid.uuid4()})))
+            for row in session.scalars(
+                select(Entity).where(Entity.id.in_(name_ids or {uuid.uuid4()}))
+            )
         }
     return FactionsOut(
         groups=[
@@ -291,7 +293,9 @@ def factions(limit: int = Query(8, ge=1, le=20)) -> FactionsOut:
 
 
 @router.post("/documents/{document_id}/translate")
-def translate_document(document_id: str, lang: str = Query("fr", pattern="^(fr|en)$")) -> TranslationOut:
+def translate_document(
+    document_id: str, lang: str = Query("fr", pattern="^(fr|en)$")
+) -> TranslationOut:
     key = _key(document_id)
     with session_scope() as session:
         doc = session.get(Document, key)

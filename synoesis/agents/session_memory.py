@@ -16,7 +16,10 @@ from typing import Literal
 from synoesis.core.geo import detect_countries
 
 Relation = Literal["new", "follow", "clarify"]
-_NEW = re.compile(r"\b(nouveau sujet|autre sujet|oublie|nouvelle question|changeons de sujet|à la place|au lieu)\b", re.I)
+_NEW = re.compile(
+    r"\b(nouveau sujet|autre sujet|oublie|nouvelle question|changeons de sujet|à la place|au lieu)\b",
+    re.I,
+)
 _FOLLOW = re.compile(
     r"^(et |aussi |maintenant |compare|ajoute|approfondis|quels |quelles |quelle |qui |cela|ça |cette |ce |les principaux|précise)\b",
     re.I,
@@ -171,11 +174,20 @@ class SessionStore:
             if date_to is not None:
                 row.date_to = date_to
             row.entities = _unique([*row.entities, *entities])[:12]
-            row.turns.append(Turn(question=question.strip(), countries=list(row.countries), at=now, excerpt=excerpt[:280]))
+            row.turns.append(
+                Turn(
+                    question=question.strip(),
+                    countries=list(row.countries),
+                    at=now,
+                    excerpt=excerpt[:280],
+                )
+            )
             row.stamp = stamp or row.stamp
             row.updated_at = now
             if len(row.turns) > self.max_turns:
-                row.summary = " ; ".join(f"{turn.question[:80]}" for turn in row.turns[-self.max_turns :])[:240]
+                row.summary = " ; ".join(
+                    f"{turn.question[:80]}" for turn in row.turns[-self.max_turns :]
+                )[:240]
                 row.subject = row.summary
                 row.turns = row.turns[-4:]
             self._rows[(user_id, session_id)] = row

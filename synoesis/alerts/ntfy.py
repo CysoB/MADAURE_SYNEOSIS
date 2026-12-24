@@ -48,7 +48,7 @@ def send(
     window: RateWindow | None = None,
 ) -> bool:
     topic = settings.ntfy_topic.get_secret_value()
-    if not topic:
+    if not settings.ntfy_enabled or not topic:
         return False
     if window is not None and not window.allow():
         log.warning("ntfy hourly cap reached; notification skipped")

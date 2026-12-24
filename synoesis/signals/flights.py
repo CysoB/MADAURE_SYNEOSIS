@@ -139,7 +139,11 @@ def notable_aircraft(planes: list[Aircraft], limit: int = MAX_PER_ZONE) -> list[
     """Keep the most relevant aircraft in a zone: emergency, unidentified, then airliners."""
 
     def rank(plane: Aircraft) -> tuple[int, int, float]:
-        attrs: dict[str, Any] = {"callsign": plane.callsign, "squawk": plane.squawk, "spi": plane.spi}
+        attrs: dict[str, Any] = {
+            "callsign": plane.callsign,
+            "squawk": plane.squawk,
+            "spi": plane.spi,
+        }
         level, _ = aircraft_importance(attrs)
         level_rank = {"critical": 0, "attention": 1, "routine": 2}[level]
         profile = describe_flight(plane.callsign, squawk=plane.squawk)

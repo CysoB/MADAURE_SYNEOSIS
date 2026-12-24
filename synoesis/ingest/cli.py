@@ -108,7 +108,7 @@ def test(source_id: str, limit: int = 5) -> None:
 
 @app.command()
 def run(
-    source: Annotated[str | None, typer.Option(help="Only this source id")] = None,
+    source: Annotated[str | None, typer.Option(help="Only these ids, comma separated")] = None,
     project: Annotated[
         bool, typer.Option(help="Update Weaviate from the outbox afterwards")
     ] = True,
@@ -130,7 +130,8 @@ def run(
         console.print(f"[red]{exc}[/red]")
         raise typer.Exit(1) from exc
     with session_scope() as session:
-        configs = runnable_sources(session, source)
+        wanted = source.split(",") if source else [None]
+        configs = [cfg for one in wanted for cfg in runnable_sources(session, one)]
     table = Table(title="ingestion")
     for column in ("source", "fetched", "new", "dup", "updated", "suspected", "error"):
         table.add_column(column, overflow="fold")
@@ -153,6 +154,18 @@ def run(
     console.print(table)
     if project:
         console.print(f"projected {drain_outbox(settings)} outbox event(s) to Weaviate")
+
+
+@app.command()
+def discover(sites: Annotated[list[str], typer.Argument(help="Home page or feed URLs")]) -> None:
+    """Find the feeds of these sites, robots.txt first. Nothing is stored or registered."""
+    from synoesis.ingest.discover import discover_many
+    from synoesis.processing.language import detect_language
+
+    for found in discover_many(
+        sites, get_settings().user_agent, lambda t: detect_language(t, None)
+    ):
+        console.print(found)
 
 
 @app.command()

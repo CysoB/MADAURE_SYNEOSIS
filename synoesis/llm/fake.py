@@ -25,9 +25,15 @@ _CHUNK_BODY = re.compile(r'<chunk id="([^"]+)"[^>]*>\n(.*?)\n</chunk>', re.S)
 _SENTENCE = re.compile(r"(.+?[.!?。])(\s|$)", re.S)
 _CATEGORY_HINTS: list[tuple[str, str]] = [
     (r"cyber|hack|ransomware|piratage|malware", "cyber"),
-    (r"football|soccer|olymp|coupe du monde|championnat|tennis|\bsport\b|\bboxe\b|\bboxing\b", "sport"),
+    (
+        r"football|soccer|olymp|coupe du monde|championnat|tennis|\bsport\b|\bboxe\b|\bboxing\b",
+        "sport",
+    ),
     (r"pétrole|petrole|\boil\b|\bgaz\b|\bgas\b|opep|énergie|energie|uranium|lithium", "energy"),
-    (r"puce|semiconductor|intelligence artificielle|\blogiciel\b|satellite|technolog", "technology"),
+    (
+        r"puce|semiconductor|intelligence artificielle|\blogiciel\b|satellite|technolog",
+        "technology",
+    ),
     (r"élection|election|parlement|parlementaire|\bmairie\b|maire|syndical", "domestic_politics"),
     (r"armée|armee|military|défense|defense|missile|\bdrone\b", "defense"),
     (
@@ -38,7 +44,10 @@ _CATEGORY_HINTS: list[tuple[str, str]] = [
     (r"manifest|protest|grève|rassemblement|デモ", "protest"),
     (r"attaque|attack|frappe|bomb|explosion|offensive|tué|killed|\barmed\b", "political_violence"),
     (r"ministre|minister|sommet|summit|ambassad|diplomat|accord|treaty|\btalks\b", "diplomacy"),
-    (r"économ|econom|inflation|marché|market|bourse|\btrade\b|commerce|\bprix\b|price|budget", "economy"),
+    (
+        r"économ|econom|inflation|marché|market|bourse|\btrade\b|commerce|\bprix\b|price|budget",
+        "economy",
+    ),
     (r"santé|health|épidémie|epidemic|\bvirus\b|hôpital|hospital|vaccin", "health"),
     (r"\bclimat\b|pollution|environnement|sécheresse|drought", "society"),
 ]

@@ -7,11 +7,8 @@ A cached entry for the same language is reused.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
-from sqlalchemy.orm.attributes import flag_modified
 
 from synoesis.core.config import Settings
 from synoesis.core.models import Document
@@ -44,7 +41,11 @@ def cached_translation(document: Document, lang: str) -> dict | None:
     return None
 
 
-def ensure_translation(session: Session, document: Document, settings: Settings, lang: str = "fr") -> dict:
+def ensure_translation(
+    session: Session, document: Document, settings: Settings, lang: str = "fr"
+) -> dict:
+    from synoesis.enrich.tasks import store_translation
+
     ready = cached_translation(document, lang)
     if ready is not None:
         return ready
@@ -59,17 +60,7 @@ def ensure_translation(session: Session, document: Document, settings: Settings,
         budget,
         purpose="translate",
     )
-    meta = dict(document.meta or {})
-    translations = dict(meta.get("translations") or {})
-    translations[lang] = {
-        "title": result.output.title,
-        "summary": result.output.summary,
-        "model": result.model,
-        "at": datetime.now(UTC).isoformat(),
-    }
-    meta["translations"] = translations
-    document.meta = meta
-    flag_modified(document, "meta")
+    store_translation(document, lang, result.output.title, result.output.summary, result.model)
     return {"title": result.output.title, "summary": result.output.summary, "translated": True}
 
 

@@ -17,6 +17,7 @@ from weaviate.classes.query import Filter, MetadataQuery
 from synoesis.core.models import Source
 from synoesis.ingest.core.models import SourceStatus
 from synoesis.ingest.core.sheet import NOT_EVIDENCE_KINDS
+from synoesis.processing.arabic import search_text
 from synoesis.processing.embeddings import Embedder
 from synoesis.retrieval.diversity import limit_per_origin
 from synoesis.retrieval.rerank import Reranker
@@ -108,7 +109,7 @@ class WeaviateSearcher:
         limit: int,
     ) -> list[RetrievedChunk]:
         response = self.collection.query.hybrid(
-            query=query,
+            query=f"{query} {search_text(query)}".strip(),
             vector=vector,
             alpha=self.alpha,
             limit=limit,

@@ -10,7 +10,8 @@
 - {id: rfi-moyen-orient, name: RFI - Moyen-Orient, kind: rss, url: "https://www.rfi.fr/fr/moyen-orient/rss", language: fr, country: FR, categories: [international, mena], reliability: B, schedule: "19,49 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
 - {id: rfi-asie-pacifique, name: RFI - Asie-Pacifique, kind: rss, url: "https://www.rfi.fr/fr/asie-pacifique/rss", language: fr, country: FR, categories: [international, asia], reliability: B, schedule: "21 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
 - {id: la-croix, name: La Croix, kind: rss, url: "https://www.la-croix.com/feeds/rss/site.xml", language: fr, country: FR, categories: [general], reliability: B, schedule: "23 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
-- {id: marianne, name: Marianne, kind: rss, url: "https://www.marianne.net/rss.xml", language: fr, country: FR, categories: [general], reliability: C, schedule: "25 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
+# Marianne refuse les robots (403) : remplacée en v0.5 par des flux directs (press_maghreb.yaml).
+- {id: marianne, enabled: false, disabled_reason: blocked_by_publisher, name: Marianne, kind: rss, url: "https://www.marianne.net/rss.xml", language: fr, country: FR, categories: [general], reliability: C, schedule: "25 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
 # « À tester » dans le catalogue
 - {id: franceinfo, name: franceinfo - Titres, kind: rss, url: "https://www.francetvinfo.fr/titres.rss", language: fr, country: FR, categories: [general], reliability: B, schedule: "27,57 * * * *", license: "Conditions éditeur - métadonnées uniquement"}
 - {id: liberation, name: Libération, kind: rss, url: "https://www.liberation.fr/arc/outboundfeeds/rss-all/", language: fr, country: FR, categories: [general], reliability: B, schedule: "29 * * * *", license: "Conditions éditeur - métadonnées uniquement"}

@@ -82,7 +82,7 @@ def test_canary_is_flagged_at_ingestion() -> None:
     prepared = prepare(item, source(), RegexDetector())
     assert prepared.injection_suspected
     assert CANARY_CODE not in (prepared.summary or "")  # hidden text removed from the document
-    assert prepared.countries == []  # "Oran" is a city: no country guessed in v0.1
+    assert prepared.countries == ["DZ"]  # "Oran" is in the city table
 
 
 def test_canary_never_reaches_the_prompt_nor_the_citations() -> None:

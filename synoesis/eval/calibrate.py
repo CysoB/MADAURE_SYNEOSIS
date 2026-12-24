@@ -61,7 +61,10 @@ def calibrate(settings: Settings) -> dict[str, dict[str, Any]]:
         rows = [i for i in items if i.language == language]
         halves = rows[::2], rows[1::2]
         checked = [
-            (macro_f1(test, scores, best(fit, scores, default))[0], macro_f1(test, scores, default)[0])
+            (
+                macro_f1(test, scores, best(fit, scores, default))[0],
+                macro_f1(test, scores, default)[0],
+            )
             for fit, test in (halves, halves[::-1])
         ]
         tuned, current = (sum(c[i] for c in checked) / 2 for i in (0, 1))

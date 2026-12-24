@@ -78,9 +78,7 @@ test-e2e:  ## Playwright browser tests (API and front must be running)
 	$(FRONT) test:e2e
 
 lint:
-	$(UV) ruff check .
-	$(UV) ruff format --check synoesis tests
-	$(UV) mypy
+	$(UV) python scripts/lint_baseline.py
 
 logs:
 	$(COMPOSE) logs -f --tail=100

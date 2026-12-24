@@ -86,7 +86,9 @@ def test_added_country_joins_the_previous_frame() -> None:
     query, routed = apply_context(
         resolved.question,
         route(resolved.question, now=NOW),
-        AskContext(countries=resolved.countries, focus=resolved.focus, date_from=resolved.date_from),
+        AskContext(
+            countries=resolved.countries, focus=resolved.focus, date_from=resolved.date_from
+        ),
     )
     assert set(routed.filters.countries) >= {"ML", "DZ", "NE"}
     assert "Mali" in query
@@ -130,7 +132,9 @@ def test_long_conversation_is_summarized() -> None:
     assert memory is not None
     assert memory.summary
     assert len(memory.turns) <= 4
-    resolved = _resolve(store, "Quels sont les principaux acteurs impliqués ?", now=NOW + timedelta(minutes=20))
+    resolved = _resolve(
+        store, "Quels sont les principaux acteurs impliqués ?", now=NOW + timedelta(minutes=20)
+    )
     assert resolved.focus == memory.summary[:240]
 
 
@@ -146,7 +150,9 @@ def test_expired_memory_is_dropped() -> None:
 def test_two_users_do_not_share_a_session() -> None:
     store = _store()
     _open(store, user="ana", session="shared")
-    other = _resolve(store, "Quels sont les principaux acteurs impliqués ?", user="bruno", session="shared")
+    other = _resolve(
+        store, "Quels sont les principaux acteurs impliqués ?", user="bruno", session="shared"
+    )
     assert other.relation == "clarify"
     assert other.focus is None
 

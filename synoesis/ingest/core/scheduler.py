@@ -18,7 +18,9 @@ log = logging.getLogger(__name__)
 
 class Scheduler(Protocol):
     def schedule_source(self, cfg: SourceConfig, job: Callable[[], object]) -> None: ...
-    def schedule_interval(self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True) -> None: ...
+    def schedule_interval(
+        self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True
+    ) -> None: ...
     def start(self) -> None: ...
     def shutdown(self) -> None: ...
 
@@ -39,7 +41,9 @@ class APSchedulerScheduler:
             replace_existing=True,
         )
 
-    def schedule_interval(self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True) -> None:
+    def schedule_interval(
+        self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True
+    ) -> None:
         # None would add the job paused, and it would never run.
         next_run = datetime.now(UTC) + timedelta(seconds=0 if immediate else seconds)
         self._scheduler.add_job(

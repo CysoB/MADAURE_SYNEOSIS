@@ -1,4 +1,5 @@
-"""Brief of the day: always served from the stored copy, refreshed in the background."""
+"""Brief of the day: always served from the stored copy. Only the scheduled task and the
+analyst's explicit request rebuild it; opening an old brief shows it with its date."""
 
 from __future__ import annotations
 
@@ -46,9 +47,7 @@ def _start_refresh() -> bool:
 def daily_brief() -> BriefOut:
     with session_scope(readonly=True) as session:
         brief = latest(session, get_settings())
-    if brief is None or brief.stale:
-        _start_refresh()
-    return brief or BriefOut(status="generating")
+    return brief or BriefOut(status="empty", note="Aucun brief n'a encore été produit.")
 
 
 @router.post("/daily/refresh", status_code=202)

@@ -65,12 +65,18 @@ def list_correlations(
             query = query.where(
                 or_(EventCorrelation.left_event_id == key, EventCorrelation.right_event_id == key)
             )
-        rows = list(session.scalars(query.order_by(EventCorrelation.confidence.desc()).limit(limit * 3)))
+        rows = list(
+            session.scalars(query.order_by(EventCorrelation.confidence.desc()).limit(limit * 3))
+        )
         events = {
             row.id: row
             for row in session.scalars(
                 select(Event).where(
-                    Event.id.in_({item.left_event_id for item in rows} | {item.right_event_id for item in rows} or {uuid.uuid4()})
+                    Event.id.in_(
+                        {item.left_event_id for item in rows}
+                        | {item.right_event_id for item in rows}
+                        or {uuid.uuid4()}
+                    )
                 )
             )
         }
@@ -78,7 +84,9 @@ def list_correlations(
             row.id: row.name
             for row in session.scalars(
                 select(Entity).where(
-                    Entity.id.in_({node for item in rows for node in item.shared_entity_ids} or {uuid.uuid4()})
+                    Entity.id.in_(
+                        {node for item in rows for node in item.shared_entity_ids} or {uuid.uuid4()}
+                    )
                 )
             )
         }
@@ -117,9 +125,7 @@ def list_correlations(
                     "time": right.time_from.isoformat() if right.time_from else None,
                 },
                 "temporal_scope": (
-                    "historical_context"
-                    if left_old or right_old
-                    else "analysis_window"
+                    "historical_context" if left_old or right_old else "analysis_window"
                 ),
                 "temporal_note": (
                     "Un des événements est antérieur au 1er septembre 2026. Le lien est un contexte historique, pas un événement de la période analysée."
@@ -157,18 +163,27 @@ def entity_history(
         )
         events = list(
             session.scalars(
-                select(Event).where(Event.entity_ids.contains([key])).order_by(Event.time_from.asc()).limit(40)
+                select(Event)
+                .where(Event.entity_ids.contains([key]))
+                .order_by(Event.time_from.asc())
+                .limit(40)
             )
         )
         claim_ids = {claim_id for row in rows for claim_id in (row.claim_ids or [])}
         claims = {
             claim.id: claim
-            for claim in session.scalars(select(Claim).where(Claim.id.in_(claim_ids or {uuid.uuid4()})))
+            for claim in session.scalars(
+                select(Claim).where(Claim.id.in_(claim_ids or {uuid.uuid4()}))
+            )
         }
         documents = {
             doc.id: doc
             for doc in session.scalars(
-                select(Document).where(Document.id.in_({claim.document_id for claim in claims.values()} or {uuid.uuid4()}))
+                select(Document).where(
+                    Document.id.in_(
+                        {claim.document_id for claim in claims.values()} or {uuid.uuid4()}
+                    )
+                )
             )
         }
         others = {
@@ -249,7 +264,9 @@ def entity_history(
         "at": at.isoformat() if at else None,
         "compare": compare.isoformat() if compare else None,
         "relations": [pack(row) for row in current],
-        "appeared": [pack(row) for row in current if row.edge_key not in previous_keys] if compare else [],
+        "appeared": [pack(row) for row in current if row.edge_key not in previous_keys]
+        if compare
+        else [],
         "disappeared": [pack(row) for row in previous if row.edge_key not in current_keys],
         "stance_changes": stance_changes,
         "events": [

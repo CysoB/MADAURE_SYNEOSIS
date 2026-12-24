@@ -39,6 +39,20 @@ class RobotsCache:
         parser.parse(response.text.splitlines())
         return parser, True
 
+    def readable(self, url: str) -> bool:
+        """False when robots.txt could not be read at all: nothing is fetched then, but the
+        publisher did not refuse anything either."""
+        self.allowed(url)
+        parts = urlsplit(url)
+        _, parser, default = self._cache[f"{parts.scheme}://{parts.netloc}"]
+        return parser is not None or default
+
+    def sitemaps(self, url: str) -> list[str]:
+        self.allowed(url)
+        parts = urlsplit(url)
+        parser = self._cache[f"{parts.scheme}://{parts.netloc}"][1]
+        return (parser.site_maps() or []) if parser else []
+
     def allowed(self, url: str) -> bool:
         parts = urlsplit(url)
         base = f"{parts.scheme}://{parts.netloc}"

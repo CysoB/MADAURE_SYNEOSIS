@@ -7,6 +7,7 @@ import html
 import logging
 import threading
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -41,7 +42,6 @@ log = logging.getLogger(__name__)
 SEVERITY_POINTS = {"critical": 4, "high": 3, "moderate": 2, "low": 1, "info": 0}
 CONFIRMATION_POINTS = {"widely_reported": 2, "corroborated": 1}
 CLAIMS_PER_EVENT = 4
-FALLBACK_TTL_S = 1800.0
 _building = threading.Lock()
 
 
@@ -133,19 +133,24 @@ def score(event: Event, since: datetime) -> tuple[float, str, bool]:
     )
     first = event.first_reported_at or event.created_at
     is_new = first >= since
-    points = SEVERITY_POINTS.get(severity, 0) + CONFIRMATION_POINTS.get(
-        event.confirmation_level, 0
-    )
+    points = SEVERITY_POINTS.get(severity, 0) + CONFIRMATION_POINTS.get(event.confirmation_level, 0)
     return points + (1.5 if is_new else 0.0), severity, is_new
 
 
-def select_facts(session: Session, since: datetime, until: datetime, limit: int) -> list[Candidate]:
-    events = session.scalars(
-        select(Event).where(Event.last_reported_at >= since, Event.last_reported_at <= until)
-    ).all()
+def select_facts(
+    session: Session,
+    since: datetime,
+    until: datetime,
+    limit: int,
+    events: Sequence[Event] | None = None,
+) -> list[Candidate]:
+    if events is None:
+        events = session.scalars(
+            select(Event).where(Event.last_reported_at >= since, Event.last_reported_at <= until)
+        ).all()
     ranked = sorted(
         ((score(e, since), e) for e in events),
-        key=lambda row: (row[0][0], row[1].last_reported_at),
+        key=lambda row: (row[0][0], row[1].last_reported_at or row[1].created_at),
         reverse=True,
     )
     chosen: list[Candidate] = []
@@ -311,16 +316,11 @@ def changes_since(session: Session, since: datetime, until: datetime) -> list[Br
     return out
 
 
-def build(
-    session: Session,
-    settings: Settings,
-    provider: LLMProvider | None,
-    verifier: Verifier,
-    now: datetime | None = None,
-) -> BriefOut:
-    until = now or datetime.now(UTC)
-    since = until - timedelta(hours=settings.brief_window_hours)
-    candidates = select_facts(session, since, until, settings.brief_max_facts)
+def write_facts(
+    candidates: list[Candidate], provider: LLMProvider | None, verifier: Verifier
+) -> tuple[list[BriefFact], int, str | None]:
+    """(controlled sentences, sentences removed, model). Without a model, the sources' own
+    words are quoted and marked as such."""
     lines: dict[int, tuple[str, list[str]]] = {}
     model = None
     if candidates and provider is not None:
@@ -341,6 +341,20 @@ def build(
             removed += 1
         else:
             facts.append(fact)
+    return facts, removed, model
+
+
+def build(
+    session: Session,
+    settings: Settings,
+    provider: LLMProvider | None,
+    verifier: Verifier,
+    now: datetime | None = None,
+) -> BriefOut:
+    until = now or datetime.now(UTC)
+    since = until - timedelta(hours=settings.brief_window_hours)
+    candidates = select_facts(session, since, until, settings.brief_max_facts)
+    facts, removed, model = write_facts(candidates, provider, verifier)
     note = None
     if len(facts) < settings.brief_min_facts:
         note = f"{len(facts)} fait(s) vérifiable(s) seulement sur la période : rien n'est ajouté pour compléter."
@@ -385,8 +399,6 @@ def latest(session: Session, settings: Settings) -> BriefOut | None:
         return None
     brief = BriefOut.model_validate(row.payload)
     age: Any = datetime.now(UTC) - row.generated_at
-    limit = settings.brief_interval_s * 1.5
-    if row.model is None:  # worded without the model: try again soon
-        limit = min(limit, FALLBACK_TTL_S)
-    brief.stale = age > timedelta(seconds=limit)
+    # Only a label: reading an old brief never calls the model (see the scheduled task).
+    brief.stale = age > timedelta(seconds=settings.brief_interval_s * 1.5)
     return brief

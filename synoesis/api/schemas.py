@@ -9,6 +9,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from synoesis.agents.schemas import ClaimRating
+
 ConfirmationLevel = Literal["single_source", "corroborated", "widely_reported"]
 Precision = Literal["point", "city", "admin1", "country"]
 
@@ -103,7 +104,12 @@ class EventOut(BaseModel):
     category: str
     lexical_category: str | None = None
     llm_category: str | None = None
-    category_status: str | None = None
+    category_status: str | None = None  # automatic, uncertain or validated (by an analyst)
+    category_confidence: float | None = None
+    category_model: str | None = None
+    category_version: str | None = None
+    plover_type: str | None = None
+    acled_type: str | None = None
     place_name: str | None
     country_code: str | None
     precision: Precision | None

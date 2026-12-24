@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import html
+import subprocess
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import CursorResult, delete, func, select, update
 from sqlalchemy.orm import Session
 
+from synoesis.core.config import Settings
 from synoesis.core.models import (
     Chunk,
     Claim,
@@ -25,6 +28,45 @@ from synoesis.processing.normalize import ENTITY
 
 BACKUP_DIR = Path("var/backups")
 BACKUP_MAX_AGE_S = 6 * 3600
+
+
+AUTO_PREFIX = "synoesis-auto-"
+
+
+def dump_database(
+    settings: Settings, directory: Path = BACKUP_DIR, prefix: str = AUTO_PREFIX
+) -> Path:
+    """pg_dump of the project database through its container. The file only takes its final
+    name once complete, then the oldest automatic dumps go; manual ones are never touched."""
+    from sqlalchemy.engine import make_url
+
+    url = make_url(settings.database_url)
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory / f"{prefix}{datetime.now(UTC):%Y%m%d-%H%M%S}.dump"
+    partial = target.with_suffix(".partial")
+    command = [
+        "docker", "compose", "exec", "-T", "postgres",
+        "pg_dump", "-U", str(url.username), "-d", str(url.database), "-Fc", "-Z", "6",
+    ]  # fmt: skip
+    try:
+        with partial.open("wb") as out:
+            subprocess.run(command, stdout=out, check=True, timeout=900)
+        with partial.open("rb") as head:
+            if head.read(5) != b"PGDMP":
+                raise RuntimeError("pg_dump produced no archive")
+        partial.replace(target)
+    finally:
+        partial.unlink(missing_ok=True)
+    rotate(directory, settings.backup_keep)
+    return target
+
+
+def rotate(directory: Path, keep: int) -> list[Path]:
+    """Delete automatic dumps beyond the `keep` most recent ones."""
+    dumps = sorted(directory.glob(f"{AUTO_PREFIX}*.dump"), reverse=True)
+    for old in dumps[max(1, keep) :]:
+        old.unlink()
+    return dumps[max(1, keep) :]
 
 
 class BackupMissingError(RuntimeError):

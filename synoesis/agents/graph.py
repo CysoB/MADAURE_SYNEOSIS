@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session
 from synoesis.agents.citations import VerifiedAnswer
 from synoesis.agents.evidence import EventLookup, chunk_notes, group_by_event
 from synoesis.agents.prompts import unescape_answer
-from synoesis.agents.structured import parse_answer
 from synoesis.agents.router import Route, route
 from synoesis.agents.schemas import (
     AskContext,
@@ -29,6 +28,7 @@ from synoesis.agents.schemas import (
     Tier,
     Usage,
 )
+from synoesis.agents.structured import parse_answer
 from synoesis.agents.t0_queries import answer_t0
 from synoesis.agents.t1_research import ResearchAgent
 from synoesis.core.metrics import ASK_LATENCY, ASK_TOTAL, CITATIONS_REMOVED
@@ -105,8 +105,13 @@ def build_t1_graph(agent: ResearchAgent, lookup: EventLookup | None = None) -> A
                     chunk_notes(state.get("index") or {}),
                 )
             except (LLMError, BudgetExceeded, ValidationError) as exc:
-                log.warning("generation failed agent=research step=generate error=%s", type(exc).__name__)
-                return {"llm_answer": None, "error": "la génération n'a pas produit de réponse validée"}
+                log.warning(
+                    "generation failed agent=research step=generate error=%s", type(exc).__name__
+                )
+                return {
+                    "llm_answer": None,
+                    "error": "la génération n'a pas produit de réponse validée",
+                }
         usage = Usage(
             input_tokens=result.input_tokens,
             output_tokens=result.output_tokens,
@@ -183,7 +188,9 @@ def apply_context(question: str, r: Route, context: AskContext | None) -> tuple[
         return question, r
     f = r.filters
     carried = [c.upper() for c in context.countries]
-    countries = list(dict.fromkeys([*carried, *f.countries])) if context.focus else (f.countries or carried)
+    countries = (
+        list(dict.fromkeys([*carried, *f.countries])) if context.focus else (f.countries or carried)
+    )
     filters = f.model_copy(
         update={
             "countries": countries,

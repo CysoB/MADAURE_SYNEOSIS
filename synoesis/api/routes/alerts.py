@@ -14,10 +14,10 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
+from synoesis.alerts.severity import confidence_of, severity_of, urgency_of
 from synoesis.api.routes.stream import SSE_HEADERS, sse
 from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
-from synoesis.alerts.severity import confidence_of, severity_of, urgency_of
 from synoesis.core.models import Alert, Entity, Event
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
@@ -67,11 +67,15 @@ def _out(row: Alert, event: Event | None = None, entities: list[str] | None = No
                 "category": event.category,
                 "summary": event.description or event.title,
                 "event_time": event.time_from.isoformat() if event.time_from else None,
-                "published_at": event.first_reported_at.isoformat() if event.first_reported_at else None,
+                "published_at": event.first_reported_at.isoformat()
+                if event.first_reported_at
+                else None,
                 "collected_at": event.created_at.isoformat() if event.created_at else None,
                 "independent_origins": event.independent_origins,
                 "confirmation": event.confirmation_level,
-                "confidence": confidence_of(event.confirmation_level, event.independent_origins or 0),
+                "confidence": confidence_of(
+                    event.confirmation_level, event.independent_origins or 0
+                ),
                 "urgency": urgency_of(event.last_reported_at or event.first_reported_at),
                 "entities": entities or [],
                 "reason": payload.get("reason")
@@ -114,12 +118,16 @@ def list_alerts(
                     pass
         events = {
             item.id: item
-            for item in session.scalars(select(Event).where(Event.id.in_(event_ids or [uuid.uuid4()])))
+            for item in session.scalars(
+                select(Event).where(Event.id.in_(event_ids or [uuid.uuid4()]))
+            )
         }
         entity_ids = {node for item in events.values() for node in (item.entity_ids or [])}
         names = {
             item.id: item.name
-            for item in session.scalars(select(Entity).where(Entity.id.in_(entity_ids or {uuid.uuid4()})))
+            for item in session.scalars(
+                select(Entity).where(Entity.id.in_(entity_ids or {uuid.uuid4()}))
+            )
         }
         items = []
         for row in rows:
@@ -141,7 +149,9 @@ def list_alerts(
             items.append(item)
         rank = {"critical": 0, "high": 1, "moderate": 2, "warning": 2, "low": 3, "info": 4}
         if sort == "severity":
-            items.sort(key=lambda item: (rank.get(item.severity, 9), item.created_at), reverse=False)
+            items.sort(
+                key=lambda item: (rank.get(item.severity, 9), item.created_at), reverse=False
+            )
         items = items[:limit]
     topic = get_settings().ntfy_topic.get_secret_value()
     return AlertPage(items=items, total=total, open=opened, ntfy_configured=bool(topic))

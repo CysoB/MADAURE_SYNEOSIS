@@ -37,8 +37,14 @@ SPECIFIC_ROLES = {
 
 # Patterns are matched on accent-folded text. They name a role only when the verb is explicit.
 _SUBJECT_ROLES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("target", re.compile(r"\b((ont ete|a ete|ete|been|was|were) (sanctionn|tue|vise|kill|target)\w*)\b")),
-    ("organizer", re.compile(r"\b(organise|organize|accueille|hosts|hosted|convoque|preside|chairs)\b")),
+    (
+        "target",
+        re.compile(r"\b((ont ete|a ete|ete|been|was|were) (sanctionn|tue|vise|kill|target)\w*)\b"),
+    ),
+    (
+        "organizer",
+        re.compile(r"\b(organise|organize|accueille|hosts|hosted|convoque|preside|chairs)\b"),
+    ),
     ("mediator", re.compile(r"\b(medie|mediates|mediateur|mediator)\b")),
     ("observer", re.compile(r"\b(observe|observes|surveille|monitors)\b")),
     ("participant", re.compile(r"\b(participe|participates|pris part|took part)\b")),
@@ -47,12 +53,20 @@ _SUBJECT_ROLES: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 _PASSIVE = re.compile(r"\b(ete |been |was |were |sont |ont ete )")
 _OBJECT_ROLES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("target", re.compile(r"\b(sanctionn\w*|killed|tue\w*|frappe\w*|attaque\w*|attacks|cible\w*|targets|vise\w*|blesse\w*)\b")),
+    (
+        "target",
+        re.compile(
+            r"\b(sanctionn\w*|killed|tue\w*|frappe\w*|attaque\w*|attacks|cible\w*|targets|vise\w*|blesse\w*)\b"
+        ),
+    ),
     ("institution", re.compile(r"\b(concerne|concerns|releve de)\b")),
 )
 _TYPE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("sanction", re.compile(r"\bsanction")),
-    ("agreement", re.compile(r"\b(accord|traite|memorandum|cessez-le-feu|ceasefire|a signe|signed)\b")),
+    (
+        "agreement",
+        re.compile(r"\b(accord|traite|memorandum|cessez-le-feu|ceasefire|a signe|signed)\b"),
+    ),
     ("negotiation", re.compile(r"\b(negoci|pourparlers|talks)\b")),
     ("cooperation", re.compile(r"\b(cooper|partenariat|partnership)\b")),
     ("commercial", re.compile(r"\b(contrat|vente|achat|appel d'offres)\b")),
@@ -120,7 +134,9 @@ def _cap(value: float, claim_confidence: float | None) -> float:
     return round(value, 2)
 
 
-def assign_roles(members: list[Any], claims: list[Any], entities: dict[Any, Any]) -> dict[str, dict[str, Any]]:
+def assign_roles(
+    members: list[Any], claims: list[Any], entities: dict[Any, Any]
+) -> dict[str, dict[str, Any]]:
     """One role per member. Conflicting evidenced roles become undetermined."""
     parsed = [_claim_bits(claim) for claim in claims]
     roles: dict[str, dict[str, Any]] = {}
@@ -213,10 +229,14 @@ def _resolve_role(candidates: list[dict[str, Any]]) -> dict[str, Any]:
         }
     if len(distinct) == 1:
         best = max(specific, key=lambda item: item["confidence"])
-        return {key: best[key] for key in ("role", "confidence", "justification", "claim_id", "quote")}
+        return {
+            key: best[key] for key in ("role", "confidence", "justification", "claim_id", "quote")
+        }
     mentioned = next((item for item in candidates if item["role"] == "mentioned"), None)
     chosen = mentioned or candidates[0]
-    return {key: chosen[key] for key in ("role", "confidence", "justification", "claim_id", "quote")}
+    return {
+        key: chosen[key] for key in ("role", "confidence", "justification", "claim_id", "quote")
+    }
 
 
 def classify_interaction(category: str | None, claims: list[Any]) -> dict[str, Any]:
@@ -266,7 +286,9 @@ def confidence_for(confirmation: str | None, member_count: int, stored: float | 
     return round(base, 2)
 
 
-def build_candidates(events: list[Any], claims: list[Any], entities: list[Any] | None = None) -> list[dict[str, Any]]:
+def build_candidates(
+    events: list[Any], claims: list[Any], entities: list[Any] | None = None
+) -> list[dict[str, Any]]:
     """Keep an event only when at least three of its entities are also on its claims."""
     by_entity = {entity.id: entity for entity in entities or []}
     by_event: dict[Any, list[Any]] = defaultdict(list)
@@ -307,7 +329,9 @@ def build_candidates(events: list[Any], claims: list[Any], entities: list[Any] |
                 "roles": assign_roles(members, event_claims, by_entity),
                 "claim_ids": claim_ids,
                 "document_ids": document_ids,
-                "confidence": confidence_for(event.confirmation_level, len(members), event.confidence),
+                "confidence": confidence_for(
+                    event.confirmation_level, len(members), event.confidence
+                ),
                 "valid_from": event.time_from,
                 "valid_to": event.time_to,
                 "noisy": noisy,
@@ -355,7 +379,9 @@ def recurrent_groups(
         for right in entities[index + 1 :]:
             shared = incidence[left] & incidence[right]
             if len(shared) >= 2:
-                graph.add_edge(left, right, weight=len({stories.get(edge, edge) for edge in shared}))
+                graph.add_edge(
+                    left, right, weight=len({stories.get(edge, edge) for edge in shared})
+                )
                 pair_edges[frozenset((left, right))] = set(shared)
     if graph.number_of_nodes() < 3 or graph.number_of_edges() < 2:
         return {"groups": [], "reason": "pas assez d'interactions collectives répétées"}
@@ -392,7 +418,9 @@ def recurrent_groups(
             for index, left in enumerate(member_list):
                 left_stories = {stories.get(edge, edge) for edge in incidence[left]}
                 for right in member_list[index + 1 :]:
-                    pairwise.append(len(left_stories & {stories.get(edge, edge) for edge in incidence[right]}))
+                    pairwise.append(
+                        len(left_stories & {stories.get(edge, edge) for edge in incidence[right]})
+                    )
             if not pairwise or max(pairwise) < 2:
                 continue
             kind = "repeated_cooccurrence"
@@ -432,7 +460,9 @@ def coverage_stats(document_ids: list[str], documents: dict[str, dict[str, Any]]
             continue
         if document.get("source_id"):
             sources.add(str(document["source_id"]))
-        origins.add(str(document.get("origin_cluster_id") or document.get("source_id") or document_id))
+        origins.add(
+            str(document.get("origin_cluster_id") or document.get("source_id") or document_id)
+        )
     return {
         "documents": len(document_ids),
         "independent_sources": len(sources),
@@ -441,7 +471,9 @@ def coverage_stats(document_ids: list[str], documents: dict[str, dict[str, Any]]
     }
 
 
-def annotate_group(group: dict[str, Any], edges: list[dict[str, Any]], documents: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def annotate_group(
+    group: dict[str, Any], edges: list[dict[str, Any]], documents: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
     """Counts for one hypothetical group. Story ids collapse reprints of the same coverage."""
     members = set(group["members"])
     touching = [edge for edge in edges if len(members & set(edge.get("members") or [])) >= 2]
@@ -457,7 +489,9 @@ def annotate_group(group: dict[str, Any], edges: list[dict[str, Any]], documents
     stats = coverage_stats(document_ids, documents)
     categories = Counter(edge.get("category") or "other" for edge in touching)
     moments = [edge["valid_from"] for edge in touching if edge.get("valid_from") is not None]
-    confidences = [float(edge["confidence"]) for edge in touching if edge.get("confidence") is not None]
+    confidences = [
+        float(edge["confidence"]) for edge in touching if edge.get("confidence") is not None
+    ]
     story_ids = {str(edge.get("story_id") or edge.get("id")) for edge in touching}
     event_ids = sorted({str(edge.get("event_id")) for edge in touching if edge.get("event_id")})
     span_days = 0
@@ -480,7 +514,9 @@ def annotate_group(group: dict[str, Any], edges: list[dict[str, Any]], documents
         "independent_sources": stats["independent_sources"],
         "independent_origins": stats["independent_origins"],
         "duplicate_documents": stats["duplicate_documents"],
-        "categories": [{"category": name, "count": count} for name, count in categories.most_common(3)],
+        "categories": [
+            {"category": name, "count": count} for name, count in categories.most_common(3)
+        ],
         "period_from": period_from,
         "period_to": period_to,
         "frequency": frequency,
@@ -490,7 +526,9 @@ def annotate_group(group: dict[str, Any], edges: list[dict[str, Any]], documents
     }
 
 
-def bridge_actors(groups: list[dict[str, Any]], memberships: list[tuple[str, set[str]]]) -> list[str]:
+def bridge_actors(
+    groups: list[dict[str, Any]], memberships: list[tuple[str, set[str]]]
+) -> list[str]:
     """Entities whose collective events touch more than one recurrent group.
 
     Louvain groups are disjoint, so this is a link between groups, not a second membership.
@@ -526,12 +564,18 @@ def frequent_actors(edges: list[dict[str, Any]], minimum: int = 2) -> list[dict[
     for edge in edges:
         for member in set(edge.get("members") or []):
             counts[str(member)] += 1
-    return [{"id": member, "hyperedges": count} for member, count in counts.most_common(12) if count >= minimum]
+    return [
+        {"id": member, "hyperedges": count}
+        for member, count in counts.most_common(12)
+        if count >= minimum
+    ]
 
 
 def volume_note(left_documents: int, right_documents: int) -> tuple[float | None, str]:
     volume_ratio = (right_documents / left_documents) if left_documents else None
-    note = "Les deux fenêtres sont comparées sur les hyperarêtes déjà justifiées par des assertions."
+    note = (
+        "Les deux fenêtres sont comparées sur les hyperarêtes déjà justifiées par des assertions."
+    )
     if volume_ratio is not None and volume_ratio >= 1.5:
         note = (
             "Le volume documentaire de la seconde fenêtre est nettement plus élevé. "
@@ -621,7 +665,13 @@ def evolve_groups(
         if index in used_right:
             continue
         target = possible_coverage if surge else formed
-        target.append({**group, "not_a_faction": True, "change": "possible_coverage" if surge else "formation"})
+        target.append(
+            {
+                **group,
+                "not_a_faction": True,
+                "change": "possible_coverage" if surge else "formation",
+            }
+        )
     disappeared = []
     apparent = []
     fragmented = []
@@ -645,7 +695,13 @@ def evolve_groups(
             )
             continue
         target = apparent if drought else disappeared
-        target.append({**group, "not_a_faction": True, "change": "apparent_disappearance" if drought else "disappearance"})
+        target.append(
+            {
+                **group,
+                "not_a_faction": True,
+                "change": "apparent_disappearance" if drought else "disappearance",
+            }
+        )
     strengthened = []
     weakened = []
     composition = []
@@ -654,9 +710,23 @@ def evolve_groups(
         before_stories = int(before.get("story_count") or 0)
         after_stories = int(after.get("story_count") or 0)
         if after_stories > before_stories:
-            strengthened.append({**after, "before_stories": before_stories, "after_stories": after_stories, "not_a_faction": True})
+            strengthened.append(
+                {
+                    **after,
+                    "before_stories": before_stories,
+                    "after_stories": after_stories,
+                    "not_a_faction": True,
+                }
+            )
         elif after_stories < before_stories:
-            weakened.append({**after, "before_stories": before_stories, "after_stories": after_stories, "not_a_faction": True})
+            weakened.append(
+                {
+                    **after,
+                    "before_stories": before_stories,
+                    "after_stories": after_stories,
+                    "not_a_faction": True,
+                }
+            )
         added = sorted(right_sets[right_index] - left_sets[left_index])
         removed = sorted(left_sets[left_index] - right_sets[right_index])
         if added or removed:
@@ -691,7 +761,9 @@ def role_changes(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> lis
                 if not isinstance(raw, dict) or raw.get("role") not in SPECIFIC_ROLES:
                     continue
                 current = chosen.get(str(member))
-                if current is None or float(raw.get("confidence") or 0) > float(current.get("confidence") or 0):
+                if current is None or float(raw.get("confidence") or 0) > float(
+                    current.get("confidence") or 0
+                ):
                     chosen[str(member)] = raw
         return chosen
 
@@ -769,16 +841,21 @@ def materialize_hyperedges(session: Session) -> dict[str, int]:
                 "type_reading": item["type_reading"],
                 "reading": (
                     "Ces entités sont citées ensemble dans les assertions de cet événement. "
-                    "Cela n'établit ni une alliance, ni une faction. "
-                    + item["type_reading"]
+                    "Cela n'établit ni une alliance, ni une faction. " + item["type_reading"]
                 ),
             },
         )
         current = session.scalar(
-            select(Hyperedge).where(Hyperedge.signature == item["signature"], Hyperedge.recorded_to.is_(None))
+            select(Hyperedge).where(
+                Hyperedge.signature == item["signature"], Hyperedge.recorded_to.is_(None)
+            )
         )
         if current is None:
-            session.add(Hyperedge(id=uuid.uuid4(), signature=item["signature"], recorded_from=now, **payload))
+            session.add(
+                Hyperedge(
+                    id=uuid.uuid4(), signature=item["signature"], recorded_from=now, **payload
+                )
+            )
         else:
             for key, value in payload.items():
                 setattr(current, key, value)
@@ -825,7 +902,9 @@ _WORLD_WAR = re.compile(
 )
 _STANCE_QUOTE = {
     "conflict": re.compile(r"\b(guerre|war|frappes?|airstrikes?|combat|invasions?|bombard\w*)\b"),
-    "hostile": re.compile(r"\b(hostile|ennemi|enemy|condamne|condemns|sanctions?|rupture|menace|threat)\w*"),
+    "hostile": re.compile(
+        r"\b(hostile|ennemi|enemy|condamne|condemns|sanctions?|rupture|menace|threat)\w*"
+    ),
     "ally": re.compile(r"\b(allie|allies|alliance|soutien militaire)\b"),
     "partner": re.compile(r"\b(partenariat|partnership|cooperation|accord|treaty|agreement)\b"),
     "rival": re.compile(r"\b(rival|concurrent|competition)\w*"),
@@ -994,7 +1073,11 @@ def ensemble_links(edges: list[dict], stances: list[dict]) -> dict:
                 "story_count": story_count,
                 "reading": (
                     f"{left} et {right} sont cités dans la même interaction collective"
-                    + (f", sur {story_count} couverture{'s' if story_count > 1 else ''} distincte{'s' if story_count > 1 else ''}" if story_count else "")
+                    + (
+                        f", sur {story_count} couverture{'s' if story_count > 1 else ''} distincte{'s' if story_count > 1 else ''}"
+                        if story_count
+                        else ""
+                    )
                     + f". Le trait porte le libellé « {label} ». "
                     "Ce n'est pas une alliance ni une hostilité déclarée entre ces pays."
                 ),

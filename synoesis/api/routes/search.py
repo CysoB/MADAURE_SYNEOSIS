@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import uuid
 import re
+import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Query
@@ -95,7 +95,9 @@ def search(
             if not mentions(q, entity.name) and not word.search(entity.name):
                 continue
             lexical.append(
-                SearchHit(kind="entity", id=str(entity.id), title=entity.name, detail=entity.entity_type)
+                SearchHit(
+                    kind="entity", id=str(entity.id), title=entity.name, detail=entity.entity_type
+                )
             )
             if len([hit for hit in lexical if hit.kind == "entity"]) >= limit:
                 break

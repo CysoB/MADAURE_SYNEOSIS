@@ -122,7 +122,11 @@ def _forecast_threshold(forecast: Forecast) -> int | None:
 
 def primary_forecast(forecasts: list[Forecast]) -> Forecast | None:
     """The operational count question, not a second percentile question on the same country."""
-    usable = [item for item in forecasts if item.forecastable and _forecast_pmf(item) and _forecast_threshold(item) is not None]
+    usable = [
+        item
+        for item in forecasts
+        if item.forecastable and _forecast_pmf(item) and _forecast_threshold(item) is not None
+    ]
     if not usable:
         return None
     plain = [item for item in usable if "p90" not in (item.question_id or "")]

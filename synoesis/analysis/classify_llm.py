@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from synoesis.analysis.taxonomy import CATEGORIES
 from synoesis.core.config import Settings
 from synoesis.core.models import AnalysisJob, Claim, Event, EventUpdate
 from synoesis.llm.budgets import Budget, BudgetExceeded
@@ -20,22 +21,7 @@ from synoesis.llm.provider import LLMError, build_provider
 from synoesis.llm.usage import sql_recorder
 
 VERSION = "llm-taxonomy-v1"
-ALLOWED = {
-    "political_violence",
-    "protest",
-    "diplomacy",
-    "domestic_politics",
-    "defense",
-    "economy",
-    "energy",
-    "technology",
-    "cyber",
-    "sport",
-    "natural_disaster",
-    "health",
-    "society",
-    "other",
-}
+ALLOWED = set(CATEGORIES)
 
 
 class Guess(BaseModel):
@@ -52,7 +38,11 @@ def classify_batch(session: Session, settings: Settings, limit: int | None = Non
             )
         )
     )
-    pending = [event for event in session.scalars(select(Event).order_by(Event.created_at.asc())) if event.id not in done]
+    pending = [
+        event
+        for event in session.scalars(select(Event).order_by(Event.created_at.asc()))
+        if event.id not in done
+    ]
     cap = settings.classify_max_calls if limit is None else limit
     job = AnalysisJob(
         kind="classification",
@@ -123,7 +113,11 @@ def classify_batch(session: Session, settings: Settings, limit: int | None = Non
         session.flush()
     job.status = "stopped" if stopped else "done"
     job.finished_at = datetime.now(UTC)
-    job.detail = {**job.detail, "stopped": stopped, "remaining": max(0, len(pending) - job.processed)}
+    job.detail = {
+        **job.detail,
+        "stopped": stopped,
+        "remaining": max(0, len(pending) - job.processed),
+    }
     return {
         "processed": job.processed,
         "skipped": job.skipped,

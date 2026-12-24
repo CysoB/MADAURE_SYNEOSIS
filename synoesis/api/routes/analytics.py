@@ -226,7 +226,10 @@ def _kpi_history(session: Session, now: datetime, days: int) -> dict[str, dict[s
         day = func.date(func.timezone("UTC", column))
         per_day = dict(
             session.execute(
-                select(day, func.count()).select_from(model).where(extra, day >= week[0]).group_by(day)
+                select(day, func.count())
+                .select_from(model)
+                .where(extra, day >= week[0])
+                .group_by(day)
             ).all()
         )
         previous = session.scalar(
@@ -235,7 +238,10 @@ def _kpi_history(session: Session, now: datetime, days: int) -> dict[str, dict[s
         out[key] = {
             "previous": previous if known else None,
             "series": [
-                SeriesPoint(day=d.isoformat(), value=per_day.get(d, 0) if first and first.date() <= d else None)
+                SeriesPoint(
+                    day=d.isoformat(),
+                    value=per_day.get(d, 0) if first and first.date() <= d else None,
+                )
                 for d in week
             ],
         }

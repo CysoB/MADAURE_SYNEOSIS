@@ -111,7 +111,9 @@ def evaluate(session: Session) -> dict:
         )
     stance_rows = list(
         session.scalars(
-            select(Relation).where(Relation.relation_type == "stance", Relation.recorded_to.is_(None)).limit(40)
+            select(Relation)
+            .where(Relation.relation_type == "stance", Relation.recorded_to.is_(None))
+            .limit(40)
         )
     )
     stance_ok = 0
@@ -125,7 +127,9 @@ def evaluate(session: Session) -> dict:
         if found and found.stance == relation.label:
             stance_ok += 1
     correlations = list(
-        session.scalars(select(EventCorrelation).where(EventCorrelation.recorded_to.is_(None)).limit(40))
+        session.scalars(
+            select(EventCorrelation).where(EventCorrelation.recorded_to.is_(None)).limit(40)
+        )
     )
     grounded = 0
     causal_from_similarity = 0
@@ -147,7 +151,9 @@ def evaluate(session: Session) -> dict:
             )
         )
     )
-    investigations = list(session.scalars(select(Investigation).where(Investigation.faithfulness.is_not(None))))
+    investigations = list(
+        session.scalars(select(Investigation).where(Investigation.faithfulness.is_not(None)))
+    )
     faith = [item.faithfulness or 0.0 for item in investigations]
     failed = next((item for item in investigations if item.faithfulness == 0.0), None)
     translated = 0
@@ -163,7 +169,6 @@ def evaluate(session: Session) -> dict:
     search_total = 0
     for item in gold.get("search") or []:
         search_total += 1
-        pattern = f"%{item['query']}%"
         from synoesis.analysis.synonyms import expand
 
         found = None

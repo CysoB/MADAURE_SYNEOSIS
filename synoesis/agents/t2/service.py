@@ -96,7 +96,11 @@ def _run(investigation_id: uuid.UUID, question: str, route: Route) -> None:
         }
         record(
             question,
-            {"tier": route.tier.value, "reason": route.reason, "investigation": str(investigation_id)},
+            {
+                "tier": route.tier.value,
+                "reason": route.reason,
+                "investigation": str(investigation_id),
+            },
             {"answer": result.answer, "partial": result.partial},
             [e.id for e in result.evidence],
             [

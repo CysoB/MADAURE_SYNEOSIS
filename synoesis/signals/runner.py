@@ -127,7 +127,10 @@ def collect_opensky(settings: Settings, client: Any) -> dict[str, int]:
                     zone=zone,
                     ts=now,
                     value=float(len(airborne)),
-                    attributes={"without_callsign": sum(1 for a in airborne if not a.callsign), "shown": len(selected)},
+                    attributes={
+                        "without_callsign": sum(1 for a in airborne if not a.callsign),
+                        "shown": len(selected),
+                    },
                 )
                 for plane in selected:
                     profile = describe_flight(
@@ -345,9 +348,7 @@ def collect_portwatch(settings: Settings, client: Any) -> dict[str, int]:
     return stats
 
 
-def run_signal(
-    cfg: SourceConfig, settings: Settings, store: ObjectStore
-) -> dict[str, int]:
+def run_signal(cfg: SourceConfig, settings: Settings, store: ObjectStore) -> dict[str, int]:
     """One signal source through the connector framework."""
     if cfg.kind in DAILY_KINDS:
         with session_scope(readonly=True) as session:

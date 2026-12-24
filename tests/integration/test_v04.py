@@ -34,7 +34,13 @@ def test_new_endpoints_answer_on_an_empty_base(integration_settings: Settings) -
 
     client = TestClient(app)
     for path in (
-        "/admin/eval/runs", "/admin/eval/comparison", "/sources", "/kpi", "/dashboard",
-        "/forecasts/comparison", "/scenarios", "/timeline/histogram",
+        "/admin/eval/runs",
+        "/admin/eval/comparison",
+        "/sources",
+        "/kpi",
+        "/dashboard",
+        "/forecasts/comparison",
+        "/scenarios",
+        "/timeline/histogram",
     ):
         assert client.get(path).status_code == 200, path

@@ -36,7 +36,8 @@ class USGSConnector(Connector):
             lon, lat, depth = (feature.get("geometry") or {}).get("coordinates") or [None] * 3
             countries = detect_countries(place)
             yield self.item(
-                url=props.get("url") or f"https://earthquake.usgs.gov/earthquakes/eventpage/{feature['id']}",
+                url=props.get("url")
+                or f"https://earthquake.usgs.gov/earthquakes/eventpage/{feature['id']}",
                 title=f"Earthquake M{props.get('mag')} - {place}",
                 summary=(
                     f"Magnitude {props.get('mag')} {props.get('magType') or ''} earthquake, "

@@ -8,7 +8,6 @@ from synoesis.analysis.communities import community_kind
 from synoesis.analysis.synonyms import mentions
 from synoesis.llm.fake import guess_category
 
-
 OBSERVED = """{
   "answer": "Putin a réaffirmé ses objectifs.",
   "claims": [{
@@ -66,10 +65,14 @@ def test_sahel_zone_keeps_other_category():
 
 def test_severity_ignores_alarmist_wording():
     calm = severity_of(category="sport", confirmation="single_source", origins=1, contradictions=0)
-    confirmed = severity_of(category="political_violence", confirmation="widely_reported", origins=3, contradictions=0)
+    confirmed = severity_of(
+        category="political_violence", confirmation="widely_reported", origins=3, contradictions=0
+    )
     assert calm == "info"
     assert confirmed == "critical"
-    popular = severity_of(category="sport", confirmation="widely_reported", origins=4, contradictions=0)
+    popular = severity_of(
+        category="sport", confirmation="widely_reported", origins=4, contradictions=0
+    )
     assert popular == "moderate"
 
 
@@ -80,5 +83,8 @@ def test_community_kind_does_not_call_cooccurrence_a_faction():
 
 def test_lexical_rules_cover_previous_gold_misses():
     assert guess_category("Boxe : Anthony Joshua bat Tyson Fury") == "sport"
-    assert guess_category("L’Institut national de sismologie a enregistré une secousse") == "natural_disaster"
+    assert (
+        guess_category("L’Institut national de sismologie a enregistré une secousse")
+        == "natural_disaster"
+    )
     assert guess_category("Moscou intensifie son offensive") == "political_violence"

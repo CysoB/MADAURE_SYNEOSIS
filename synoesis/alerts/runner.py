@@ -118,7 +118,9 @@ def collect_candidates(session: Session, watchlist: Watchlist, since: datetime) 
                     "event_id": str(event.id),
                     "country": event.country_code,
                     "category": event.category,
-                    "confidence": confidence_of(event.confirmation_level, event.independent_origins or 0),
+                    "confidence": confidence_of(
+                        event.confirmation_level, event.independent_origins or 0
+                    ),
                     "urgency": urgency_of(event.last_reported_at or event.first_reported_at),
                     "reason": "Événement retenu par la zone, les entités ou les mots-clés de la watchlist.",
                 },
