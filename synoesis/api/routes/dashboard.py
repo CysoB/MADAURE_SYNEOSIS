@@ -3,18 +3,136 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import UTC, datetime, timedelta
+from collections.abc import Callable, Container
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import APIRouter, Query
 from sqlalchemy import func, select
 
 from synoesis.alerts.severity import severity_of
+from synoesis.analytics.bands import BAND_DAYS, MIN_DAYS, day_band
 from synoesis.core.db import session_scope
 from synoesis.core.geo import centroid
-from synoesis.core.models import Alert, Claim, Document, Entity, Event, EventCorrelation, Scenario, Source
+from synoesis.core.models import (
+    Alert,
+    Claim,
+    Document,
+    Entity,
+    Event,
+    EventCorrelation,
+    ProcessingStep,
+    Scenario,
+    Source,
+)
 
 router = APIRouter(tags=["dashboard"])
 FLOOR = datetime(2026, 9, 1, tzinfo=UTC)
+
+
+def _day(moment: datetime) -> date:
+    return moment.astimezone(UTC).date()
+
+
+def _timeline(
+    history: list[Event], read_days: set[date], since: datetime, now: datetime, floor: date
+) -> list[dict]:
+    """One point per day. A day without any document read is a gap (null), not a zero. The band
+    starts at the first collection: earlier weeks were never watched."""
+    counts = Counter(_day(event.time_from) for event in history if event.time_from)
+    out, day = [], since.date()
+    while day <= now.date():
+        band = day_band(counts, day, floor)
+        known = bool(counts.get(day)) or day in read_days
+        out.append(
+            {
+                "day": day.isoformat(),
+                "value": counts.get(day, 0) if known else None,
+                "mean": band.mean if band else None,
+                "low": band.low if band else None,
+                "high": band.high if band else None,
+            }
+        )
+        day += timedelta(days=1)
+    return out
+
+
+def _weekly(
+    history: list[Event], read_days: set[date], start: datetime, now: datetime, top: int = 4
+) -> dict:
+    """Complete weeks only: a running week would look like a fall."""
+    first = start.date() + timedelta(days=(7 - start.date().weekday()) % 7)
+    weeks = []
+    while first + timedelta(days=7) <= now.date():
+        weeks.append(first)
+        first += timedelta(days=7)
+    counts: Counter[tuple[str, date]] = Counter()
+    for event in history:
+        if event.time_from:
+            day = _day(event.time_from)
+            counts[(event.category, day - timedelta(days=day.weekday()))] += 1
+    totals: Counter[str] = Counter()
+    for (name, week), count in counts.items():
+        if week in weeks and name != "other":
+            totals[name] += count
+    known = {w for w in weeks if any(w + timedelta(days=i) in read_days for i in range(7))}
+    return {
+        "weeks": [w.isoformat() for w in weeks],
+        "series": [
+            {"category": name, "values": [counts[(name, w)] if w in known else None for w in weeks]}
+            for name, _ in totals.most_common(top)
+        ],
+    }
+
+
+def _trends(
+    history: list[Event],
+    claims: list[Claim],
+    documents: dict[date, int],
+    read_days: set[date],
+    since: datetime,
+    now: datetime,
+    started: datetime,
+    filtered: bool,
+) -> dict[str, dict]:
+    """Previous period of the same length, and the last 7 days, for the KPI that have dates."""
+    start = since - (now - since)
+    comparable = start >= started
+    before = [e for e in history if e.time_from and start <= e.time_from < since]
+    week = [now.date() - timedelta(days=6 - i) for i in range(7)]
+
+    def series(value: Callable[[date], int], known: Container[date] = read_days) -> list[dict]:
+        return [
+            {"day": d.isoformat(), "value": value(d) if d in known or value(d) else None}
+            for d in week
+        ]
+
+    by_day: dict[date, list[Event]] = defaultdict(list)
+    for event in history:
+        if event.time_from:
+            by_day[_day(event.time_from)].append(event)
+    if filtered:
+        docs_of: dict[object, set[object]] = defaultdict(set)
+        for claim in claims:
+            docs_of[claim.event_id].add(claim.document_id)
+        previous_documents = len({d for e in before for d in docs_of[e.id]})
+        document_series = series(lambda d: len({i for e in by_day[d] for i in docs_of[e.id]}))
+    else:
+        previous_documents = sum(n for d, n in documents.items() if start.date() <= d < since.date())
+        document_series = series(lambda d: documents.get(d, 0), documents)
+    return {
+        "documents": {
+            "previous": previous_documents if comparable else None,
+            "series": document_series,
+        },
+        "events": {
+            "previous": len(before) if comparable else None,
+            "series": series(lambda d: len(by_day[d])),
+        },
+        "countries": {
+            "previous": len({e.country_code for e in before if e.country_code}) if comparable else None,
+            "series": series(lambda d: len({e.country_code for e in by_day[d] if e.country_code})),
+        },
+    }
 
 
 @router.get("/dashboard")
@@ -25,9 +143,12 @@ def dashboard(
     source_id: str | None = None,
     severity: str | None = None,
 ) -> dict:
-    since = max(FLOOR, datetime.now(UTC) - timedelta(days=days))
+    now = datetime.now(UTC)
+    since = max(FLOOR, now - timedelta(days=days))
+    # Older events only feed the 8-week band and the comparison with the previous period.
+    history_from = max(FLOOR, since - timedelta(days=max(days, BAND_DAYS)))
     with session_scope(readonly=True) as session:
-        events_q = select(Event).where(Event.time_from.is_not(None), Event.time_from >= since)
+        events_q = select(Event).where(Event.time_from.is_not(None), Event.time_from >= history_from)
         if country:
             events_q = events_q.where(Event.country_code == country.upper())
         if category:
@@ -66,6 +187,11 @@ def dashboard(
             kept = {event.id for event in events}
             claims = [claim for claim in claims if claim.event_id in kept]
             document_ids = {claim.document_id for claim in claims}
+        history = events
+        events = [event for event in history if event.time_from and event.time_from >= since]
+        kept = {event.id for event in events}
+        history_claims, claims = claims, [claim for claim in claims if claim.event_id in kept]
+        document_ids = {claim.document_id for claim in claims}
         documents = len(document_ids)
         if not source_id and not severity and not country and not category:
             documents = session.scalar(
@@ -73,6 +199,30 @@ def dashboard(
                     func.coalesce(Document.published_at, Document.collected_at) >= since
                 )
             ) or 0
+        published = func.coalesce(Document.published_at, Document.collected_at)
+        publication_day = func.date(func.timezone("UTC", published))
+        documents_by_day = dict(
+            session.execute(
+                select(publication_day, func.count())
+                .where(published >= history_from)
+                .group_by(publication_day)
+            ).all()
+        )
+        # A collected document that was not read yet says nothing about the number of events.
+        read_days = set(
+            session.scalars(
+                select(publication_day)
+                .join(ProcessingStep, ProcessingStep.document_id == Document.id)
+                .where(
+                    published >= history_from,
+                    ProcessingStep.step == "claims",
+                    ProcessingStep.detail.has_key("claims"),
+                )
+                .distinct()
+            )
+        )
+        first = session.scalar(select(func.min(Document.collected_at)))
+        started = max(FLOOR, first) if first else now
         sources = session.scalar(select(func.count()).select_from(Source).where(Source.status == "active")) or 0
         source_rows = [
             {"id": row.id, "name": row.name}
@@ -106,7 +256,11 @@ def dashboard(
         }
     by_category: Counter[str] = Counter(event.category for event in events)
     by_country: Counter[str] = Counter(event.country_code or "inconnu" for event in events)
-    by_day: Counter[str] = Counter(event.time_from.date().isoformat() for event in events if event.time_from)
+    filtered = bool(country or category or source_id or severity)
+    timeline = _timeline(history, read_days, since, now, started.date())
+    trends = _trends(
+        history, history_claims, documents_by_day, read_days, since, now, started, filtered
+    )
     mentions: dict[str, dict] = {}
     docs_for: dict[str, set[str]] = defaultdict(set)
     docs_by_event: dict[object, set[str]] = defaultdict(set)
@@ -202,7 +356,6 @@ def dashboard(
                 "event_id": raw if isinstance(raw, str) else None,
             }
         )
-    filtered = bool(country or category or source_id or severity)
     if filtered:
         kept_events = {str(event.id) for event in events}
         alert_rows = [row for row in alert_rows if row["event_id"] in kept_events]
@@ -222,7 +375,10 @@ def dashboard(
             "scenarios": scenarios,
         },
         "categories": by_category.most_common(),
-        "timeline": sorted(by_day.items()),
+        "timeline": timeline,
+        "trends": trends,
+        "weekly": _weekly(history, read_days, history_from, now),
+        "band_from": (started.date() + timedelta(days=MIN_DAYS)).isoformat(),
         "countries": countries,
         "entities": ranked[:12],
         "people": [row for row in ranked if row["type"] == "person"][:8],

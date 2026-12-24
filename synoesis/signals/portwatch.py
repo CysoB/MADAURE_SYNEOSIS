@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -10,6 +12,7 @@ import httpx
 from synoesis.core.config import Settings
 
 PAGE = 1000
+RETRY_AFTER_S = 61.0  # the quota of the public layer is per minute, shared by its users
 WATCHED = ("suez", "gibraltar", "hormuz", "bab", "mandeb", "ormuz")
 
 
@@ -18,10 +21,14 @@ def query_url(settings: Settings, layer: str) -> str:
 
 
 def paginate(
-    client: httpx.Client, url: str, where: str = "1=1", out_fields: str = "*"
+    client: httpx.Client,
+    url: str,
+    where: str = "1=1",
+    out_fields: str = "*",
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    offset = 0
+    offset, waited = 0, False
     while True:
         response = client.get(
             url,
@@ -37,7 +44,12 @@ def paginate(
         response.raise_for_status()
         payload = response.json()
         if "error" in payload:
-            raise RuntimeError("PortWatch query error")
+            code = (payload["error"] or {}).get("code")
+            if code == 429 and not waited:  # ArcGIS throttles inside a 200 response
+                waited = True
+                sleep(RETRY_AFTER_S)
+                continue
+            raise RuntimeError(f"PortWatch query error {code}")
         features = payload.get("features") or []
         rows.extend(f.get("attributes") or {} for f in features)
         if len(features) < PAGE and not payload.get("exceededTransferLimit"):

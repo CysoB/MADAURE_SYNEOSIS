@@ -3,8 +3,11 @@
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
+import { ChartPanel } from "@/components/charts/Chart";
+import { type BandPoint, bandOption, rankedBarOption, weeklyOption } from "@/components/charts/options";
+import { KpiTile } from "@/components/ui/kpi";
 import { Badge, Empty, Panel } from "@/components/ui/primitives";
 import { API_BASE } from "@/lib/api";
 import { category } from "@/lib/taxonomy";
@@ -17,7 +20,10 @@ type Dash = {
   kpis: Record<string, number>;
   sources?: { id: string; name: string }[];
   categories: [string, number][];
-  timeline: [string, number][];
+  timeline: BandPoint[];
+  band_from: string;
+  trends: Record<string, { previous: number | null; series: { day: string; value: number | null }[] }>;
+  weekly: { weeks: string[]; series: { category: string; values: (number | null)[] }[] };
   countries: { country: string; events: number; lat: number | null; lon: number | null; categories: [string, number][] }[];
   people: { id: string; name: string; mentions: number; documents: number; titles: { id: string; title: string }[] }[];
   organizations: { id: string; name: string; mentions: number; documents: number }[];
@@ -25,16 +31,16 @@ type Dash = {
   alerts: { id: string; title: string; severity: string; event_id?: string }[];
 };
 
-const KPI_LABELS: Record<string, string> = {
-  documents: "Documents",
-  events: "Événements",
-  alerts_open: "Alertes nouvelles",
-  alerts_high: "Alertes élevées",
-  countries: "Pays",
-  entities: "Entités",
-  sources_active: "Sources actives",
-  correlations: "Corrélations",
-  scenarios: "Prospectives",
+const KPI_LABELS: Record<string, [string, string]> = {
+  documents: ["Documents", "Documents publiés sur la période. Avec un filtre : documents qui étayent les événements retenus."],
+  events: ["Événements", "Événements datés dans la période, avec les filtres demandés."],
+  alerts_open: ["Alertes nouvelles", "Alertes au statut nouveau, toutes périodes."],
+  alerts_high: ["Alertes élevées", "Alertes non archivées de gravité élevée ou critique, toutes périodes."],
+  countries: ["Pays", "Pays distincts cités par les événements de la période."],
+  entities: ["Entités", "Entités distinctes citées par les événements de la période."],
+  sources_active: ["Sources actives", "Sources au statut actif, maintenant."],
+  correlations: ["Corrélations", "Corrélations en vigueur, toutes périodes."],
+  scenarios: ["Prospectives", "Scénarios enregistrés, toutes périodes."],
 };
 
 export default function Page() {
@@ -64,7 +70,25 @@ export default function Page() {
       geometry: { coordinates: [row.lon as number, row.lat as number] },
       properties: { id: row.country, title: `${row.country} · ${row.events}`, category: "other", confirmation_level: "corroborated" },
     }));
-  const max = Math.max(1, ...(dash?.timeline ?? []).map((row) => row[1]));
+  const charts = useMemo(() => {
+    const points = dash?.timeline ?? [];
+    const weeks = dash?.weekly.weeks ?? [];
+    const lines = dash?.weekly.series ?? [];
+    const bars = (dash?.categories ?? []).map(([key, value]) => ({ label: category(key).label, value }));
+    const places = (dash?.countries ?? []).map((row) => ({ label: row.country, value: row.events }));
+    return {
+      daily: {
+        option: bandOption(points),
+        table: { columns: ["Jour (UTC)", "Événements", "Moyenne 8 semaines", "Bas", "Haut"], rows: points.map((p) => [p.day, p.value, p.mean, p.low, p.high]) },
+      },
+      weekly: {
+        option: weeklyOption(weeks, lines),
+        table: { columns: ["Semaine du", ...lines.map((l) => category(l.category).label)], rows: weeks.map((w, i) => [w, ...lines.map((l) => l.values[i])]) },
+      },
+      categories: { option: rankedBarOption(bars, "événement(s)"), table: { columns: ["Catégorie", "Événements"], rows: bars.map((r) => [r.label, r.value]) } },
+      countries: { option: rankedBarOption(places, "événement(s)"), table: { columns: ["Pays", "Événements"], rows: places.map((r) => [r.label, r.value]) } },
+    };
+  }, [dash]);
   return (
     <div className="h-full space-y-3 overflow-y-auto p-3">
       <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -112,12 +136,41 @@ export default function Page() {
       {dash?.missing?.map((item) => <p key={item} className="text-xs text-amber">{item}</p>)}
       <div className="grid grid-cols-2 gap-2 md:grid-cols-5">
         {Object.entries(dash?.kpis ?? {}).map(([key, value]) => (
-          <div key={key} className="rounded-lg border border-line p-2">
-            <p className="text-[10px] text-faint uppercase">{KPI_LABELS[key] ?? key}</p>
-            <p className="font-mono text-lg">{value}</p>
-          </div>
+          <KpiTile
+            key={key}
+            compact
+            label={KPI_LABELS[key]?.[0] ?? key}
+            value={value}
+            unit=""
+            definition={KPI_LABELS[key]?.[1] ?? ""}
+            previous={dash?.trends[key]?.previous}
+            series={dash?.trends[key]?.series}
+          />
         ))}
       </div>
+      {dash && (
+        <>
+          <ChartPanel
+            title="Événements par jour"
+            {...charts.daily}
+            note={`Un trou signale un jour dont aucun document n'a encore été analysé, pas un zéro. Bande grise : moyenne des 8 semaines précédentes, plus ou moins un écart-type, à partir de 28 jours de collecte (${dash.band_from}).`}
+          />
+          <div className="grid gap-3 xl:grid-cols-2">
+            <ChartPanel
+              title="Événements par semaine, principales catégories"
+              {...charts.weekly}
+              note="Semaines complètes seulement. Les 4 catégories les plus présentes, hors « Autre ». Survolez une ligne pour l'isoler."
+            />
+            <ChartPanel
+              title="Événements par catégorie"
+              {...charts.categories}
+              onPick={(i) => setPickedCategory(dash.categories[i]?.[0] ?? "")}
+              note="Un clic sur une barre filtre la page."
+            />
+          </div>
+          <ChartPanel title="Événements par pays" {...charts.countries} note="Douze premiers pays au plus. « inconnu » : pays non établi par les sources." />
+        </>
+      )}
       <div className="grid gap-3 xl:grid-cols-2">
         <Panel title="Carte des pays cités" className="relative h-[360px] min-h-0 overflow-hidden">
           <OpsMap
@@ -178,16 +231,6 @@ export default function Page() {
           </ul>
         </Panel>
       </div>
-      <Panel title="Évolution du nombre d'événements">
-        <div className="flex h-32 items-end gap-1 p-3">
-          {(dash?.timeline ?? []).map(([day, count]) => (
-            <div key={day} className="flex min-w-0 flex-1 flex-col items-center gap-1" title={`${day} · ${count}`}>
-              <div className="w-full rounded-t bg-cyan/70" style={{ height: `${Math.max(4, (count / max) * 96)}px` }} />
-              <span className="hidden font-mono text-[9px] text-faint md:block">{day.slice(5)}</span>
-            </div>
-          ))}
-        </div>
-      </Panel>
     </div>
   );
 }

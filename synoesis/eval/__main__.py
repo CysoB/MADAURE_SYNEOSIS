@@ -1,0 +1,104 @@
+"""python -m synoesis.eval seed | run --suite all --tag v0.4 [--compare TAG] | compare | calibrate"""
+
+from __future__ import annotations
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from synoesis.core.config import get_settings
+from synoesis.core.db import session_scope
+
+app = typer.Typer(help="SYNOESIS evaluation bench", no_args_is_help=True)
+console = Console()
+
+
+@app.callback()
+def main() -> None:
+    from synoesis.core.logging import setup_logging
+
+    setup_logging(get_settings().log_level)
+
+
+def _show(tag: str, reference: str) -> bool:
+    from synoesis.eval.store import compare
+
+    with session_scope(readonly=True) as session:
+        rows = compare(session, tag, reference)
+    table = Table(title=f"{reference} -> {tag}")
+    for column in ("suite", "metric", reference, tag, ""):
+        table.add_column(column)
+    for row in rows:
+        state = {None: "non mesuré", True: "[red]RÉGRESSION[/red]", False: "ok"}[row["regression"]]
+        shown = ["—" if v is None else str(v) for v in (row["before"], row["after"])]
+        table.add_row(row["suite"], row["metric"], *shown, state)
+    console.print(table)
+    return any(row["regression"] for row in rows)
+
+
+@app.command()
+def run(
+    suite: str = typer.Option("all", help="Suite name, or all"),
+    tag: str = typer.Option(..., help="Version measured"),
+    compare: str = typer.Option("", help="Reference tag: exit code 1 on any regression"),
+) -> None:
+    from synoesis.eval.store import save
+    from synoesis.eval.suites import RUNNERS
+
+    if suite != "all" and suite not in RUNNERS:
+        raise typer.BadParameter(f"unknown suite {suite!r} ({', '.join(RUNNERS)})")
+    failed = False
+    for name in RUNNERS if suite == "all" else [suite]:
+        try:
+            result = RUNNERS[name](get_settings())
+        except Exception as exc:  # one broken suite must not hide the others
+            console.print(f"[red]{name}: {type(exc).__name__}: {str(exc)[:300]}[/red]")
+            failed = True
+            continue
+        with session_scope() as session:
+            save(session, tag, name, result)
+        shown = {k: v for k, v in result.metrics.items() if isinstance(v, int | float | None)}
+        console.print(f"[green]{name}[/green] ({result.items}): {shown}")
+    regressed = _show(tag, compare) if compare else False
+    if failed or regressed:
+        raise typer.Exit(1)
+
+
+@app.command("compare")
+def compare_command(
+    tag: str = typer.Argument(..., help="Version measured"),
+    reference: str = typer.Argument(..., help="Reference version"),
+) -> None:
+    if _show(tag, reference):
+        raise typer.Exit(1)
+
+
+@app.command("calibrate")
+def calibrate_command() -> None:
+    """Propose NLI thresholds per language (NLI_THRESHOLDS); nothing is changed."""
+    from synoesis.eval.calibrate import calibrate
+
+    result = calibrate(get_settings())
+    for language, row in result.items():
+        console.print(f"{language}: {row}")
+    kept = {k: list(v["proposal"]) for k, v in result.items() if v["adopt"]}
+    console.print(f"NLI_THRESHOLDS={kept or '{} (les seuils par défaut suffisent)'}")
+
+
+@app.command()
+def seed(
+    suite: list[str] = typer.Option(["retrieval", "nli_pairs", "events"]),
+    force: bool = typer.Option(False, help="Overwrite a file that may hold reviewed labels"),
+) -> None:
+    from synoesis.eval.schemas import DATASETS
+    from synoesis.eval.seed import seed as build
+
+    existing = [name for name in suite if (DATASETS / f"{name}.jsonl").exists()]
+    if existing and not force:
+        console.print(f"[red]{', '.join(existing)} already exist (use --force)[/red]")
+        raise typer.Exit(2)
+    console.print(build(get_settings(), suite))
+
+
+if __name__ == "__main__":
+    app()

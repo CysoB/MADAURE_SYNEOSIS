@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from geoalchemy2 import Geometry
@@ -17,6 +17,7 @@ from sqlalchemy import (
     REAL,
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -24,6 +25,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -67,6 +69,23 @@ class Source(Base):
     schedule: Mapped[str] = mapped_column(String(64))
     license: Mapped[str] = mapped_column(String(256), default="unknown")
     commercial_use: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Registry sheet (chantier 7): a connector never runs while one of these is missing.
+    connector_type: Mapped[str | None] = mapped_column(String(16))
+    endpoint: Mapped[str | None] = mapped_column(Text)
+    terms_url: Mapped[str | None] = mapped_column(Text)
+    quota_value: Mapped[int | None] = mapped_column(Integer)
+    quota_period: Mapped[str | None] = mapped_column(String(16))
+    auth_type: Mapped[str | None] = mapped_column(String(32))
+    secret_ref: Mapped[str | None] = mapped_column(String(64))  # variable name, never the value
+    rights_policy: Mapped[str | None] = mapped_column(String(16))
+    source_kind: Mapped[str | None] = mapped_column(String(16))
+    # Admiralty reliability computed from the source's own history (F = cannot be judged).
+    # `reliability` above stays the editorial prior written in the registry.
+    reliability_grade: Mapped[str] = mapped_column(String(1), default="F", server_default="F")
+    reliability_detail: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, server_default="{}"
+    )
+    reliability_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(16), default="probation", index=True)
     fetch_state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -115,6 +134,8 @@ class Document(Base):
     )
     tainted: Mapped[bool] = mapped_column(Boolean, default=True)
     meta: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, default=dict)
+    # Provenance: with url, collected_at (= fetched_at), published_at and raw_sha256.
+    connector_version: Mapped[str | None] = mapped_column(String(64))
 
     chunks: Mapped[list[Chunk]] = relationship(back_populates="document", order_by="Chunk.ordinal")
 
@@ -134,6 +155,12 @@ class Chunk(Base):
     # Stored so projections can be rebuilt without recomputing embeddings.
     embedding: Mapped[list[float] | None] = mapped_column(ARRAY(REAL))
     embedding_model: Mapped[str | None] = mapped_column(String(128))
+    # Marked once at ingestion, never deleted; retrieval excludes marked passages.
+    injection_suspected: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )
+    injection_score: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
+    injection_detector: Mapped[str | None] = mapped_column(String(64))
 
     document: Mapped[Document] = relationship(back_populates="chunks")
 
@@ -346,6 +373,9 @@ class Claim(Base):
     # Provenance: llm | structured | fake (the fake provider only ever writes test databases).
     extractor: Mapped[str] = mapped_column(String(32), default="llm", index=True)
     prompt_version: Mapped[str | None] = mapped_column(String(32))
+    # Admiralty credibility 1 (confirmed) to 6 (cannot be judged), computed by code.
+    credibility: Mapped[int | None] = mapped_column(SmallInteger)
+    credibility_reason: Mapped[str | None] = mapped_column(Text)
     extracted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -826,3 +856,84 @@ class QualityRun(Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     metrics: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     notes: Mapped[str] = mapped_column(Text, default="")
+
+
+# --- v0.4: evaluation, audit, quotas, briefs, reference forecasts ------------------------
+
+
+class EvalRun(Base):
+    __tablename__ = "eval_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    tag: Mapped[str] = mapped_column(String(64))
+    suite: Mapped[str] = mapped_column(String(32))
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    items: Mapped[int] = mapped_column(Integer, default=0)
+    model: Mapped[str | None] = mapped_column(String(200))
+    prompt_version: Mapped[str | None] = mapped_column(String(64))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_eval_runs_tag_suite", "tag", "suite", "at"),)
+
+
+class SourceQuotaUsage(Base):
+    __tablename__ = "source_quota_usage"
+
+    source_id: Mapped[str] = mapped_column(
+        ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True
+    )
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    used: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class AnswerAudit(Base):
+    """Append-only journal (database triggers refuse UPDATE, DELETE and TRUNCATE). The API
+    only inserts: no route reads it, and the agents' read-only role has no access."""
+
+    __tablename__ = "answer_audit"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    question: Mapped[str] = mapped_column(Text)
+    route: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    plan_sha256: Mapped[str | None] = mapped_column(String(64))
+    chunk_ids: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    output: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    verdicts: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
+    trace_id: Mapped[str | None] = mapped_column(String(32))
+
+
+class DailyBrief(Base):
+    __tablename__ = "daily_briefs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    window_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    window_to: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    model: Mapped[str | None] = mapped_column(String(128))
+
+
+class ExternalForecast(Base):
+    """Forecast published by another system (VIEWS). Shown beside ours, never merged."""
+
+    __tablename__ = "external_forecasts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    provider: Mapped[str] = mapped_column(String(32))
+    run_id: Mapped[str] = mapped_column(String(128))
+    country_code: Mapped[str] = mapped_column(String(2))
+    target_month: Mapped[date] = mapped_column(Date)
+    expected_fatalities: Mapped[float | None] = mapped_column(Float)
+    probability: Mapped[float | None] = mapped_column(Float)
+    definition: Mapped[str] = mapped_column(Text)
+    source_url: Mapped[str] = mapped_column(Text)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint(
+            "provider", "run_id", "country_code", "target_month", name="uq_external_forecast"
+        ),
+    )

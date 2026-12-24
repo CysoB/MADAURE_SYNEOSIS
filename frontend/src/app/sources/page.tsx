@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { QuotaCell } from "@/components/sources/QuotaCell";
 import { Badge, Button, ExternalLink, Panel, Tip } from "@/components/ui/primitives";
 import { api, type SourceOut, unwrap } from "@/lib/api";
 import { ageLabel, formatUtc } from "@/lib/format";
@@ -16,7 +17,7 @@ const STATUS_LABEL: Record<string, string> = { disabled_missing_credentials: "d�
 type TestResult = { ok: boolean; error?: string | null; items: { title: string; url: string }[] };
 
 function AddSource({ onDone }: { onDone: () => void }) {
-  const [form, setForm] = useState({ id: "", name: "", kind: "rss", url: "", language: "fr", country: "", reliability: "C" });
+  const [form, setForm] = useState({ id: "", name: "", kind: "rss", url: "", language: "fr", country: "", reliability: "C", license: "" });
   const [result, setResult] = useState<TestResult | null>(null);
   const add = useMutation({
     mutationFn: async () => {
@@ -78,8 +79,9 @@ function AddSource({ onDone }: { onDone: () => void }) {
         <div className="col-span-2">{field("url", "URL du flux")}</div>
         {field("language", "Langue")}
         {field("reliability", "Fiabilité A–F")}
+        <div className="col-span-2">{field("license", "Licence ou conditions d'usage")}</div>
         <div className="col-span-2 flex items-end md:col-span-7">
-          <Button tone="primary" disabled={add.isPending || !form.id || !form.url}>
+          <Button tone="primary" disabled={add.isPending || !form.id || !form.url || !form.license}>
             <Plus className="size-3.5" /> {add.isPending ? "Ajout et test…" : "Ajouter puis tester"}
           </Button>
         </div>
@@ -132,7 +134,7 @@ export default function Page() {
     queryFn: () => unwrap(api.GET("/sources/newsletters" as never)) as Promise<{ id: string; name: string; status: string; channel: string }[]>,
   });
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-3">
+    <div className="h-full space-y-3 overflow-y-auto p-3">
       <AddSource onDone={() => void client.invalidateQueries({ queryKey: ["sources"] })} />
       <Panel title="Newsletters">
         <ul className="space-y-1 p-3 text-xs">
@@ -147,7 +149,7 @@ export default function Page() {
           ))}
           <li className="flex items-center justify-between gap-2">
             <span>ReliefWeb</span>
-            <Badge tone="cyan">RSS via Google News</Badge>
+            <Badge tone="cyan">voir le registre</Badge>
           </li>
         </ul>
       </Panel>
@@ -166,7 +168,7 @@ export default function Page() {
           <table className="w-full text-xs">
             <thead className="text-left text-[10px] tracking-wide text-faint uppercase">
               <tr className="border-b border-line">
-                {["Source", "Canal", "Statut", "Fiabilité", "Docs", "Dernière collecte", "Erreurs", ""].map((h) => (
+                {["Source", "Connecteur", "Statut", "Fiabilité", "Licence", "Quota", "Docs", "Dernière collecte", "Erreurs", ""].map((h) => (
                   <th key={h} className="px-3 py-2 font-medium">{h}</th>
                 ))}
               </tr>
@@ -181,11 +183,17 @@ export default function Page() {
                       {s.id} · {s.language ?? "—"} · {s.country ?? "—"}
                     </p>
                   </td>
-                  <td className="px-3 py-1.5 font-mono text-muted">{s.kind}</td>
+                  <td className="px-3 py-1.5 font-mono text-muted">
+                    <p>{s.connector_type ?? "fiche incomplète"}</p>
+                    <p className="text-[10px]">{s.kind} · {s.source_kind ?? "—"}</p>
+                    {s.auth_type && s.auth_type !== "none" && <p className="text-[10px]" title="Nom de la variable, jamais sa valeur">{s.auth_type} · {s.secret_ref}</p>}
+                    {s.oauth_expires_at && <p className="text-[10px]">jeton OAuth : {formatUtc(s.oauth_expires_at)}</p>}
+                  </td>
                   <td className="px-3 py-1.5">
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex max-w-[180px] flex-wrap gap-1">
                       <Badge tone={STATUS_TONE[s.status as keyof typeof STATUS_TONE] ?? "muted"}>{STATUS_LABEL[s.status] ?? s.status}</Badge>
                       {s.fallback_active && <Badge tone="amber">repli actif</Badge>}
+                      {s.blocked_reason && <Badge tone="amber" className="whitespace-normal leading-tight">{s.blocked_reason}</Badge>}
                     </div>
                   </td>
                   <td className="px-3 py-1.5">
@@ -194,12 +202,21 @@ export default function Page() {
                         {s.reliability} · {s.reliability_score.score.toFixed(2)}
                       </span>
                     </Tip>
+                    <p className="text-[10px] text-muted" title={String(s.reliability_detail?.reason ?? "pas encore calculée")}>calculée : {s.reliability_grade}</p>
                   </td>
+                  <td className="max-w-[200px] px-3 py-1.5">
+                    <p className="line-clamp-2" title={s.license}>{s.license}</p>
+                    <p className="text-[10px] text-muted">
+                      {s.commercial_use ? "usage commercial permis" : "non commercial"} · {s.rights_policy === "full_text" ? "texte intégral" : "extrait et lien"}
+                      {s.terms_url && <> · <ExternalLink href={s.terms_url}>conditions</ExternalLink></>}
+                    </p>
+                  </td>
+                  <td className="px-3 py-1.5 font-mono tabular-nums"><QuotaCell source={s} /></td>
                   <td className="px-3 py-1.5 font-mono">{s.documents}</td>
                   <td className="px-3 py-1.5 font-mono text-muted" title={formatUtc(s.last_run_at)}>
                     {s.last_success_at ? ageLabel(s.last_success_at) : "jamais"}
                   </td>
-                  <td className="max-w-[280px] px-3 py-1.5">
+                  <td className="max-w-[180px] px-3 py-1.5">
                     {s.consecutive_failures > 0 && <Badge tone="red">{s.consecutive_failures} échec(s)</Badge>}
                     {s.last_error && <p className="truncate text-[11px] text-amber" title={s.last_error}>{s.last_error}</p>}
                   </td>

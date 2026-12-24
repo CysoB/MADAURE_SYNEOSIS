@@ -1,0 +1,5 @@
+{"id": "investigations-001", "question": "Compare la situation sécuritaire au Mali et au Niger", "language": "fr", "countries": ["ML", "NE"], "label_source": "seed_auto", "validated": false}
+{"id": "investigations-002", "question": "Quels liens entre les événements récents en Iran et au Yémen ?", "language": "fr", "countries": ["IR", "YE"], "label_source": "seed_auto", "validated": false}
+{"id": "investigations-003", "question": "Investigate recent political violence reported in Mali", "language": "en", "countries": ["ML"], "label_source": "seed_auto", "validated": false}
+{"id": "investigations-004", "question": "Why is there tension around Algeria's domestic politics?", "language": "en", "countries": ["DZ"], "label_source": "seed_auto", "validated": false}
+{"id": "investigations-005", "question": "قارن الأحداث الأخيرة في الجزائر والنيجر", "language": "ar", "countries": ["DZ", "NE"], "label_source": "seed_auto", "validated": false}

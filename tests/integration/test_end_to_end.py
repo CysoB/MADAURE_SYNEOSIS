@@ -40,6 +40,7 @@ def test_ingest_project_and_answer_with_valid_citations(integration_settings: Se
         language="fr",
         url=FEED,
         reliability="B",
+        license="test fixture",
         status=SourceStatus.active,
     )
     with session_scope() as session:

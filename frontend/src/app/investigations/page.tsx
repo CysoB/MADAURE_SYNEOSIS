@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
+import { ConfidenceBadge, type Rating, RatingBadge } from "@/components/ui/rating";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { useAnalystContext } from "@/lib/context";
 import { readSse } from "@/lib/sse";
@@ -18,7 +19,7 @@ type Investigation = {
   steps?: { kind: string; data?: Record<string, unknown> }[];
   result?: {
     answer?: string;
-    claims?: { text: string; verdict?: string; epistemic_status: string; note?: string }[];
+    claims?: { text: string; verdict?: string; epistemic_status: string; note?: string; rating?: Rating | null; estimative_term?: string | null }[];
     removed_claims?: { text: string; verdict?: string; note?: string; evidence_ids?: string[] }[];
     evidence?: { id: string; text: string; kind?: string }[];
   } | null;
@@ -164,7 +165,10 @@ function InvestigationsView() {
                   <li key={i} className="rounded-lg border border-line bg-raised/60 px-2.5 py-2 text-sm">
                     <Badge tone={claim.verdict === "supported" ? "green" : claim.verdict === "unsupported" ? "red" : "amber"}>
                       {claim.verdict ?? "en cours"}
-                    </Badge>
+                    </Badge>{" "}
+                    <RatingBadge rating={claim.rating} />{" "}
+                    <ConfidenceBadge level={claim.rating?.confidence} reason={claim.rating?.confidence_reason} />
+                    {claim.estimative_term && <Badge title="Terme fixé par le code d'après la probabilité émise">{claim.estimative_term}</Badge>}
                     <p className="mt-1">{claim.text}</p>
                   </li>
                 ))}

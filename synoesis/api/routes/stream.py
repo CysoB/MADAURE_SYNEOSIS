@@ -11,12 +11,11 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import select
-
-from sqlalchemy import func
+from sqlalchemy import func, select
 
 from synoesis.agents.answer_cache import AnswerCache
 from synoesis.agents.schemas import AskContext, QAResponse
+from synoesis.api.audit import record_answer
 from synoesis.api.deps import get_qa_service
 from synoesis.api.qa_session import close_turn, open_turn
 from synoesis.api.routes.ask import persist_trace
@@ -116,6 +115,7 @@ def ask_events(request: AskStreamRequest) -> Iterator[str]:
     request = request.model_copy(update={"context": context})
     cached = None if request.regenerate else _cache_lookup(request)
     if cached is not None:
+        record_answer(request.question, QAResponse.model_validate(cached), cached=True)
         close_turn(
             request.question,
             QAResponse.model_validate(cached),

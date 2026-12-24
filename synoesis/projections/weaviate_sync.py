@@ -87,7 +87,14 @@ class SqlChunkReader:
             base["event_time"] = document.event_time
         return [
             ChunkObject(
-                str(c.id), list(c.embedding or []), {**base, "text": c.text, "ordinal": c.ordinal}
+                str(c.id),
+                list(c.embedding or []),
+                {
+                    **base,
+                    "text": c.text,
+                    "ordinal": c.ordinal,
+                    "injection_suspected": document.injection_suspected or c.injection_suspected,
+                },
             )
             for c in chunks
             if c.embedding

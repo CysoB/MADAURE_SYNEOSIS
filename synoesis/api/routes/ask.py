@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from synoesis.agents.schemas import AskContext, QAResponse
+from synoesis.api.audit import record_answer
 from synoesis.api.deps import get_qa_service
 from synoesis.api.qa_session import STORE, close_turn, open_turn
 from synoesis.core.db import session_scope
@@ -23,6 +24,7 @@ class AskRequest(BaseModel):
 
 
 def persist_trace(question: str, response: QAResponse, details: dict[str, Any]) -> None:
+    record_answer(question, response)
     # Persistence is done here, by the API: the agents only hold a read-only database role.
     with session_scope() as session:
         session.add(

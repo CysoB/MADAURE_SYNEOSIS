@@ -67,8 +67,9 @@ def test_google_news_query_title_and_publisher_resolution(
     ctx, _ = make_ctx()
     items = list(GoogleNewsConnector(cfg, ctx).fetch(None))
 
-    assert web.requests[0].url.params["q"] == "Algérie when:1d"
-    assert web.requests[0].url.params["ceid"] == "DZ:fr"
+    search = next(r for r in web.requests if r.url.path != "/robots.txt")
+    assert search.url.params["q"] == "Algérie when:1d"
+    assert search.url.params["ceid"] == "DZ:fr"
     decoded, opaque = items
     assert decoded.url == "https://www.elwatan-dz.com/article-123.html"
     assert decoded.title == "Le gouvernement algérien annonce un plan pour l'eau"

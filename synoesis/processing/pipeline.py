@@ -30,7 +30,12 @@ from synoesis.processing.dedup import (
     minhash_to_bytes,
 )
 from synoesis.processing.embeddings import Embedder
-from synoesis.processing.injection import InjectionDetector
+from synoesis.processing.injection import (
+    ROLE_TAG,
+    InjectionDetector,
+    InjectionVerdict,
+    RegexDetector,
+)
 from synoesis.processing.language import detect_language
 from synoesis.processing.normalize import canonical_url, to_utc
 from synoesis.processing.sanitize import sanitize
@@ -54,6 +59,8 @@ class PreparedDocument:
     injection_score: float
     injection_detector: str
     sanitize_report: dict[str, object]
+    # Passages in document order, each with its own verdict (scanned once, here).
+    chunks: list[tuple[str, InjectionVerdict]] = field(default_factory=list)
 
     @property
     def body(self) -> str:
@@ -77,13 +84,25 @@ def prepare(item: RawItem, source: SourceConfig, detector: InjectionDetector) ->
     parts = (title, summary, text)
     hidden = [h for p in parts for h in p.hidden_payloads]
     visible = "\n".join(p.text for p in parts if p.text)
-    verdict = detector.scan("\n".join([visible, *hidden]))
-    suspected, score, detector_name = verdict.suspected, verdict.score, verdict.detector
+    body = text.text or summary.text
+    chunks = [
+        (chunk, detector.scan(chunk))
+        for chunk in chunk_document(title.text[:1000] or item.url, body)
+    ]
+    # Hidden payloads never reach a passage, and a pattern may straddle two of them.
+    verdicts = [v for _, v in chunks]
+    verdicts.append(RegexDetector().scan("\n".join([visible, *hidden])))
+    # HTML parsing drops unknown tags: a fake <system> element is only visible before it.
+    if fake := ROLE_TAG.search("\n".join(filter(None, (item.title, item.summary, item.text)))):
+        verdicts.append(InjectionVerdict(True, 0.7, "role_tag", [fake.group(0)]))
+    if hidden:
+        verdicts.append(detector.scan("\n".join(hidden)))
+    worst = max(verdicts, key=lambda v: (v.suspected, v.score))
+    suspected, score, detector_name = worst.suspected, worst.score, worst.detector
     if any(p.removed.get("unicode_tags") for p in parts):
         # Invisible tag characters have no legitimate use in news text.
         suspected, score, detector_name = True, max(score, 0.9), f"{detector_name}+unicode_tags"
 
-    body = text.text or summary.text
     countries = [item.country] if item.country else []
     countries += [c for c in detect_countries(f"{title.text}\n{body}") if c not in countries]
     return PreparedDocument(
@@ -103,8 +122,9 @@ def prepare(item: RawItem, source: SourceConfig, detector: InjectionDetector) ->
         sanitize_report={
             "removed": {k: v for p in parts for k, v in p.removed.items()},
             "hidden_payloads": [h[:300] for h in hidden][:5],
-            "matches": verdict.matches[:5],
+            "matches": list(dict.fromkeys(m for v in verdicts for m in v.matches))[:5],
         },
+        chunks=chunks,
     )
 
 
@@ -124,13 +144,16 @@ class Processor:
             document = self._store(session, prepared, stats)
             if document is None:
                 continue
-            for ordinal, chunk_text in enumerate(chunk_document(prepared.title, prepared.body)):
+            for ordinal, (chunk_text, verdict) in enumerate(prepared.chunks):
                 chunk = Chunk(
                     id=uuid.uuid4(),
                     document_id=document.id,
                     ordinal=ordinal,
                     text=chunk_text,
                     char_count=len(chunk_text),
+                    injection_suspected=verdict.suspected,
+                    injection_score=verdict.score,
+                    injection_detector=verdict.detector,
                 )
                 session.add(chunk)
                 to_embed.append((chunk, chunk_text))
@@ -165,6 +188,7 @@ class Processor:
             existing.title, existing.summary, existing.text = p.title, p.summary, p.text
             existing.content_hash, existing.updated_at = p.content_hash, now
             existing.raw_ref, existing.raw_sha256 = item.raw_ref, item.sha256
+            existing.connector_version = item.connector_version
             existing.injection_suspected = p.injection_suspected
             existing.injection_score = p.injection_score
             session.execute(delete(Chunk).where(Chunk.document_id == existing.id))
@@ -184,6 +208,7 @@ class Processor:
             countries=p.countries,
             raw_ref=item.raw_ref,
             raw_sha256=item.sha256,
+            connector_version=item.connector_version,
             content_hash=p.content_hash,
             content_policy=item.content_policy,
             robots_allowed=item.robots_allowed,

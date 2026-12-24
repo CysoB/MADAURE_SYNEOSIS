@@ -216,6 +216,17 @@ def forecast_load_ucdp() -> None:
     console.print(f"UCDP GED: {count} events stored")
 
 
+@forecast_app.command("refresh-ucdp")
+def forecast_refresh_ucdp() -> None:
+    """Add the monthly UCDP candidate releases, so that recent forecasts can be resolved."""
+    from synoesis.core.storage import MinioObjectStore
+    from synoesis.forecast.data import refresh_ucdp
+
+    settings = get_settings()
+    key, count = refresh_ucdp(MinioObjectStore(settings), settings.user_agent)
+    console.print(f"{key}: {count} events stored")
+
+
 @forecast_app.command("run")
 def forecast_run() -> None:
     """Sync questions, backtest, issue today's forecasts and resolve due ones."""

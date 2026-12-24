@@ -17,6 +17,31 @@ export const CATEGORIES = {
 
 export type Category = keyof typeof CATEGORIES;
 
+/** Chart steps of the taxonomy hues (cyan, amber, violet, green), validated on the panel
+ * surface for lightness, contrast (>= 3:1) and colour-blind separation (all pairs >= 8).
+ * Four hues only: beyond that, the dash and the symbol carry identity, with a direct label. */
+export const CHART_HUES = { cyan: "#0891B2", amber: "#D97706", violet: "#8B5CF6", green: "#10B981" } as const;
+export const CHART_INK = { text: "#E6EDF7", axis: "#8A9BB4", grid: "rgba(138,155,180,0.12)", surface: "#0A0F1B", muted: "#475569" } as const;
+
+type LineStyle = { color: string; dash: "solid" | "dashed" | "dotted"; symbol: "circle" | "rect" | "triangle" | "diamond" };
+/** Fixed per category: a filter never repaints a series. */
+export const CHART_STYLE: Record<Category, LineStyle> = {
+  political_violence: { color: CHART_HUES.amber, dash: "solid", symbol: "circle" },
+  diplomacy: { color: CHART_HUES.violet, dash: "solid", symbol: "rect" },
+  economy: { color: CHART_HUES.cyan, dash: "solid", symbol: "triangle" },
+  cyber: { color: CHART_HUES.green, dash: "solid", symbol: "diamond" },
+  protest: { color: CHART_HUES.amber, dash: "dashed", symbol: "rect" },
+  domestic_politics: { color: CHART_HUES.violet, dash: "dashed", symbol: "circle" },
+  technology: { color: CHART_HUES.cyan, dash: "dashed", symbol: "diamond" },
+  sport: { color: CHART_HUES.green, dash: "dashed", symbol: "triangle" },
+  energy: { color: CHART_HUES.amber, dash: "dotted", symbol: "triangle" },
+  health: { color: CHART_HUES.violet, dash: "dotted", symbol: "diamond" },
+  defense: { color: CHART_HUES.cyan, dash: "dotted", symbol: "circle" },
+  society: { color: CHART_HUES.green, dash: "dotted", symbol: "rect" },
+  natural_disaster: { color: CHART_HUES.amber, dash: "dashed", symbol: "diamond" },
+  other: { color: CHART_INK.axis, dash: "dotted", symbol: "circle" },
+};
+
 export function category(key: string | null | undefined) {
   return CATEGORIES[(key ?? "other") as Category] ?? CATEGORIES.other;
 }

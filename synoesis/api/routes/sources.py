@@ -16,11 +16,13 @@ from synoesis.core.jobs import enqueue_job, get_redis, get_status
 from synoesis.core.models import AuditLog, Claim, Document, Event, Source
 from synoesis.core.storage import MemoryObjectStore
 from synoesis.enrich.reliability import reliability
-from synoesis.ingest.connectors.base import build_context
+from synoesis.ingest.connectors.base import build_context, quota_for
 from synoesis.ingest.core.admin import SourceExistsError, add_sources
 from synoesis.ingest.core.health import upsert_source
+from synoesis.ingest.core.quota import QuotaState, quota_states
 from synoesis.ingest.core.registry import RegistryError, build_connector
 from synoesis.ingest.core.runner import config_from_row
+from synoesis.ingest.core.sheet import blocked_reason
 
 router = APIRouter(tags=["sources"])
 
@@ -76,8 +78,19 @@ def _reliability_counts(session: Session) -> dict[str, tuple[int, int]]:
     return {sid: (n, c) for sid, n, c in rows}
 
 
-def _source_out(r: Source, documents: int, counts: tuple[int, int]) -> SourceOut:
+def _quotas(session: Session, rows: list[Source]) -> dict[str, QuotaState]:
+    sheets = {r.id: (r.quota_value, r.quota_period) for r in rows if r.quota_value and r.quota_period}
+    return quota_states(session, sheets)  # type: ignore[arg-type]
+
+
+def _source_out(
+    r: Source, documents: int, counts: tuple[int, int], quota: QuotaState | None = None
+) -> SourceOut:
     state = r.fetch_state or {}
+    try:
+        blocked = blocked_reason(config_from_row(r), get_settings())
+    except (ValueError, RegistryError) as exc:
+        blocked = f"fiche invalide ({type(exc).__name__})"
     return SourceOut(
         id=r.id,
         name=r.name,
@@ -99,6 +112,21 @@ def _source_out(r: Source, documents: int, counts: tuple[int, int]) -> SourceOut
         last_success_at=r.last_success_at,
         last_error=r.last_error,
         last_health=r.last_health,
+        connector_type=r.connector_type,
+        source_kind=r.source_kind,
+        terms_url=None if r.kind == "newsletter_feed" else r.terms_url,
+        rights_policy=r.rights_policy,
+        auth_type=r.auth_type,
+        secret_ref=r.secret_ref,
+        blocked_reason=blocked,
+        quota_value=r.quota_value,
+        quota_period=r.quota_period,
+        quota_used=quota.used if quota else None,
+        quota_remaining=quota.remaining if quota else None,
+        quota_resets_at=quota.resets_at if quota else None,
+        oauth_expires_at=state.get("oauth_expires_at"),
+        reliability_grade=r.reliability_grade,
+        reliability_detail=r.reliability_detail or {},
     )
 
 
@@ -111,8 +139,12 @@ def list_sources() -> list[SourceOut]:
             ).all()
         )
         counts = _reliability_counts(session)
-        rows = session.scalars(select(Source).order_by(Source.id)).all()
-        return [_source_out(r, docs.get(r.id, 0), counts.get(r.id, (0, 0))) for r in rows]
+        rows = list(session.scalars(select(Source).order_by(Source.id)))
+        quotas = _quotas(session, rows)
+        return [
+            _source_out(r, docs.get(r.id, 0), counts.get(r.id, (0, 0)), quotas.get(r.id))
+            for r in rows
+        ]
 
 
 class StatusChange(BaseModel):
@@ -141,7 +173,12 @@ def change_status(source_id: str, change: StatusChange) -> SourceOut:
         documents = session.scalar(
             select(func.count()).select_from(Document).where(Document.source_id == source_id)
         )
-        return _source_out(row, documents or 0, _reliability_counts(session).get(source_id, (0, 0)))
+        return _source_out(
+            row,
+            documents or 0,
+            _reliability_counts(session).get(source_id, (0, 0)),
+            _quotas(session, [row]).get(source_id),
+        )
 
 
 class AddedSource(BaseModel):
@@ -174,6 +211,7 @@ def test_source(source_id: str) -> dict[str, Any]:
             raise HTTPException(404, f"unknown source {source_id}")
         cfg = config_from_row(row)
     ctx = build_context(get_settings(), MemoryObjectStore())
+    ctx.quota = quota_for(cfg, get_settings())  # a test spends the same quota as a run
     try:
         items = list(islice(build_connector(cfg, ctx).fetch(None), 5))
     except Exception as exc:

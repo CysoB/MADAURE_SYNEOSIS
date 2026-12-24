@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from synoesis.agents.schemas import Epistemic
+from synoesis.agents.schemas import ClaimRating, Epistemic
 
 AgentName = Literal["supervisor", "research", "correlation", "foresight", "reporter", "verifier"]
 Verdict = Literal["supported", "weak", "contradicted", "unsupported"]
@@ -47,6 +47,7 @@ class Evidence(BaseModel):
     event_id: str | None = None
     independent_origins: int = 1
     contradiction_count: int = 0
+    probability: float | None = None  # issued forecasts only
     tainted: bool = True
 
 
@@ -58,6 +59,8 @@ class T2Claim(BaseModel):
     tainted: bool = True
     verdict: Verdict | None = None
     note: str | None = None
+    rating: ClaimRating | None = None
+    estimative_term: str | None = None  # fixed by code from the cited forecast
 
 
 class AgentResult(BaseModel):

@@ -8,7 +8,7 @@ from typing import Any
 
 import feedparser
 
-from synoesis.ingest.connectors.base import Connector, require
+from synoesis.ingest.connectors.base import Connector, RobotsDisallowed, require
 from synoesis.ingest.core.models import RawItem, SourceConfig
 from synoesis.processing.normalize import html_to_text, parse_datetime
 
@@ -16,6 +16,7 @@ from synoesis.processing.normalize import html_to_text, parse_datetime
 class RSSConnector(Connector):
     kind = "rss"
     channel = "rss"
+    robots_allowed: bool | None = None
 
     @classmethod
     def validate_config(cls, cfg: SourceConfig) -> None:
@@ -30,7 +31,12 @@ class RSSConnector(Connector):
             headers["If-None-Match"] = etag
         if modified := self.state.get("last_modified"):
             headers["If-Modified-Since"] = modified
-        response = self.ctx.get(self.feed_url(), headers=headers)
+        url = self.feed_url()
+        allowed = self.ctx.robots.allowed(url)
+        if not allowed and self.ctx.settings.robots_enforce_feeds:
+            raise RobotsDisallowed(url)
+        self.robots_allowed = allowed
+        response = self.ctx.get(url, headers=headers)
         if response.status_code == 304:
             return
         response.raise_for_status()
@@ -73,6 +79,7 @@ class RSSConnector(Connector):
             ),
             raw_ref=raw_ref,
             sha256=sha,
+            robots_allowed=self.robots_allowed,
             metadata={
                 "guid": entry.get("id"),
                 "author": entry.get("author"),

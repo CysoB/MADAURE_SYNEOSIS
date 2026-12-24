@@ -15,6 +15,7 @@ import httpx
 from synoesis.core.config import Settings
 from synoesis.core.storage import ObjectStore
 from synoesis.ingest.core.models import HealthStatus, QuarantinedItem, RawItem, SourceConfig
+from synoesis.ingest.core.quota import QuotaLimiter, SqlUsageStore, UsageStore
 from synoesis.ingest.core.ratelimit import DomainRateLimiter
 from synoesis.ingest.core.robots import RobotsCache
 from synoesis.ingest.core.storage import store_raw
@@ -24,7 +25,7 @@ class RobotsDisallowed(Exception):
     pass
 
 
-RETRY_STATUSES = (429, 503)
+RETRY_STATUSES = (429, 500, 502, 503, 504)
 RETRY_EXCEPTIONS = (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.ConnectError)
 MAX_BACKOFF_S = 120.0
 
@@ -54,6 +55,7 @@ class IngestContext:
     quarantine: Callable[[QuarantinedItem], None]
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     sleep: Callable[[float], None] = time.sleep
+    quota: QuotaLimiter | None = None
 
     def get(
         self,
@@ -64,13 +66,16 @@ class IngestContext:
         follow_redirects: bool = True,
         retries: int | None = None,
         backoff_s: float = 2.0,
+        cost: int = 1,
     ) -> httpx.Response:
-        """Polite GET: robots, per-domain interval, retries on network errors and on
-        429/503 (honouring Retry-After). Never retries 4xx refusals such as 403."""
+        """Polite GET: robots, source quota, per-domain interval, exponential backoff on
+        network errors, 429 and 5xx (honouring Retry-After). Never retries a refusal (403)."""
         if check_robots and not self.robots.allowed(url):
             raise RobotsDisallowed(url)
         attempts = self.settings.http_retries if retries is None else retries
         for attempt in range(attempts + 1):
+            if self.quota is not None:
+                self.quota.take(cost)  # retries count too: the provider counts them
             self.limiter.wait(url)
             try:
                 response = self.http.get(url, headers=headers, follow_redirects=follow_redirects)
@@ -113,6 +118,7 @@ def build_context(
     quarantine: Callable[[QuarantinedItem], None] | None = None,
     transport: httpx.BaseTransport | None = None,
     sleep: Callable[[float], None] = time.sleep,
+    quota: QuotaLimiter | None = None,
 ) -> IngestContext:
     http = build_http_client(settings, transport)
     return IngestContext(
@@ -123,12 +129,30 @@ def build_context(
         store=store,
         quarantine=quarantine or (lambda item: None),
         sleep=sleep,
+        quota=quota,
+    )
+
+
+def quota_for(
+    cfg: SourceConfig, settings: Settings, store: UsageStore | None = None
+) -> QuotaLimiter | None:
+    """Limiter computed from the registry sheet of the source."""
+    if cfg.quota_value is None or cfg.quota_period is None:
+        return None
+    return QuotaLimiter(
+        cfg.id,
+        cfg.quota_value,
+        cfg.quota_period,
+        store or SqlUsageStore(),
+        settings.quota_safety_ratio,
     )
 
 
 class Connector(ABC):
     kind: ClassVar[str]
     channel: ClassVar[str]
+    # Bumped when the parsing changes: stored on every document (provenance).
+    version: ClassVar[str] = "1.0"
 
     def __init__(
         self, cfg: SourceConfig, ctx: IngestContext, state: dict[str, Any] | None = None
@@ -163,6 +187,7 @@ class Connector(ABC):
         fields.setdefault("language", self.cfg.language)
         fields.setdefault("content_policy", self.cfg.fulltext)
         fields.setdefault("collected_at", self.ctx.now())
+        fields.setdefault("connector_version", f"{self.kind}/{self.version}")
         return RawItem(source_id=self.cfg.id, channel=self.channel, **fields)
 
 

@@ -15,8 +15,9 @@ from sqlalchemy.orm import InstrumentedAttribute
 from synoesis.api.schemas import LLMUsageAgent, LLMUsageDay, LLMUsageOut, TraceSpan
 from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
-from synoesis.core.models import AuditLog, LLMUsage
+from synoesis.core.models import AuditLog, EvalRun, LLMUsage
 from synoesis.core.telemetry import TRACE_FILE
+from synoesis.eval.store import compare
 from synoesis.llm.usage import tokens_used_today
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -138,3 +139,82 @@ def recent_traces(
         if len(spans) >= limit:
             break
     return spans
+
+
+class EvalRunOut(BaseModel):
+    id: str
+    tag: str
+    suite: str
+    metrics: dict[str, Any]
+    items: int
+    model: str | None
+    prompt_version: str | None
+    at: datetime
+
+
+class EvalDelta(BaseModel):
+    suite: str
+    metric: str
+    before: float | None
+    after: float | None
+    higher_is_better: bool
+    regression: bool | None = Field(description="null when one side was not measured")
+
+
+class EvalComparison(BaseModel):
+    tags: list[str] = Field(description="Most recent first")
+    tag: str | None
+    reference: str | None
+    rows: list[EvalDelta]
+
+
+@router.get("/eval/runs")
+def eval_runs(
+    tag: str | None = Query(None, max_length=64),
+    suite: str | None = Query(None, max_length=32),
+    limit: int = Query(50, ge=1, le=500),
+) -> list[EvalRunOut]:
+    """Runs of the evaluation bench, most recent first."""
+    query = select(EvalRun).order_by(EvalRun.at.desc()).limit(limit)
+    if tag:
+        query = query.where(EvalRun.tag == tag)
+    if suite:
+        query = query.where(EvalRun.suite == suite)
+    with session_scope(readonly=True) as session:
+        return [
+            EvalRunOut(
+                id=str(r.id),
+                tag=r.tag,
+                suite=r.suite,
+                metrics=r.metrics,
+                items=r.items,
+                model=r.model,
+                prompt_version=r.prompt_version,
+                at=r.at,
+            )
+            for r in session.scalars(query)
+        ]
+
+
+@router.get("/eval/comparison")
+def eval_comparison(
+    tag: str | None = Query(None, max_length=64), reference: str | None = Query(None, max_length=64)
+) -> EvalComparison:
+    """Latest version against the one before it that measured the most of the same suites."""
+    with session_scope(readonly=True) as session:
+        last = func.max(EvalRun.at)
+        rows = session.execute(
+            select(EvalRun.tag, func.array_agg(EvalRun.suite.distinct()))
+            .group_by(EvalRun.tag)
+            .order_by(last.desc())
+        ).all()
+        suites = {name: set(found) for name, found in rows}
+        tags = list(suites)
+        tag = tag or (tags[0] if tags else None)
+        if tag and reference is None:
+            older = [t for t in (tags[tags.index(tag) + 1 :] if tag in tags else []) if suites[t] & suites[tag]]
+            reference = max(older, key=lambda t: len(suites[t] & suites[tag]), default=None)
+        deltas = compare(session, tag, reference) if tag and reference else []
+    return EvalComparison(
+        tags=tags, tag=tag, reference=reference, rows=[EvalDelta(**d) for d in deltas]
+    )

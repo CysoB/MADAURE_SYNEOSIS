@@ -84,6 +84,9 @@ reliefweb = "synoesis.ingest.connectors.api.reliefweb:ReliefWebConnector"
 gdacs = "synoesis.ingest.connectors.api.gdacs:GDACSConnector"
 emsc = "synoesis.ingest.connectors.api.emsc:EMSCConnector"
 eonet = "synoesis.ingest.connectors.api.eonet:EONETConnector"
+usgs = "synoesis.ingest.connectors.api.usgs:USGSConnector"
+firms = "synoesis.ingest.connectors.api.firms:FIRMSConnector"
+ucdp = "synoesis.ingest.connectors.api.ucdp:UCDPConnector"
 
 [build-system]
 requires = ["hatchling"]

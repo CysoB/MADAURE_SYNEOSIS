@@ -91,6 +91,14 @@ def latest_value(session: Session, source: str, signal_type: str, zone: str) -> 
     )
 
 
+def latest_ts(session: Session, source: str, signal_type: str, zone: str) -> datetime | None:
+    return session.scalar(
+        select(func.max(Signal.ts)).where(
+            Signal.source == source, Signal.signal_type == signal_type, Signal.zone == zone
+        )
+    )
+
+
 def moving_average(
     session: Session, source: str, signal_type: str, zone: str, days: int = 28
 ) -> float | None:

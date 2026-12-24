@@ -222,6 +222,7 @@ class DbToolbox:
                         text=text,
                         published_at=_iso(f.issued_at),
                         origin_cluster_id=f"forecast:{f.id}",
+                        probability=f.probability if f.forecastable else None,
                         tainted=False,
                     )
                 )

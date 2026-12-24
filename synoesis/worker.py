@@ -13,6 +13,7 @@ from prometheus_client import start_http_server
 
 from synoesis.alerts.runner import run_cycle as run_alerts
 from synoesis.alerts.runner import send_digest
+from synoesis.analysis.admiralty import recompute as recompute_ratings
 from synoesis.core.config import Settings, get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.jobs import get_redis, pop_job, set_status
@@ -97,6 +98,16 @@ def sync_graph(settings: Settings) -> None:
         driver.close()
 
 
+def daily_brief(settings: Settings) -> None:
+    from synoesis.api.deps import light_verifier
+    from synoesis.briefs.daily import regenerate
+    from synoesis.llm.provider import build_provider
+    from synoesis.llm.usage import sql_recorder
+
+    brief = regenerate(settings, build_provider(settings, sql_recorder()), light_verifier())
+    log.info("daily brief: %s fact(s)", len(brief.facts) if brief else "already running")
+
+
 def main(settings: Settings | None = None) -> None:
     settings = settings or get_settings()
     setup_logging(settings.log_level)
@@ -130,12 +141,23 @@ def main(settings: Settings | None = None) -> None:
             "alert-digest",
             24 * 3600,
             lambda: log.info("alert digest: %s", send_digest(settings)),
+            immediate=False,  # a restart must not send the digest again
         )
     scheduler.schedule_interval(
         "forecast",
         24 * 3600,
         lambda: log.info("forecast: %s", run_forecast(settings)),
     )
+    if settings.reliability_interval_s > 0:
+        scheduler.schedule_interval(
+            "reliability",
+            settings.reliability_interval_s,
+            lambda: log.info("reliability: %s", recompute_ratings(settings)),
+        )
+    if settings.brief_interval_s > 0:
+        scheduler.schedule_interval(
+            "daily-brief", settings.brief_interval_s, partial(daily_brief, settings), immediate=False
+        )
     scheduler.schedule_interval(
         "signals",
         min(settings.opensky_interval_s, settings.ioda_interval_s),

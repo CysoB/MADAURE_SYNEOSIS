@@ -35,6 +35,14 @@ class LLMError(RuntimeError):
     pass
 
 
+class InvalidOutput(LLMError):
+    """The model answered, but not in the expected shape: asking again is pointless."""
+
+
+class ProviderUnavailable(LLMError):
+    """Quota, network or open circuit: the same request may work later."""
+
+
 @dataclass
 class LLMResult[T: BaseModel]:
     output: T
@@ -165,10 +173,10 @@ class LangChainProvider:
                     parsed = repaired
         if result.get("parsing_error") and not isinstance(parsed, schema):
             self._record(model, purpose, tokens, started, "error", error="invalid output")
-            raise LLMError("invalid structured output")
+            raise InvalidOutput("invalid structured output")
         if not isinstance(parsed, schema):
             self._record(model, purpose, tokens, started, "error", error="invalid output")
-            raise LLMError("invalid structured output")
+            raise InvalidOutput("invalid structured output")
         self._record(model, purpose, tokens, started, "ok")
         return LLMResult(parsed, tokens[0], tokens[1], model, self.name, time.monotonic() - started)
 
@@ -244,6 +252,7 @@ class FallbackProvider:
         purpose: str = "qa",
     ) -> LLMResult[T]:
         errors: list[str] = []
+        invalid = 0
         for provider in self.providers:
             breaker = self.breakers[provider.name]
             if breaker.is_open:
@@ -258,10 +267,12 @@ class FallbackProvider:
                 LLM_ERRORS.labels(provider.name).inc()
                 log.warning("LLM provider %s failed: %s", provider.name, exc)
                 errors.append(f"{provider.name}: {type(exc).__name__}")
+                invalid += isinstance(exc, InvalidOutput)
                 continue
             breaker.success()
             return result
-        raise LLMError("; ".join(errors) or "no provider configured")
+        kind = InvalidOutput if errors and invalid == len(errors) else ProviderUnavailable
+        raise kind("; ".join(errors) or "no provider configured")
 
 
 def _groq(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvider:

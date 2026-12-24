@@ -10,6 +10,11 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 Reliability = Literal["A", "B", "C", "D", "E", "F"]
 FulltextPolicy = Literal["allowed", "metadata_only", "none"]
+ConnectorType = Literal["rss_sitemap", "rest_api", "websocket", "bulk_file", "imap", "html_scrape"]
+QuotaPeriod = Literal["10min", "hour", "day", "month"]
+AuthType = Literal["none", "api_key", "token_header", "oauth2_client_credentials", "appname", "password"]
+RightsPolicy = Literal["full_text", "excerpt_link"]
+SourceKind = Literal["agence", "officiel", "média", "ONG", "réseau social", "capteur"]
 
 
 class SourceStatus(StrEnum):
@@ -42,6 +47,18 @@ class SourceConfig(BaseModel):
     # Why a source does not run (shown in the UI): disabled_by_decision,
     # disabled_missing_credentials, blocked_by_publisher.
     disabled_reason: str | None = None
+
+    # Registry sheet. What an entry leaves out is completed from its kind (see `sheet.py`);
+    # a connector never runs while a mandatory field is still missing.
+    connector_type: ConnectorType | None = None
+    endpoint: str | None = None
+    terms_url: str | None = None
+    quota_value: int | None = Field(default=None, ge=1)
+    quota_period: QuotaPeriod | None = None
+    auth_type: AuthType | None = None
+    secret_ref: str | None = Field(default=None, pattern=r"^[A-Z][A-Z0-9_]{2,63}$")
+    rights_policy: RightsPolicy | None = None
+    source_kind: SourceKind | None = None
 
     # Channel parameters (validated per connector).
     url: HttpUrl | None = None
@@ -93,6 +110,7 @@ class RawItem(BaseModel):
     collected_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     raw_ref: str  # MinIO key of the immutable raw object
     sha256: str  # SHA-256 of that raw object
+    connector_version: str | None = None  # "<kind>/<version>"
     language: str | None = None
     content_policy: FulltextPolicy = "metadata_only"
     robots_allowed: bool | None = None

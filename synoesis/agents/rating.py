@@ -1,0 +1,65 @@
+"""Admiralty grades and confidence of the claims shown to the analyst (T1 and T2)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+
+from synoesis.agents.schemas import ClaimRating, QAResponse
+from synoesis.agents.t2.protocol import Evidence, T2Claim
+from synoesis.analysis.admiralty import best_reliability, confidence, credibility
+
+# source ids -> effective reliability (computed grade, else the registry one)
+ReliabilityLookup = Callable[[Iterable[str]], Mapping[str, str]]
+_ORDER = {"faible": 0, "moyenne": 1, "élevée": 2}
+
+
+def rate(origins: int, contradictions: int, best: str, verdict: str | None) -> ClaimRating:
+    graded = credibility(origins, contradictions, best, verdict)
+    trust = confidence(origins, best, contradictions)
+    return ClaimRating(
+        source_reliability=best,
+        credibility=graded.grade,
+        credibility_reason=graded.reason,
+        confidence=trust.level,
+        confidence_reason=trust.reason,
+    )
+
+
+def rate_answer(response: QAResponse, lookup: ReliabilityLookup) -> QAResponse:
+    if not response.claims:
+        return response
+    known = lookup({c.source_id for claim in response.claims for c in claim.citations})
+    events = {cid: event for event in response.events for cid in event.chunk_ids}
+    claims = []
+    for claim in response.claims:
+        cited = {e.event_id: e for c in claim.citations if (e := events.get(c.chunk_id))}
+        origins = max(
+            len({c.origin_cluster_id or c.document_id for c in claim.citations}),
+            max((e.independent_origins for e in cited.values()), default=0),
+        )
+        best = best_reliability(known.get(c.source_id, c.reliability) for c in claim.citations)
+        disputes = sum(e.contradiction_count for e in cited.values())
+        rating = rate(origins, disputes, best, claim.verdict)
+        claims.append(claim.model_copy(update={"rating": rating}))
+    weakest = min((c.rating for c in claims), key=lambda r: _ORDER[r.confidence])
+    return response.model_copy(
+        update={
+            "claims": claims,
+            "confidence": weakest.confidence,
+            "confidence_reason": weakest.confidence_reason,
+        }
+    )
+
+
+def rate_claim(
+    claim: T2Claim, evidence: Mapping[str, Evidence], known: Mapping[str, str]
+) -> T2Claim:
+    cited = [evidence[i] for i in claim.evidence_ids if i in evidence]
+    origins = max(
+        len({e.origin_cluster_id or e.id for e in cited}),
+        max((e.independent_origins for e in cited), default=0),
+    )
+    disputes = {e.event_id or e.id: e.contradiction_count for e in cited}
+    best = best_reliability(known.get(e.source_id or "", e.reliability or "") for e in cited)
+    rating = rate(origins, sum(disputes.values()), best, claim.verdict)
+    return claim.model_copy(update={"rating": rating})

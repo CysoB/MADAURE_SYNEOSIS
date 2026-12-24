@@ -226,3 +226,38 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : l'investigation Mali/Niger du 13 décembre avait une fidélité 0. Le rédacteur avait recopié un UUID de preuve en mélangeant deux identifiants, et le NLI rejetait d'office des assertions appuyées sur des relations de graphe (texte trop bref pour un score d'implication).
 - Choix : les preuves sont présentées au modèle sous des alias courts (E1, E2…) que le code retraduit en identifiants réels ; un identifiant inconnu reste visible du vérificateur, qui le rejette. Pour une preuve structurée (relation, événement, prévision, signal), un score NLI bas renvoie au juge LLM au lieu de conclure `unsupported` ; pour un extrait de document, le rejet par NLI reste immédiat.
 - Conséquence : même question rejouée le 23 décembre : 4 assertions gardées sur 5 (1 soutenue, 3 faibles), l'assertion déformée est retirée ; un peu plus d'appels au juge (vérificateur ~3,6 k jetons).
+
+## D46 — robots.txt respecté par défaut, y compris pour les flux
+- Contexte : sur 63 flux vérifiés le 24 décembre, 17 sont interdits par le robots.txt de l'éditeur : Google News (15 requêtes, dont les flux ReliefWeb de repli), Ouest-France et TSA Algérie.
+- Choix : le refus vaut pour les flux RSS et n'active pas le canal de repli. `ROBOTS_ENFORCE_FEEDS=false` rétablit l'ancien comportement.
+- Conséquence : ces sources ne collectent plus tant que le réglage reste à `true`, et aucun repli par Google News n'est possible (Japan Times, Marianne en cas de panne de leur flux direct) ; ReliefWeb passe par son API officielle dès que `RELIEFWEB_APPNAME` est approuvé.
+
+## D47 — Cotation de l'Amirauté : note calculée, note du registre
+- Contexte : au 24 décembre, une seule source sur 54 (franceinfo, C) a assez d'historique pour recevoir une note calculée.
+- Choix : la note calculée reste F sous `RELIABILITY_MIN_CLAIMS` affirmations. La cotation affichée utilise alors la lettre du registre, choisie à la main ; la page Sources montre les deux.
+- Conséquence : la lettre d'une pastille « B2 » peut venir du registre. Le chiffre est toujours calculé.
+
+## D48 — Seuils NLI inchangés (0,70)
+- Contexte : la calibration propose 0,95 / 0,55 pour l'arabe (F1 0,763 → 0,905), sur 12 paires.
+- Choix : ne pas l'adopter. En validation croisée sur deux moitiés, le gain est nul (0,744 contre 0,744).
+- Conséquence : `NLI_THRESHOLDS` est vide. Relancer `python -m synoesis.eval calibrate` quand des paires arabes seront validées à la main.
+
+## D49 — VIEWS à côté, comparé par le score de Brier
+- Contexte : VIEWS donne la probabilité d'au moins 25 morts par mois, SYNOESIS celle d'un nombre d'événements sur quelques jours.
+- Choix : tables séparées, aucun mélange, et aucune soustraction des probabilités. L'écart porte sur le Brier moyen de chaque système, sur ses propres questions vérifiées.
+- Conséquence : l'écart reste vide tant que les deux systèmes n'ont pas de prévision vérifiée.
+
+## D50 — Tâches immédiates du planificateur
+- Contexte : `next_run_time=None` ajoute la tâche en pause dans APScheduler. Alertes, prévisions, outbox et réconciliation ne partaient donc jamais seules.
+- Choix : une tâche immédiate part à l'heure courante. Le digest d'alertes attend 24 h après un démarrage, pour ne pas renvoyer une notification à chaque relance.
+- Conséquence : après mise à jour, le worker déclenche réellement ces cycles, y compris les notifications ntfy.
+
+## D51 — Reranker toujours désactivé, malgré un meilleur classement
+- Contexte : sur 42 questions, `bge-reranker-v2-m3` fait passer le nDCG@8 de 0,848 à 0,957 (arabe 0,77 → 0,933) et le rappel@8 de 0,952 à 1. La latence médiane passe de 0,13 s à 26,8 s, sans GPU et sur une machine chargée.
+- Choix : `RERANK_ENABLED=false`. Le cache froid, qui l'exige, reste donc inactif.
+- Conséquence : mesures sous l'étiquette `v0.3-rerank`. À réévaluer avec un GPU, un reranker plus petit, ou moins de candidats.
+
+## D52 — Un refus du fournisseur LLM ne marque plus un document comme traité
+- Contexte : quota épuisé ou circuit ouvert, l'extraction était enregistrée comme « rejetée » et le document n'était jamais repris. Le 12 décembre, 1 564 documents ont été perdus ainsi.
+- Choix : `ProviderUnavailable` laisse le document en attente ; seule une réponse mal formée (`InvalidOutput`) compte comme un rejet. Les 1 564 anciennes marques ne sont pas effacées automatiquement.
+- Conséquence : pour les reprendre, supprimer de `processing_steps` les lignes `step = 'claims'` dont `detail->>'rejected'` commence par `groq:`. À 100 requêtes par jour chez Groq (`gpt-oss-20b`), les documents récents passent d'abord.

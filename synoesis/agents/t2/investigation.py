@@ -10,7 +10,7 @@ import html
 import logging
 import operator
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, TypedDict
 
@@ -19,6 +19,7 @@ from langgraph.types import Send
 from pydantic import BaseModel, ConfigDict, Field
 
 from synoesis.agents.prompts import new_nonce
+from synoesis.agents.rating import ReliabilityLookup, rate_claim
 from synoesis.agents.schemas import Epistemic
 from synoesis.agents.t2.plan import FrozenPlan, PlanLimits, default_plan, make_plan, validate_plan
 from synoesis.agents.t2.protocol import (
@@ -33,6 +34,7 @@ from synoesis.agents.t2.protocol import (
 )
 from synoesis.agents.t2.tools import ToolArgs, Toolbox, ToolGate, ToolNotAllowedError
 from synoesis.agents.verification import Verification, Verifier
+from synoesis.analysis.estimative import enforce_terms, term
 from synoesis.core.telemetry import get_tracer
 from synoesis.llm.budgets import Budget, BudgetExceeded
 from synoesis.llm.provider import LLMError, LLMProvider
@@ -126,6 +128,12 @@ def render_evidence(
     return f"<data-{nonce}>\n" + "\n".join(blocks) + f"\n</data-{nonce}>"
 
 
+def issued_probability(ids: Iterable[str], evidence: Mapping[str, Evidence]) -> float | None:
+    """Probability of the only forecast cited; None when there is none, or several."""
+    found = {p for i in ids if i in evidence and (p := evidence[i].probability) is not None}
+    return found.pop() if len(found) == 1 else None
+
+
 class SharedBudget:
     """Investigation-wide budget, shared by parallel workers (thread-safe)."""
 
@@ -163,6 +171,7 @@ class InvestigationDeps:
     max_calls: int
     resolve_entities: Callable[[str], list[str]] = field(default=lambda q: [])
     scope: Callable[[str], str] = field(default=lambda q: "")
+    reliability: ReliabilityLookup = field(default=lambda ids: {})
 
 
 class InvestigationResult(BaseModel):
@@ -501,6 +510,21 @@ class Investigator:
         )
         return result
 
+    def _finish(self, claims: list[T2Claim], evidence: dict[str, Evidence]) -> list[T2Claim]:
+        """Grades, confidence and estimative terms: all computed by code after the verifier."""
+        if not claims:
+            return []
+        known = self.deps.reliability({e.source_id for e in evidence.values() if e.source_id})
+        out = []
+        for claim in claims:
+            issued = issued_probability(claim.evidence_ids, evidence)
+            update = {
+                "text": enforce_terms(claim.text, issued),
+                "estimative_term": None if issued is None else term(issued),
+            }
+            out.append(rate_claim(claim.model_copy(update=update), evidence, known))
+        return out
+
     def _result(self, question: str, state: T2State) -> InvestigationResult:
         frozen = state["plan"]
         verification = state.get("verification")
@@ -508,9 +532,13 @@ class Investigator:
         partial_reason = state.get("partial_reason")
         if self.budget.exhausted() and not partial_reason:
             partial_reason = "investigation budget exhausted"
-        kept = verification.kept if verification else []
+        evidence = state.get("evidence", {})
+        kept = self._finish(verification.kept if verification else [], evidence)
+        cited = [i for c in kept for i in c.evidence_ids]
         if report:
-            answer = html.unescape(report.answer)
+            answer = enforce_terms(
+                html.unescape(report.answer), issued_probability(cited, evidence)
+            )
         elif kept:
             answer = "Réponse partielle : " + " ".join(c.text for c in kept[:6])
         else:
@@ -525,7 +553,7 @@ class Investigator:
             answer=answer,
             claims=kept,
             removed_claims=verification.removed if verification else [],
-            evidence=list(state.get("evidence", {}).values()),
+            evidence=list(evidence.values()),
             missing_information=html.unescape(report.missing_information)
             if report and report.missing_information
             else None,

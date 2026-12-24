@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
+from synoesis.agents.schemas import ClaimRating
 ConfirmationLevel = Literal["single_source", "corroborated", "widely_reported"]
 Precision = Literal["point", "city", "admin1", "country"]
 
@@ -70,6 +71,22 @@ class SourceOut(BaseModel):
     last_success_at: datetime | None
     last_error: str | None
     last_health: dict[str, Any] | None
+    # Registry sheet (v0.4). `secret_ref` is the name of a variable, never its value.
+    connector_type: str | None = None
+    source_kind: str | None = None
+    terms_url: str | None = None
+    rights_policy: str | None = None
+    auth_type: str | None = None
+    secret_ref: str | None = None
+    blocked_reason: str | None = None
+    quota_value: int | None = None
+    quota_period: str | None = None
+    quota_used: int | None = None
+    quota_remaining: int | None = None
+    quota_resets_at: datetime | None = None
+    oauth_expires_at: datetime | None = None
+    reliability_grade: str = "F"
+    reliability_detail: dict[str, Any] = {}
 
 
 class EntityRef(BaseModel):
@@ -141,6 +158,7 @@ class ClaimOut(BaseModel):
     url: str
     published_at: datetime | None
     language: str | None
+    rating: ClaimRating | None = None
 
 
 class ContradictionOut(BaseModel):
@@ -255,12 +273,21 @@ class HistogramBin(BaseModel):
     count: int
     # Widely reported, or confirmed by at least three independent origins.
     major: int = 0
+    # Mean and spread of the previous 8 weeks; null when the history is too short.
+    mean: float | None = None
+    low: float | None = None
+    high: float | None = None
 
 
 class Histogram(BaseModel):
     interval: Literal["hour", "day", "week"]
     date_field: Literal["event", "published"]
     bins: list[HistogramBin]
+
+
+class SeriesPoint(BaseModel):
+    day: str
+    value: float | None
 
 
 class KPI(BaseModel):
@@ -270,6 +297,8 @@ class KPI(BaseModel):
     unit: str
     definition: str
     breakdown: dict[str, float] = Field(default_factory=dict)
+    previous: float | None = None  # same measure over the period just before
+    series: list[SeriesPoint] = Field(default_factory=list)  # last 7 days
 
 
 class KPIResponse(BaseModel):

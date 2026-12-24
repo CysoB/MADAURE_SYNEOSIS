@@ -152,6 +152,63 @@ def _from_ged_zip(client: httpx.Client, rows: dict[str, list[object]]) -> str:
     raise RuntimeError(f"no reachable UCDP GED archive ({type(last_error).__name__})")
 
 
+CANDIDATE_CSV = "https://ucdp.uu.se/downloads/candidateged/GEDEvent_v{year}_0_{month}.csv"
+MERGED_KEY = "reference/ucdp/ged_{release}.parquet"
+
+
+def _recent_releases(today: date, count: int = 6) -> list[tuple[int, int]]:
+    """(two-digit year, month) of the monthly candidate releases, latest first."""
+    year, month, out = today.year, today.month, []
+    for _ in range(count):
+        year, month = (year - 1, 12) if month == 1 else (year, month - 1)
+        out.append((year % 100, month))
+    return out
+
+
+def ucdp_key(store: ObjectStore, today: date | None = None) -> str | None:
+    """Most recent UCDP table stored: a refreshed one, else the original, else None."""
+    for year, month in _recent_releases(today or datetime.now(UTC).date()):
+        key = MERGED_KEY.format(release=f"{year}_0_{month}")
+        if store.exists(key):
+            return key
+    return UCDP_KEY if store.exists(UCDP_KEY) else None
+
+
+def refresh_ucdp(store: ObjectStore, user_agent: str, today: date | None = None) -> tuple[str, int]:
+    """Yearly GED release plus the monthly candidate files published since (CC BY 4.0).
+
+    The result is a new object: earlier forecasts keep the data version they were made with.
+    Candidate events are provisional and may be revised in the yearly release."""
+    today = today or datetime.now(UTC).date()
+    rows: dict[str, list[object]] = {c: [] for c in COLUMNS}
+    headers = {"User-Agent": user_agent}
+    with httpx.Client(timeout=180, follow_redirects=True, headers=headers) as client:
+        _from_ged_zip(client, rows)
+        covered = max(str(d) for d in rows["date_start"])
+        known = set(rows["id"])
+        release = ""
+        for year, month in _recent_releases(today, 24):
+            if f"20{year:02d}-{month:02d}-31" <= covered:
+                break
+            response = client.get(CANDIDATE_CSV.format(year=year, month=month))
+            if response.status_code == 404:
+                continue
+            response.raise_for_status()
+            release = release or f"{year}_0_{month}"
+            for row in csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))):
+                country = (row.get("country") or "").strip()
+                if country in COUNTRY_ISO3 and int(row["id"]) not in known:
+                    known.add(int(row["id"]))
+                    _append_row(rows, COUNTRY_ISO3[country], row)
+    if not release:
+        raise RuntimeError("no UCDP candidate release could be read")
+    buffer = io.BytesIO()
+    pq.write_table(pa.table(rows), buffer, compression="zstd")
+    key = MERGED_KEY.format(release=release)
+    store.put(key, buffer.getvalue(), "application/vnd.apache.parquet")
+    return key, len(rows["id"])
+
+
 def download_ucdp(store: ObjectStore, user_agent: str) -> int:
     """Download UCDP GED once and store the watched countries as Parquet in MinIO."""
     if store.exists(UCDP_KEY):
@@ -175,7 +232,9 @@ def download_ucdp(store: ObjectStore, user_agent: str) -> int:
 
 def ucdp_series(store: ObjectStore, country: str, since: date = date(2010, 1, 1)) -> Series:
     iso3 = UCDP_COUNTRIES[country][0]
-    table = pq.read_table(io.BytesIO(store.get(UCDP_KEY)), columns=["iso3", "date_start"])
+    key = ucdp_key(store)
+    assert key is not None
+    table = pq.read_table(io.BytesIO(store.get(key)), columns=["iso3", "date_start"])
     all_dates = [date.fromisoformat(d) for d in table.column("date_start").to_pylist()]
     coverage_end = max(all_dates)  # same release for every country
     dates = [

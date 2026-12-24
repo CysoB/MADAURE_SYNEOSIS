@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart } from "echarts/charts";
+import { BarChart, LineChart } from "echarts/charts";
 import { DataZoomComponent, GridComponent, TooltipComponent } from "echarts/components";
 import * as echarts from "echarts/core";
 import { CanvasRenderer } from "echarts/renderers";
@@ -13,7 +13,7 @@ import { CORPUS_START } from "@/lib/corpus";
 import { formatUtc } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-echarts.use([BarChart, GridComponent, DataZoomComponent, TooltipComponent, CanvasRenderer]);
+echarts.use([BarChart, LineChart, GridComponent, DataZoomComponent, TooltipComponent, CanvasRenderer]);
 
 const SPEEDS = [1, 2, 4, 8, 16] as const;
 
@@ -82,7 +82,7 @@ export function Timeline({ bins, from, to, onWindow, dateField, onDateField, liv
         min,
         max,
         axisLine: { lineStyle: { color: "rgba(34,211,238,0.2)" } },
-        axisLabel: { color: "#8A9BB4", fontSize: 10 },
+        axisLabel: { color: "#8A9BB4", fontSize: 12 },
         splitLine: { show: false },
       },
       yAxis: { type: "value", show: false },
@@ -103,6 +103,14 @@ export function Timeline({ bins, from, to, onWindow, dateField, onDateField, liv
           itemStyle: { color: "rgba(34,211,238,0.28)" },
           barMaxWidth: 14,
         },
+        {
+          name: "Moyenne des 8 semaines précédentes",
+          type: "line",
+          showSymbol: false,
+          data: bins.map((b) => [Date.parse(b.start), b.mean ?? null]),
+          lineStyle: { width: 2, type: "dashed", color: "#8A9BB4" },
+          itemStyle: { color: "#8A9BB4" },
+        },
       ],
       dataZoom: [
         {
@@ -112,7 +120,7 @@ export function Timeline({ bins, from, to, onWindow, dateField, onDateField, liv
           borderColor: "rgba(34,211,238,0.2)",
           fillerColor: "rgba(34,211,238,0.12)",
           handleStyle: { color: "#22D3EE" },
-          textStyle: { color: "#8A9BB4", fontSize: 10 },
+          textStyle: { color: "#8A9BB4", fontSize: 12 },
           dataBackground: { lineStyle: { opacity: 0 }, areaStyle: { opacity: 0 } },
         },
         { type: "inside" },

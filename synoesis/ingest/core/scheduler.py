@@ -40,7 +40,8 @@ class APSchedulerScheduler:
         )
 
     def schedule_interval(self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True) -> None:
-        next_run = None if immediate else datetime.now(UTC) + timedelta(seconds=seconds)
+        # None would add the job paused, and it would never run.
+        next_run = datetime.now(UTC) + timedelta(seconds=0 if immediate else seconds)
         self._scheduler.add_job(
             job,
             "interval",

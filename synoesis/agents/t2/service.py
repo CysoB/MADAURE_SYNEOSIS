@@ -20,7 +20,8 @@ from synoesis.agents.t2.investigation import InvestigationDeps, Investigator
 from synoesis.agents.t2.plan import PlanLimits
 from synoesis.agents.t2.toolbox import DbToolbox, entity_resolver
 from synoesis.agents.verification import Verifier, llm_judge
-from synoesis.api.deps import get_qa_service, shared_nli
+from synoesis.api.audit import record
+from synoesis.api.deps import build_verifier, get_qa_service, source_reliability
 from synoesis.core.config import Settings, get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import Investigation
@@ -43,7 +44,7 @@ def build_deps(settings: Settings, prospective: bool) -> InvestigationDeps:
     tier: ModelTier = "large" if settings.verifier_model_tier == "heavy" else "light"
 
     def verifier(budget: Budget) -> Verifier:
-        return Verifier(shared_nli(), llm_judge(provider, tier, budget), settings.nli_doubt_band)
+        return build_verifier(settings, llm_judge(provider, tier, budget))
 
     return InvestigationDeps(
         provider=provider,
@@ -60,6 +61,7 @@ def build_deps(settings: Settings, prospective: bool) -> InvestigationDeps:
         max_seconds=settings.t2_max_seconds,
         max_calls=settings.t2_max_calls,
         resolve_entities=entity_resolver(readonly),
+        reliability=source_reliability,
     )
 
 
@@ -92,6 +94,17 @@ def _run(investigation_id: uuid.UUID, question: str, route: Route) -> None:
             "partial": result.partial,
             "tokens": result.tokens,
         }
+        record(
+            question,
+            {"tier": route.tier.value, "reason": route.reason, "investigation": str(investigation_id)},
+            {"answer": result.answer, "partial": result.partial},
+            [e.id for e in result.evidence],
+            [
+                {"claim": c.text, "verdict": c.verdict, "status": c.epistemic_status}
+                for c in [*result.claims, *result.removed_claims]
+            ],
+            plan_sha256=result.plan_sha256,
+        )
     except Exception as exc:
         log.exception("investigation %s failed", investigation_id)
         emit("error", {"error": type(exc).__name__})

@@ -11,15 +11,17 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from synoesis.core.config import Settings
+from synoesis.core.config import Settings, get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.metrics import INGEST_ERRORS, INGEST_ITEMS
 from synoesis.core.models import AuditLog, IngestRun, Quarantine, Source
 from synoesis.core.storage import ObjectStore
 from synoesis.core.telemetry import SYN_SOURCE_ID, SYN_TAINTED, current_trace_id, get_tracer
-from synoesis.ingest.connectors.base import build_context
+from synoesis.ingest.connectors.base import RobotsDisallowed, build_context, quota_for
 from synoesis.ingest.core.models import QuarantinedItem, RawItem, SourceConfig, SourceStatus
+from synoesis.ingest.core.quota import QuotaExceeded
 from synoesis.ingest.core.registry import build_connector
+from synoesis.ingest.core.sheet import SIGNAL_KINDS, blocked_reason, complete, missing
 from synoesis.processing.dedup import DedupIndex
 from synoesis.processing.embeddings import embedder_from_settings
 from synoesis.processing.injection import build_detector
@@ -32,6 +34,10 @@ _GN_COUNTRY = {"fr": "FR", "en": "US", "ja": "JP", "ar": "DZ", "es": "ES", "de":
 
 class SourceBusyError(RuntimeError):
     """Another process (worker or CLI) is already ingesting this source."""
+
+
+class IncompleteSheetError(ValueError):
+    """The registry sheet lacks a mandatory field: the connector must not run."""
 
 
 @dataclass
@@ -91,7 +97,15 @@ def _fetch(
         connector.submit(url)  # type: ignore[attr-defined]
     with get_tracer().start_as_current_span("ingest.fetch") as span:
         span.set_attribute("synoesis.channel", cfg.kind)
-        return list(connector.fetch(since)), connector.state
+        items: list[RawItem] = []
+        try:
+            for item in connector.fetch(since):
+                items.append(item)
+        except QuotaExceeded as exc:
+            # Clean stop: keep what was collected, do not count it as a failure.
+            log.info("%s", exc)
+            span.set_attribute("synoesis.quota_stop", True)
+        return items, connector.state
 
 
 def fetch_with_fallback(
@@ -108,10 +122,15 @@ def fetch_with_fallback(
     fallback = fallback_config(cfg)
     retry_at = state.get("primary_retry_at")
     if fallback and state.get("fallback_active") and retry_at and now.isoformat() < retry_at:
-        items, fb_state = _fetch(fallback, ctx, state.get("fallback_state", {}), since, None)
-        return items, {**state, "fallback_state": fb_state}, state.get("primary_error")
+        try:
+            items, fb_state = _fetch(fallback, ctx, state.get("fallback_state", {}), since, None)
+            return items, {**state, "fallback_state": fb_state}, state.get("primary_error")
+        except RobotsDisallowed:
+            pass  # the fallback is closed to robots: try the primary channel again now
     try:
         items, new_state = _fetch(cfg, ctx, state, since, manual_urls)
+    except RobotsDisallowed:
+        raise  # a refusal is not an outage: no detour through another channel
     except Exception as exc:
         failures = int(state.get("failures", 0)) + 1
         if fallback is None or failures < degrade_after:
@@ -123,7 +142,10 @@ def fetch_with_fallback(
             failures,
             fallback.kind,
         )
-        items, fb_state = _fetch(fallback, ctx, state.get("fallback_state", {}), since, None)
+        try:
+            items, fb_state = _fetch(fallback, ctx, state.get("fallback_state", {}), since, None)
+        except RobotsDisallowed:
+            raise exc from None  # the real cause is the outage of the primary channel
         return (
             items,
             {
@@ -142,12 +164,15 @@ def fetch_with_fallback(
 
 
 def config_from_row(row: Source) -> SourceConfig:
-    return SourceConfig.model_validate({**row.config, "status": row.status})
+    return complete(SourceConfig.model_validate({**row.config, "status": row.status}))
 
 
 def run_source(
     cfg: SourceConfig, services: IngestServices, manual_urls: list[str] | None = None
 ) -> PipelineStats:
+    cfg = complete(cfg)
+    if absent := missing(cfg):
+        raise IncompleteSheetError(f"source {cfg.id!r} lacks: {', '.join(absent)}")
     tracer = get_tracer()
     with tracer.start_as_current_span("ingest.run") as span, session_scope() as session:
         span.set_attribute(SYN_SOURCE_ID, cfg.id)
@@ -168,7 +193,11 @@ def run_source(
         session.add(run)
         quarantined: list[QuarantinedItem] = []
         ctx = build_context(
-            services.settings, services.store, quarantined.append, services.transport
+            services.settings,
+            services.store,
+            quarantined.append,
+            services.transport,
+            quota=quota_for(cfg, services.settings),
         )
         state = dict(row.fetch_state or {})
         since = row.last_success_at - timedelta(days=1) if row.last_success_at else None
@@ -282,8 +311,18 @@ def runnable_sources(session: Session, source_id: str | None = None) -> list[Sou
         query = query.where(Source.id == source_id)
     configs = []
     for row in session.scalars(query):
-        # Signal connectors share the source table but are not ingest jobs.
+        if row.kind in SIGNAL_KINDS:  # run by the signals cycle, not by ingest jobs
+            continue
         if not isinstance(row.config, dict) or "id" not in row.config:
             continue
         configs.append(config_from_row(row))
-    return [c for c in configs if c.enabled and c.kind != "manual"]
+    settings = get_settings()
+    runnable = []
+    for cfg in configs:
+        if cfg.kind == "manual":
+            continue
+        if reason := blocked_reason(cfg, settings):
+            log.info("%s not scheduled: %s", cfg.id, reason)
+            continue
+        runnable.append(cfg)
+    return runnable

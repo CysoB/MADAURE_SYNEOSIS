@@ -14,6 +14,18 @@ from synoesis.ingest.connectors.base import build_context
 from synoesis.ingest.core.models import HealthStatus, SourceConfig, SourceStatus
 from synoesis.ingest.core.registry import build_connector
 
+SHEET_COLUMNS = (
+    "connector_type",
+    "endpoint",
+    "terms_url",
+    "quota_value",
+    "quota_period",
+    "auth_type",
+    "secret_ref",
+    "rights_policy",
+    "source_kind",
+)
+
 
 def check_source(cfg: SourceConfig, settings: Settings) -> HealthStatus:
     """Dry-run health check: raw data goes to a throwaway in-memory store."""
@@ -39,6 +51,8 @@ def upsert_source(session: Session, cfg: SourceConfig, actor: str = "registry") 
     row.language, row.country, row.categories = cfg.language, cfg.country, cfg.categories
     row.reliability, row.fulltext, row.schedule = cfg.reliability, cfg.fulltext, cfg.schedule
     row.license, row.commercial_use = cfg.license, cfg.commercial_use
+    for name in SHEET_COLUMNS:
+        setattr(row, name, getattr(cfg, name))
     return row
 
 

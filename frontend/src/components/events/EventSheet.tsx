@@ -8,6 +8,7 @@ import { useState } from "react";
 import { CategoryBadge, ConfirmationBadge, EpistemicBadge } from "@/components/ui/badges";
 import { ThreeDates } from "@/components/ui/dates";
 import { Badge, Button, Empty, ExternalLink } from "@/components/ui/primitives";
+import { RatingBadge } from "@/components/ui/rating";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { formatUtc } from "@/lib/format";
 import { useUi } from "@/lib/store";
@@ -198,6 +199,7 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
                 <li key={c.id} className="rounded-lg border border-line bg-raised/50 p-2">
                   <div className="mb-1 flex flex-wrap items-center gap-1.5">
                     <EpistemicBadge status={c.epistemic_status} />
+                    <RatingBadge rating={c.rating} />
                     {c.tainted && <Badge tone="amber">contenu collecté</Badge>}
                     <span className="font-mono text-[10px] text-faint">
                       {c.source_id} · {formatUtc(c.published_at)}

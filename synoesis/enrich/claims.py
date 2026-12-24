@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from synoesis.agents.prompts import new_nonce
 from synoesis.core.models import LLMCache
 from synoesis.llm.budgets import Budget, BudgetExceeded
-from synoesis.llm.provider import LLMError, LLMProvider
+from synoesis.llm.provider import LLMError, LLMProvider, ProviderUnavailable
 
 log = logging.getLogger(__name__)
 PROMPT_VERSION = "claims-v1"
@@ -183,6 +183,8 @@ class ClaimExtractor:
             llm = self.provider.generate(
                 SYSTEM.format(nonce=nonce), user, ExtractionOutput, "light", budget, "claims"
             )
+        except ProviderUnavailable:
+            raise  # nothing was read: the document stays pending
         except (LLMError, ValidationError) as exc:
             log.warning("claim extraction rejected: %s", exc)
             return ExtractionResult([], [], False, self.model_label, rejected=str(exc)[:200])

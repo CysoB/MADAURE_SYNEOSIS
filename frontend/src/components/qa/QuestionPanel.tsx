@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { ConfirmationBadge } from "@/components/ui/badges";
 import { Badge, Button, Kbd } from "@/components/ui/primitives";
+import { ConfidenceBadge } from "@/components/ui/rating";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { useAnalystContext } from "@/lib/context";
 import { formatUtc } from "@/lib/format";
@@ -229,6 +230,7 @@ export function QuestionPanel() {
                 Réponse incorrecte / Régénérer
               </Button>
             )}
+            {result?.confidence && !streaming && <ConfidenceBadge level={result.confidence} reason={result.confidence_reason} />}
             {result?.abstained && result.abstention_reason && !streaming && (
               <p className="rounded-lg border border-amber/40 bg-amber/10 px-2.5 py-2 text-xs text-amber">
                 Abstention : {result.abstention_reason}
@@ -263,7 +265,7 @@ export function QuestionPanel() {
             )}
             {result?.missing_information && !streaming && (
               <section className="rounded-lg border border-violet/40 bg-violet/10 px-2.5 py-2 text-xs">
-                <h3 className="mb-0.5 font-medium text-violet-text">Informations manquantes</h3>
+                <h3 className="mb-0.5 font-medium text-violet-text">Ce que les sources ne disent pas</h3>
                 <p className="text-muted">{result.missing_information}</p>
               </section>
             )}

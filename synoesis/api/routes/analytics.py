@@ -5,14 +5,15 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import h3
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import Float, cast, func, or_, select
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import Session, aliased
 
+from synoesis.analytics.bands import day_band, week_band
 from synoesis.analytics.surprise import assess
 from synoesis.api.queries import EVENT_LAT, EVENT_LON, EventFilters, event_ref_date
 from synoesis.api.schemas import (
@@ -24,6 +25,7 @@ from synoesis.api.schemas import (
     KPIResponse,
     MapEvents,
     MapFeature,
+    SeriesPoint,
     TopEntity,
     UnusualZone,
 )
@@ -185,15 +187,67 @@ def timeline_histogram(
     query = filters.apply(select(bucket, func.count(), major)).group_by(bucket).order_by(bucket)
     with session_scope(readonly=True) as session:
         rows = session.execute(query).all()
-    return Histogram(
-        interval=interval,
-        date_field=filters.date_field,
-        bins=[
-            HistogramBin(start=start_at, count=n, major=maj)
-            for start_at, n, maj in rows
-            if start_at is not None
-        ],
-    )
+        first = session.scalar(select(func.min(Document.collected_at)))
+    counts = {start_at.date(): n for start_at, n, _ in rows if start_at is not None}
+    # Weeks before the first collection were never watched: they do not feed the band.
+    floor = max(filters.date_from or CORPUS_START, first or CORPUS_START).date()
+    bins = []
+    for start_at, n, maj in rows:
+        if start_at is None:
+            continue
+        band = None
+        if interval != "hour":
+            compute = day_band if interval == "day" else week_band
+            band = compute(counts, start_at.date(), floor)
+        bins.append(
+            HistogramBin(
+                start=start_at,
+                count=n,
+                major=maj,
+                mean=band.mean if band else None,
+                low=band.low if band else None,
+                high=band.high if band else None,
+            )
+        )
+    return Histogram(interval=interval, date_field=filters.date_field, bins=bins)
+
+
+def _kpi_history(session: Session, now: datetime, days: int) -> dict[str, dict[str, Any]]:
+    """Value of the period before, and the last 7 complete or current days, per KPI."""
+    since, before = now - timedelta(days=days), now - timedelta(days=2 * days)
+    first = session.scalar(select(func.min(Document.collected_at)))
+    known = first is not None and first <= before  # no comparison with an uncollected period
+    week = [(now - timedelta(days=6 - i)).date() for i in range(7)]
+    out: dict[str, dict[str, Any]] = {}
+    for key, column, model, extra in (
+        ("documents", Document.collected_at, Document, Document.duplicate_of.is_(None)),
+        ("events", Event.created_at, Event, Event.id.is_not(None)),
+    ):
+        day = func.date(func.timezone("UTC", column))
+        per_day = dict(
+            session.execute(
+                select(day, func.count()).select_from(model).where(extra, day >= week[0]).group_by(day)
+            ).all()
+        )
+        previous = session.scalar(
+            select(func.count()).select_from(model).where(extra, column >= before, column < since)
+        )
+        out[key] = {
+            "previous": previous if known else None,
+            "series": [
+                SeriesPoint(day=d.isoformat(), value=per_day.get(d, 0) if first and first.date() <= d else None)
+                for d in week
+            ],
+        }
+    total, corroborated = session.execute(
+        select(func.count(), func.count().filter(Event.independent_origins >= 2)).where(
+            Event.created_at >= before, Event.created_at < since
+        )
+    ).one()
+    out["independent_confirmation"] = {
+        "previous": round(100 * corroborated / total, 1) if known and total else None
+    }
+    return out
 
 
 @router.get("/kpi")
@@ -239,6 +293,7 @@ def kpi(days: int = Query(7, ge=1, le=90)) -> KPIResponse:
                 Document.published_at <= Document.collected_at,
             )
         )
+        history = _kpi_history(session, now, days)
     unusual = unusual_zones(hours=24, include_normal=False)
     return KPIResponse(
         period_days=days,
@@ -251,6 +306,7 @@ def kpi(days: int = Query(7, ge=1, le=90)) -> KPIResponse:
                 unit="documents",
                 definition="Documents distincts après déduplication exacte, collectés sur la "
                 "période.",
+                **history["documents"],
             ),
             KPI(
                 key="active_sources",
@@ -266,6 +322,7 @@ def kpi(days: int = Query(7, ge=1, le=90)) -> KPIResponse:
                 unit="événements",
                 definition="Événements créés sur la période, par catégorie.",
                 breakdown={k: float(v) for k, v in by_category.items()},
+                **history["events"],
             ),
             KPI(
                 key="independent_confirmation",
@@ -274,6 +331,7 @@ def kpi(days: int = Query(7, ge=1, le=90)) -> KPIResponse:
                 unit="%",
                 definition="Part des événements de la période soutenus par au moins deux "
                 "origines indépendantes (les reprises d'une même dépêche comptent pour une).",
+                **history["independent_confirmation"],
             ),
             KPI(
                 key="unusual_activity",

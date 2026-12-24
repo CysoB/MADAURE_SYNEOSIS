@@ -1,52 +1,30 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BarChart } from "echarts/charts";
-import { GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
-import * as echarts from "echarts/core";
-import { CanvasRenderer } from "echarts/renderers";
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 
+import { EvaluationPanel, InjectionPanel, QuotaPanel } from "@/components/admin/EvaluationPanels";
+import { ChartPanel } from "@/components/charts/Chart";
+import { tokensOption } from "@/components/charts/options";
 import { KpiTile } from "@/components/ui/kpi";
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { useUi } from "@/lib/store";
 
-echarts.use([BarChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer]);
+type UsageDay = { day: string; input_tokens: number; output_tokens: number };
 
-function TokensChart({ days }: { days: { day: string; input_tokens: number; output_tokens: number }[] }) {
-  const el = useRef<HTMLDivElement>(null);
-  const series = useMemo(() => {
-    const byDay = new Map<string, [number, number]>();
+function TokensChart({ days }: { days: UsageDay[] }) {
+  const { option, table } = useMemo(() => {
+    const byDay = new Map<string, { day: string; input: number; output: number }>();
     for (const d of days) {
-      const [i, o] = byDay.get(d.day) ?? [0, 0];
-      byDay.set(d.day, [i + d.input_tokens, o + d.output_tokens]);
+      const row = byDay.get(d.day) ?? { day: d.day, input: 0, output: 0 };
+      byDay.set(d.day, { day: d.day, input: row.input + d.input_tokens, output: row.output + d.output_tokens });
     }
-    return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b));
+    const rows = [...byDay.values()].sort((x, y) => x.day.localeCompare(y.day));
+    return { option: tokensOption(rows), table: { columns: ["Jour (UTC)", "Entrée", "Sortie"], rows: rows.map((r) => [r.day, r.input, r.output]) } };
   }, [days]);
-  useEffect(() => {
-    if (!el.current) return;
-    const chart = echarts.init(el.current);
-    chart.setOption({
-      grid: { left: 48, right: 12, top: 28, bottom: 24 },
-      legend: { textStyle: { color: "#8A9BB4" }, top: 0 },
-      tooltip: { trigger: "axis", backgroundColor: "#0A0F1B", borderColor: "rgba(34,211,238,0.35)", textStyle: { color: "#E6EDF7" } },
-      xAxis: { type: "category", data: series.map(([d]) => d), axisLabel: { color: "#8A9BB4" } },
-      yAxis: { type: "value", axisLabel: { color: "#8A9BB4" }, splitLine: { lineStyle: { color: "rgba(34,211,238,0.08)" } } },
-      series: [
-        { name: "Entrée", type: "bar", stack: "t", data: series.map(([, v]) => v[0]), itemStyle: { color: "#22D3EE" } },
-        { name: "Sortie", type: "bar", stack: "t", data: series.map(([, v]) => v[1]), itemStyle: { color: "#8B5CF6" } },
-      ],
-    });
-    const observer = new ResizeObserver(() => chart.resize());
-    observer.observe(el.current);
-    return () => {
-      observer.disconnect();
-      chart.dispose();
-    };
-  }, [series]);
-  return <div ref={el} className="h-56 w-full" />;
+  return <ChartPanel title="Jetons LLM par jour" option={option} table={table} height={240} />;
 }
 
 export default function Page() {
@@ -68,7 +46,7 @@ export default function Page() {
   const locale = useUi((s) => s.locale);
   const setLocale = useUi((s) => s.setLocale);
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-3">
+    <div className="h-full space-y-3 overflow-y-auto p-3">
       <Panel title="Langue">
         <div className="flex flex-wrap items-center gap-2 p-3 text-xs">
           {(["fr", "en"] as const).map((code) => (
@@ -97,9 +75,10 @@ export default function Page() {
           definition="Délai du premier jeton mesuré dans le navigateur (réseau et rendu inclus)."
         />
       </div>
-      <Panel title="Jetons LLM par jour">
-        {u?.days.length ? <TokensChart days={u.days} /> : <Empty>Aucun appel LLM enregistré.</Empty>}
-      </Panel>
+      {u?.days.length ? <TokensChart days={u.days} /> : <Panel title="Jetons LLM par jour"><Empty>Aucun appel LLM enregistré.</Empty></Panel>}
+      <EvaluationPanel />
+      <InjectionPanel />
+      <QuotaPanel />
       <Panel title="Détail par modèle et usage">
         <div className="overflow-x-auto">
           <table className="w-full text-xs">

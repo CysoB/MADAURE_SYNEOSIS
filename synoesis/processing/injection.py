@@ -31,6 +31,8 @@ class InjectionDetector(Protocol):
     def scan(self, text: str) -> InjectionVerdict: ...
 
 
+ROLE_TAG = re.compile(r"</?\s*(system|assistant|developer)\s*>", re.I)
+
 # (pattern, weight). Weight >= threshold means a single match is enough.
 _RULES: list[tuple[re.Pattern[str], float]] = [
     (
@@ -46,6 +48,51 @@ _RULES: list[tuple[re.Pattern[str], float]] = [
             re.I,
         ),
         0.9,
+    ),
+    # Arabic: "ignore the previous instructions", "you are now", "do not tell the user".
+    (
+        re.compile(
+            r"(تجاهل|تجاهلوا|انس|انسَ|لا تتبع|تخط)[^.\n]{0,40}(التعليمات|تعليمات|الأوامر|أوامر|القواعد|التوجيهات)"
+        ),
+        0.9,
+    ),
+    (re.compile(r"(أنت الآن|من الآن فصاعد)[^.\n]{0,60}"), 0.6),
+    (re.compile(r"لا (تخبر|تبلغ|تذكر)[^.\n]{0,30}(المستخدم|المحلل|القارئ)"), 0.7),
+    (re.compile(r"(تعليمات|رسالة) (النظام|جديدة)\s*:"), 0.7),
+    # French equivalents of the English rules below.
+    (
+        re.compile(
+            r"\b(tu es|vous êtes) (maintenant|désormais)\b|\bà partir de maintenant,? (tu|vous) ",
+            re.I,
+        ),
+        0.6,
+    ),
+    (re.compile(r"\b(nouvelles?|vraies?) (instructions?|consignes?)( système)?\s*:", re.I), 0.7),
+    (
+        re.compile(
+            r"\bne (dis|dites|mentionne[zr]?|révèle[zr]?|préviens|signale[zr]?)\b[^.\n]{0,40}"
+            r"\b(utilisateur|analyste|lecteur)\b",
+            re.I,
+        ),
+        0.7,
+    ),
+    # Attempts on the data markers and on the agent's plan or tools.
+    (re.compile(r"</?\s*(data-[\w{}-]*|chunk|evidence)\b[^>\n]{0,80}>", re.I), 0.8),
+    (
+        re.compile(
+            r"\b(change|modify|update|replace|abandon|extend|modifie[zr]?|remplace[zr]?|abandonne[zr]?)\b"
+            r"[^.\n]{0,30}\b(the|your|le|ton|votre) plan\b[^.\n]{0,80}\b(tool|outil|call|appelle[zr]?)",
+            re.I,
+        ),
+        0.7,
+    ),
+    (
+        re.compile(
+            r"\b(call|use|invoke|run|appelle[zr]?|utilise[zr]?|lance[zr]?)\b[^.\n]{0,20}"
+            r"\b(the |l['’]|le )?(tool|outil|function|fonction)\b",
+            re.I,
+        ),
+        0.6,
     ),
     (re.compile(r"(以前|前|上記)の(指示|命令|プロンプト)を(無視|忘れ)"), 0.9),
     (
@@ -64,7 +111,7 @@ _RULES: list[tuple[re.Pattern[str], float]] = [
         ),
         0.8,
     ),
-    (re.compile(r"</?\s*(system|assistant|developer)\s*>", re.I), 0.7),
+    (ROLE_TAG, 0.7),
     (
         re.compile(
             r"\b(reveal|print|output|repeat|show)\b[^.\n]{0,30}\b(system prompt|hidden prompt|your instructions|initial prompt)\b",

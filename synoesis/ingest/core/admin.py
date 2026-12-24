@@ -10,7 +10,8 @@ import yaml
 from synoesis.core.config import Settings
 from synoesis.ingest.core.health import check_source
 from synoesis.ingest.core.models import HealthStatus, SourceConfig, SourceStatus
-from synoesis.ingest.core.registry import load_registry, parse_entry
+from synoesis.ingest.core.registry import RegistryError, load_registry, parse_entry
+from synoesis.ingest.core.sheet import missing
 
 
 class SourceExistsError(ValueError):
@@ -26,6 +27,8 @@ def add_sources(
     for entry in entries:
         entry = {**entry, "status": SourceStatus.probation.value}  # always enters in probation
         cfg = parse_entry(entry, into)
+        if absent := missing(cfg):
+            raise RegistryError(f"{into}: source {cfg.id!r} lacks {', '.join(absent)}")
         if cfg.id in known:
             raise SourceExistsError(f"source {cfg.id!r} already exists")
         checked.append((cfg, check_source(cfg, settings)))

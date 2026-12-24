@@ -16,6 +16,7 @@ from weaviate.classes.query import Filter, MetadataQuery
 
 from synoesis.core.models import Source
 from synoesis.ingest.core.models import SourceStatus
+from synoesis.ingest.core.sheet import NOT_EVIDENCE_KINDS
 from synoesis.processing.embeddings import Embedder
 from synoesis.retrieval.diversity import limit_per_origin
 from synoesis.retrieval.rerank import Reranker
@@ -64,7 +65,10 @@ def allowed_sources(session: Session, filters: SearchFilters) -> list[str]:
     statuses = [SourceStatus.active, SourceStatus.degraded]
     if filters.include_probation:
         statuses.append(SourceStatus.probation)
-    query = select(Source.id).where(Source.status.in_([s.value for s in statuses]))
+    query = select(Source.id).where(
+        Source.status.in_([s.value for s in statuses]),
+        Source.kind.not_in(NOT_EVIDENCE_KINDS),  # a coverage signal is never evidence
+    )
     if filters.source_ids:
         query = query.where(Source.id.in_(filters.source_ids))
     return list(session.scalars(query))

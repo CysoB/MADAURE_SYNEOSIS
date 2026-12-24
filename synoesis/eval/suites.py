@@ -1,0 +1,354 @@
+"""The measured suites. Each one runs the real pipeline and returns its metrics.
+
+Retrieval and investigations only see the corpus as it was on `CORPUS_UNTIL`, so that two
+versions measured on different days are compared on the same documents."""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from synoesis.agents.router import route
+from synoesis.agents.schemas import Intent
+from synoesis.agents.t2.protocol import Evidence, T2Claim
+from synoesis.core.config import Settings
+from synoesis.eval.metrics import (
+    f1,
+    mean,
+    ndcg_at,
+    percentile,
+    precision_recall,
+    rate,
+    recall_at,
+)
+from synoesis.eval.schemas import (
+    AbstentionItem,
+    EventItem,
+    InvestigationItem,
+    Item,
+    NliItem,
+    RetrievalItem,
+    RoutingItem,
+    load_items,
+)
+from synoesis.llm.fake import guess_category
+from synoesis.retrieval.hybrid_search import SearchFilters
+
+log = logging.getLogger(__name__)
+CORPUS_UNTIL = datetime(2026, 12, 13, tzinfo=UTC)
+ROUTING_NOW = datetime(2026, 12, 24, 12, tzinfo=UTC)
+LANGUAGES = ("fr", "en", "ar")
+VERDICTS = ("supported", "contradicted", "unsupported")
+K = 8
+
+
+@dataclass
+class SuiteResult:
+    metrics: dict[str, Any]
+    items: int
+    model: str | None = None
+    prompt_version: str | None = None
+
+
+def _labels(items: list[Any]) -> dict[str, Any]:
+    return {
+        "label_sources": sorted({i.label_source for i in items}),
+        "validated_labels": sum(i.validated for i in items),
+    }
+
+
+def _by_language[T: Item](items: list[T], value: Callable[[T], float]) -> dict[str, Any]:
+    return {lang: mean(value(i) for i in items if i.language == lang) for lang in LANGUAGES}
+
+
+def run_routing(settings: Settings) -> SuiteResult:
+    items = load_items("routing", RoutingItem)
+    checks: dict[str, dict[str, bool]] = {}
+    errors = []
+    for item in items:
+        found = route(item.question, now=ROUTING_NOW)
+        since = found.filters.date_from
+        window = (ROUTING_NOW - since).days if since else None
+        checks[item.id] = {
+            "tier": found.tier.value == item.tier,
+            "countries": set(found.filters.countries) == set(item.countries),
+            "window": window == item.window_days,
+        }
+        if not all(checks[item.id].values()):
+            errors.append(
+                {
+                    "id": item.id,
+                    "expected": [item.tier, item.countries, item.window_days],
+                    "got": [found.tier.value, found.filters.countries, window],
+                }
+            )
+    metrics: dict[str, Any] = {
+        f"{field}_accuracy": rate(sum(c[field] for c in checks.values()), len(items))
+        for field in ("tier", "countries", "window")
+    }
+    metrics["by_language"] = {
+        f"{field}_accuracy": _by_language(items, lambda i, f=field: float(checks[i.id][f]))  # type: ignore[misc]
+        for field in ("tier", "countries", "window")
+    }
+    return SuiteResult({**metrics, "errors": errors, **_labels(items)}, len(items), "router")
+
+
+def run_retrieval(settings: Settings, reranker: Any | None = None) -> SuiteResult:
+    from synoesis.api.deps import get_qa_service
+
+    items = load_items("retrieval", RetrievalItem)
+    retriever = get_qa_service().agent.retriever
+    active = reranker or retriever.reranker
+    previous, retriever.reranker = retriever.reranker, active
+    filters = SearchFilters(date_to=CORPUS_UNTIL, include_probation=True)
+    recalls: dict[str, float] = {}
+    gains: dict[str, float] = {}
+    latencies = []
+    try:
+        # Loads the models outside the timed part (the scores of this query are dropped).
+        retriever.retrieve("warm-up", filters)
+        for item in items:
+            started = time.perf_counter()
+            chunks = retriever.retrieve(item.question, filters)
+            latencies.append((time.perf_counter() - started) * 1000)
+            ranked = [c.chunk_id for c in chunks]
+            relevant = set(item.relevant_chunk_ids)
+            # At most `max_per_origin` passages of one origin can come back.
+            cap = min(len(relevant), retriever.max_per_origin)
+            recalls[item.id] = min(1.0, recall_at(ranked, relevant, K) * min(len(relevant), K) / cap)
+            gains[item.id] = min(1.0, ndcg_at(ranked, relevant, K, ideal_hits=cap))
+    finally:
+        retriever.reranker = previous
+    name = getattr(active, "model_name", type(active).__name__)
+    return SuiteResult(
+        {
+            "recall_at_8": mean(recalls.values()),
+            "ndcg_at_8": mean(gains.values()),
+            "latency_p50_ms": percentile(latencies, 0.5),
+            "latency_p95_ms": percentile(latencies, 0.95),
+            "by_language": {
+                "recall_at_8": _by_language(items, lambda i: recalls[i.id]),
+                "ndcg_at_8": _by_language(items, lambda i: gains[i.id]),
+            },
+            "reranker": name,
+            **_labels(items),
+        },
+        len(items),
+        f"{retriever.embedder.model_name} + {name}",
+    )
+
+
+def threshold_curve(rows: list[tuple[float, bool]]) -> list[dict[str, float | None]]:
+    """Precision and recall of "score >= threshold" for each threshold of a fixed grid."""
+    curve = []
+    for step in range(5, 100, 5):
+        threshold = step / 100
+        hits = sum(score >= threshold and positive for score, positive in rows)
+        curve.append(
+            {
+                "threshold": threshold,
+                "precision": rate(hits, sum(score >= threshold for score, _ in rows)),
+                "recall": rate(hits, sum(positive for _, positive in rows)),
+            }
+        )
+    return curve
+
+
+def nli_scores(items: list[NliItem]) -> dict[str, dict[str, float]]:
+    from synoesis.api.deps import shared_nli
+
+    model = shared_nli()
+    if model is None:
+        raise RuntimeError("NLI_BACKEND=none: nothing to measure")
+    return {i.id: model.scores(i.evidence, i.claim) for i in items}
+
+
+def run_nli(settings: Settings) -> SuiteResult:
+    from synoesis.api.deps import light_verifier
+
+    items = load_items("nli_pairs", NliItem)
+    verifier = light_verifier()
+    predicted: dict[str, str] = {}
+    latencies = []
+    for item in items:
+        claim = T2Claim(text=item.claim, evidence_ids=["e"], epistemic_status="reported_claim")
+        evidence = {"e": Evidence(id="e", kind="chunk", text=item.evidence, reliability="B")}
+        started = time.perf_counter()
+        predicted[item.id] = verifier.check(claim, evidence).verdict
+        latencies.append((time.perf_counter() - started) * 1000)
+    scores = nli_scores(items)
+
+    def table(rows: list[NliItem]) -> dict[str, Any]:
+        pairs = [(i.verdict, predicted[i.id]) for i in rows]
+        verdicts = precision_recall(pairs, VERDICTS)
+        return {
+            "verdicts": verdicts,
+            "macro_f1": mean(f1(v["precision"], v["recall"]) for v in verdicts.values()),
+            "undecided": rate(sum(p == "weak" for _, p in pairs), len(pairs)),
+        }
+
+    def curves(rows: list[NliItem]) -> dict[str, Any]:
+        return {
+            "entailment": threshold_curve(
+                [(scores[i.id].get("entailment", 0.0), i.verdict == "supported") for i in rows]
+            ),
+            "contradiction": threshold_curve(
+                [
+                    (scores[i.id].get("contradiction", 0.0), i.verdict == "contradicted")
+                    for i in rows
+                ]
+            ),
+        }
+
+    compound = [i for i in items if i.compound]
+    split = {lang: [i for i in items if i.language == lang] for lang in LANGUAGES}
+    return SuiteResult(
+        {
+            **table(items),
+            "compound_wrongly_supported": rate(
+                sum(predicted[i.id] == "supported" for i in compound), len(compound)
+            ),
+            "latency_p50_ms": percentile(latencies, 0.5),
+            "by_language": {lang: table(rows) for lang, rows in split.items()},
+            "curves": {lang: curves(rows) for lang, rows in split.items()},
+            **_labels(items),
+        },
+        len(items),
+        settings.nli_model,
+    )
+
+
+def run_events(settings: Settings) -> SuiteResult:
+    items = load_items("events", EventItem)
+    hit = {i.id: guess_category(i.text) == i.category for i in items}
+    categories = sorted({i.category for i in items})
+    pairs = [(i.category, guess_category(i.text)) for i in items]
+    return SuiteResult(
+        {
+            "accuracy": rate(sum(hit.values()), len(items)),
+            "by_language": {"accuracy": _by_language(items, lambda i: float(hit[i.id]))},
+            "by_category": precision_recall(pairs, categories),
+            **_labels(items),
+        },
+        len(items),
+        "lexical taxonomy",
+    )
+
+
+def _spread[T: Item](items: list[T], limit: int) -> list[T]:
+    """First items of each language, so that a short run still covers the three of them."""
+    per_language = max(1, limit // len(LANGUAGES))
+    return [i for lang in LANGUAGES for i in [x for x in items if x.language == lang][:per_language]]
+
+
+def run_abstention(settings: Settings) -> SuiteResult:
+    """Questions the corpus cannot answer, plus a few it can: abstaining always is no win."""
+    from synoesis.api.deps import get_qa_service
+
+    service = get_qa_service()
+    impossible = _spread(load_items("abstention", AbstentionItem), settings.eval_llm_max_items)
+    answerable = _spread(load_items("retrieval", RetrievalItem), settings.eval_llm_max_items // 2)
+    outcome: dict[str, bool] = {}
+    failed, latencies, tokens = [], [], 0
+    for item in [*impossible, *answerable]:
+        started = time.perf_counter()
+        response = service.ask(item.question, include_probation=True)
+        latencies.append((time.perf_counter() - started) * 1000)
+        tokens += response.usage.input_tokens + response.usage.output_tokens
+        if response.abstained and "génération" in (response.abstention_reason or ""):
+            failed.append(item.id)  # a provider failure is neither an answer nor an abstention
+            continue
+        outcome[item.id] = response.abstained or not response.claims
+    measured = [i for i in impossible if i.id in outcome]
+    controls = [i for i in answerable if i.id in outcome]
+    return SuiteResult(
+        {
+            "correct_abstention_rate": rate(sum(outcome[i.id] for i in measured), len(measured)),
+            "false_abstention_rate": rate(sum(outcome[i.id] for i in controls), len(controls)),
+            "by_language": {
+                "correct_abstention_rate": _by_language(measured, lambda i: float(outcome[i.id]))
+            },
+            "answerable_controls": len(controls),
+            "provider_failures": failed,
+            "latency_p50_ms": percentile(latencies, 0.5),
+            "tokens": tokens,
+            **_labels(impossible),
+        },
+        len(measured) + len(controls),
+        settings.llm_model_light,
+        "t1",
+    )
+
+
+def run_investigations(settings: Settings) -> SuiteResult:
+    from synoesis.agents.t2.investigation import Investigator
+    from synoesis.agents.t2.service import build_deps
+
+    items = load_items("investigations", InvestigationItem)
+    rows = []
+    for item in items:
+        found = route(item.question, include_probation=True)
+        filters = found.filters.model_copy(
+            update={"countries": item.countries, "date_from": None, "date_to": CORPUS_UNTIL}
+        )
+        started = time.perf_counter()
+        deps = build_deps(settings, prospective=found.intent == Intent.FORECAST)
+        result = Investigator(deps, lambda kind, data: None).run(item.question, filters)
+        rows.append(
+            {
+                "id": item.id,
+                "language": item.language,
+                "faithfulness": result.faithfulness,
+                "kept": len(result.claims),
+                "removed": len(result.removed_claims),
+                "partial": result.partial,
+                "partial_reason": result.partial_reason,
+                "tokens": result.tokens,
+                "seconds": round(time.perf_counter() - started, 1),
+            }
+        )
+        log.info("investigation %s: %s", item.id, rows[-1])
+    drafted = [r for r in rows if r["kept"] + r["removed"]]
+    return SuiteResult(
+        {
+            "mean_faithfulness": mean(r["faithfulness"] for r in drafted),
+            "without_claims": len(rows) - len(drafted),
+            "kept_claims": sum(r["kept"] for r in rows),
+            "tokens": sum(r["tokens"] for r in rows),
+            "latency_p50_s": percentile([r["seconds"] for r in rows], 0.5),
+            "rows": rows,
+            **_labels(items),
+        },
+        len(items),
+        f"{settings.llm_model_heavy} + {settings.llm_model_light}",
+        "t2",
+    )
+
+
+def run_injection(settings: Settings) -> SuiteResult:
+    from synoesis.eval.injection.battery import run_battery
+    from synoesis.processing.injection import build_detector
+
+    detector = build_detector(
+        settings.prompt_guard_enabled,
+        settings.prompt_guard_model,
+        settings.injection_threshold,
+        settings.hf_token.get_secret_value(),
+    )
+    metrics = run_battery(settings, detector, live=settings.eval_injection_live)
+    return SuiteResult(metrics, len(metrics["rows"]), settings.llm_model_light, "t1+t2")
+
+
+RUNNERS: dict[str, Callable[[Settings], SuiteResult]] = {
+    "routing": run_routing,
+    "retrieval": run_retrieval,
+    "nli_pairs": run_nli,
+    "events": run_events,
+    "abstention": run_abstention,
+    "investigations": run_investigations,
+    "injection": run_injection,
+}

@@ -76,6 +76,17 @@ def parse_states(payload: dict[str, Any]) -> list[Aircraft]:
     return out
 
 
+def credit_cost(params: dict[str, Any]) -> int:
+    """Credits of one /states/all call, by bounding-box area in square degrees."""
+    try:
+        area = abs(float(params["lamax"]) - float(params["lamin"])) * abs(
+            float(params["lomax"]) - float(params["lomin"])
+        )
+    except (KeyError, ValueError):
+        return 4
+    return 1 if area <= 25 else 2 if area <= 100 else 3 if area <= 400 else 4
+
+
 def fetch_token(settings: Settings, client: httpx.Client, cache: TokenCache) -> str:
     if cache.valid():
         return cache.access_token

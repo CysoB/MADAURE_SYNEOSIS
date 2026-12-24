@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MADAURE SYNOESIS",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/health": {
@@ -21,6 +21,243 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hypergraph": {
+      "get": {
+        "tags": [
+          "hypergraph"
+        ],
+        "summary": "Hypergraph",
+        "operationId": "hypergraph",
+        "parameters": [
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Type"
+            }
+          },
+          {
+            "name": "interaction_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Interaction Type"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "min_confidence",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "default": 0.0,
+              "title": "Min Confidence"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Hypergraph"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hypergraph/rebuild": {
+      "post": {
+        "tags": [
+          "hypergraph"
+        ],
+        "summary": "Rebuild",
+        "operationId": "rebuild",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Rebuild"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hypergraph/compare": {
+      "get": {
+        "tags": [
+          "hypergraph"
+        ],
+        "summary": "Compare",
+        "operationId": "compare",
+        "parameters": [
+          {
+            "name": "a_from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "A From"
+            }
+          },
+          {
+            "name": "a_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "A To"
+            }
+          },
+          {
+            "name": "b_from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "B From"
+            }
+          },
+          {
+            "name": "b_to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "B To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Compare"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -609,6 +846,51 @@
         }
       }
     },
+    "/ask/session/reset": {
+      "post": {
+        "tags": [
+          "qa"
+        ],
+        "summary": "Reset Session",
+        "operationId": "reset_session",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionReset"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Reset Session"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/events": {
       "get": {
         "tags": [
@@ -778,6 +1060,38 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "tone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tone"
             }
           }
         ],
@@ -1407,6 +1721,38 @@
               ],
               "title": "Q"
             }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "tone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tone"
+            }
           }
         ],
         "responses": {
@@ -1593,6 +1939,38 @@
               ],
               "title": "Q"
             }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "tone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tone"
+            }
           }
         ],
         "responses": {
@@ -1771,6 +2149,38 @@
               ],
               "title": "Q"
             }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "tone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tone"
+            }
           }
         ],
         "responses": {
@@ -1807,6 +2217,7 @@
           "analytics"
         ],
         "summary": "Timeline Histogram",
+        "description": "Daily (or weekly) counts from 1 September 2026. `major` is the widely reported share.",
         "operationId": "timeline_histogram",
         "parameters": [
           {
@@ -1962,6 +2373,38 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "tone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tone"
             }
           }
         ],
@@ -2170,6 +2613,187 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/dashboard": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Dashboard",
+        "operationId": "dashboard",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 180,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Severity"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Dashboard"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ask/cache/reject": {
+      "post": {
+        "tags": [
+          "stream"
+        ],
+        "summary": "Reject Cached",
+        "operationId": "reject_cached",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskStreamRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Reject Cached"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ask/cache/metrics": {
+      "get": {
+        "tags": [
+          "stream"
+        ],
+        "summary": "Cache Metrics",
+        "operationId": "cache_metrics",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object",
+                  "title": "Response Cache Metrics"
                 }
               }
             }
@@ -2406,6 +3030,158 @@
         }
       }
     },
+    "/admin/eval/runs": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Eval Runs",
+        "description": "Runs of the evaluation bench, most recent first.",
+        "operationId": "eval_runs",
+        "parameters": [
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "suite",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Suite"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EvalRunOut"
+                  },
+                  "title": "Response Eval Runs"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/eval/comparison": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Eval Comparison",
+        "description": "Latest version against the one before it that measured the most of the same suites.",
+        "operationId": "eval_comparison",
+        "parameters": [
+          {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tag"
+            }
+          },
+          {
+            "name": "reference",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reference"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalComparison"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/investigations": {
       "post": {
         "tags": [
@@ -2597,6 +3373,498 @@
         }
       }
     },
+    "/events/{event_id}/reading": {
+      "get": {
+        "tags": [
+          "reading"
+        ],
+        "summary": "Event Reading",
+        "operationId": "event_reading",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entities/{entity_id}/stances": {
+      "get": {
+        "tags": [
+          "reading"
+        ],
+        "summary": "Entity Stances",
+        "operationId": "entity_stances",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 40,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StanceEdge"
+                  },
+                  "title": "Response Entity Stances"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/factions": {
+      "get": {
+        "tags": [
+          "reading"
+        ],
+        "summary": "Factions",
+        "operationId": "factions",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "default": 8,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactionsOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/translate": {
+      "post": {
+        "tags": [
+          "reading"
+        ],
+        "summary": "Translate Document",
+        "operationId": "translate_document",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(fr|en)$",
+              "default": "fr",
+              "title": "Lang"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranslationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/correlations": {
+      "get": {
+        "tags": [
+          "analysis"
+        ],
+        "summary": "List Correlations",
+        "operationId": "list_correlations",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 40,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response List Correlations"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entities/{entity_id}/history": {
+      "get": {
+        "tags": [
+          "analysis"
+        ],
+        "summary": "Entity History",
+        "operationId": "entity_history",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "At"
+            }
+          },
+          {
+            "name": "compare",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compare"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Entity History"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events/{event_id}/media": {
+      "get": {
+        "tags": [
+          "analysis"
+        ],
+        "summary": "Event Media",
+        "operationId": "event_media",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Event Media"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analysis/jobs": {
+      "get": {
+        "tags": [
+          "analysis"
+        ],
+        "summary": "Analysis Jobs",
+        "operationId": "analysis_jobs",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Analysis Jobs"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/quality": {
+      "get": {
+        "tags": [
+          "analysis"
+        ],
+        "summary": "Latest Quality",
+        "operationId": "latest_quality",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Latest Quality"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/forecasts/questions": {
       "get": {
         "tags": [
@@ -2685,6 +3953,60 @@
                     "$ref": "#/components/schemas/ForecastOut"
                   },
                   "title": "Response List Forecasts"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/forecasts/comparison": {
+      "get": {
+        "tags": [
+          "forecasts"
+        ],
+        "summary": "Compare With Views",
+        "description": "SYNOESIS and VIEWS for each followed country, with their resolved questions.",
+        "operationId": "compare_with_views",
+        "parameters": [
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CountryComparison"
+                  },
+                  "title": "Response Compare With Views"
                 }
               }
             }
@@ -2886,6 +4208,357 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "scenarios"
+        ],
+        "summary": "Unfollow Indicator",
+        "operationId": "unfollow_indicator",
+        "parameters": [
+          {
+            "name": "scenario_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Scenario Id"
+            }
+          },
+          {
+            "name": "watchlist_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Watchlist Id"
+            }
+          },
+          {
+            "name": "indicator_index",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Indicator Index"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Unfollow Indicator"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scenarios/followed": {
+      "get": {
+        "tags": [
+          "scenarios"
+        ],
+        "summary": "Followed Indicators",
+        "operationId": "followed_indicators",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Followed Indicators"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scenarios/followed/check": {
+      "post": {
+        "tags": [
+          "scenarios"
+        ],
+        "summary": "Check Followed",
+        "description": "Create an alert when a followed scenario probability band has changed.",
+        "operationId": "check_followed",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Check Followed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scenarios/map": {
+      "get": {
+        "tags": [
+          "scenarios"
+        ],
+        "summary": "Scenario Map",
+        "description": "Zones named by stored scenarios. Exposure stays a hypothesis.",
+        "operationId": "scenario_map",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Scenario Map"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/search": {
+      "get": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Search",
+        "operationId": "search",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 200,
+              "title": "Q"
+            }
+          },
+          {
+            "name": "semantic",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Semantic"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "tone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tone"
+            }
+          },
+          {
+            "name": "source_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "relation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Relation"
+            }
+          },
+          {
+            "name": "similar_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Similar To"
+            }
+          },
+          {
+            "name": "min_confidence",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 1,
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Confidence"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/watchlists": {
@@ -2935,6 +4608,64 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WatchlistOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/watchlists/{watchlist_id}/matches": {
+      "get": {
+        "tags": [
+          "watchlists"
+        ],
+        "summary": "Watchlist Matches",
+        "operationId": "watchlist_matches",
+        "parameters": [
+          {
+            "name": "watchlist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Watchlist Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response Watchlist Matches"
                 }
               }
             }
@@ -3118,6 +4849,48 @@
                 }
               ],
               "title": "Severity"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Country"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "date",
+              "title": "Sort"
             }
           },
           {
@@ -3457,6 +5230,52 @@
           }
         }
       }
+    },
+    "/briefs/daily": {
+      "get": {
+        "tags": [
+          "briefs"
+        ],
+        "summary": "Daily Brief",
+        "operationId": "daily_brief",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/briefs/daily/refresh": {
+      "post": {
+        "tags": [
+          "briefs"
+        ],
+        "summary": "Refresh Brief",
+        "operationId": "refresh_brief",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "type": "object",
+                  "title": "Response Refresh Brief"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3611,7 +5430,8 @@
               "new",
               "read",
               "handled",
-              "ignored"
+              "ignored",
+              "archived"
             ],
             "title": "Status"
           }
@@ -3753,6 +5573,16 @@
               }
             ],
             "title": "Verdict"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimRating"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -3808,6 +5638,18 @@
               }
             ],
             "title": "Entity Name"
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 240
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus"
           }
         },
         "additionalProperties": false,
@@ -3837,6 +5679,24 @@
                 "type": "null"
               }
             ]
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "user_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "User Id",
+            "default": "local"
           }
         },
         "type": "object",
@@ -3867,6 +5727,29 @@
                 "type": "null"
               }
             ]
+          },
+          "regenerate": {
+            "type": "boolean",
+            "title": "Regenerate",
+            "default": false
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "user_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "User Id",
+            "default": "local"
           }
         },
         "type": "object",
@@ -3874,6 +5757,262 @@
           "question"
         ],
         "title": "AskStreamRequest"
+      },
+      "BriefChange": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "BriefChange"
+      },
+      "BriefCitation": {
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "title": "Chunk Id"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunk_id",
+          "document_id",
+          "title",
+          "url",
+          "source_id",
+          "published_at"
+        ],
+        "title": "BriefCitation"
+      },
+      "BriefFact": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "sentence": {
+            "type": "string",
+            "title": "Sentence"
+          },
+          "generated": {
+            "type": "boolean",
+            "title": "Generated"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
+          },
+          "severity": {
+            "type": "string",
+            "title": "Severity"
+          },
+          "confirmation_level": {
+            "type": "string",
+            "title": "Confirmation Level"
+          },
+          "is_new": {
+            "type": "boolean",
+            "title": "Is New"
+          },
+          "verdict": {
+            "type": "string",
+            "title": "Verdict"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimRating"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/BriefCitation"
+            },
+            "type": "array",
+            "title": "Citations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "title",
+          "sentence",
+          "generated",
+          "category",
+          "country_code",
+          "severity",
+          "confirmation_level",
+          "is_new",
+          "verdict",
+          "rating",
+          "citations"
+        ],
+        "title": "BriefFact"
+      },
+      "BriefOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "generated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generated At"
+          },
+          "window_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window From"
+          },
+          "window_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window To"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale",
+            "default": false
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "facts": {
+            "items": {
+              "$ref": "#/components/schemas/BriefFact"
+            },
+            "type": "array",
+            "title": "Facts",
+            "default": []
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/BriefChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "default": []
+          },
+          "removed": {
+            "type": "integer",
+            "title": "Removed",
+            "default": 0
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "BriefOut"
       },
       "Citation": {
         "properties": {
@@ -3924,6 +6063,17 @@
               }
             ],
             "title": "Event Time"
+          },
+          "origin_cluster_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin Cluster Id"
           },
           "excerpt": {
             "type": "string",
@@ -4049,6 +6199,16 @@
               }
             ],
             "title": "Language"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimRating"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4069,6 +6229,49 @@
           "language"
         ],
         "title": "ClaimOut"
+      },
+      "ClaimRating": {
+        "properties": {
+          "source_reliability": {
+            "type": "string",
+            "title": "Source Reliability",
+            "description": "A-F, most reliable of the cited sources"
+          },
+          "credibility": {
+            "type": "integer",
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Credibility",
+            "description": "1 confirmed ... 6 cannot be judged"
+          },
+          "credibility_reason": {
+            "type": "string",
+            "title": "Credibility Reason"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "faible",
+              "moyenne",
+              "élevée"
+            ],
+            "title": "Confidence"
+          },
+          "confidence_reason": {
+            "type": "string",
+            "title": "Confidence Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_reliability",
+          "credibility",
+          "credibility_reason",
+          "confidence",
+          "confidence_reason"
+        ],
+        "title": "ClaimRating",
+        "description": "Computed by code, never by a model. The two Admiralty grades stay separate."
       },
       "ClientTiming": {
         "properties": {
@@ -4190,6 +6393,108 @@
           "score"
         ],
         "title": "ContradictionOut"
+      },
+      "CountryComparison": {
+        "properties": {
+          "country_code": {
+            "type": "string",
+            "title": "Country Code"
+          },
+          "synoesis": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastOut"
+            },
+            "type": "array",
+            "title": "Synoesis"
+          },
+          "synoesis_titles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Synoesis Titles"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/ViewsMonth"
+            },
+            "type": "array",
+            "title": "Views"
+          },
+          "views_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views Run"
+          },
+          "views_definition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views Definition"
+          },
+          "views_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views Source"
+          },
+          "synoesis_resolved": {
+            "items": {
+              "$ref": "#/components/schemas/Resolution"
+            },
+            "type": "array",
+            "title": "Synoesis Resolved"
+          },
+          "views_resolved": {
+            "items": {
+              "$ref": "#/components/schemas/Resolution"
+            },
+            "type": "array",
+            "title": "Views Resolved"
+          },
+          "brier_gap": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brier Gap"
+          }
+        },
+        "type": "object",
+        "required": [
+          "country_code",
+          "synoesis",
+          "synoesis_titles",
+          "views",
+          "views_run",
+          "views_definition",
+          "views_source",
+          "synoesis_resolved",
+          "views_resolved",
+          "brier_gap"
+        ],
+        "title": "CountryComparison",
+        "description": "Two systems, two different questions, side by side. Nothing is merged."
       },
       "DocumentOut": {
         "properties": {
@@ -4722,6 +7027,179 @@
         ],
         "title": "EntityRef"
       },
+      "EvalComparison": {
+        "properties": {
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Most recent first"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/EvalDelta"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tags",
+          "tag",
+          "reference",
+          "rows"
+        ],
+        "title": "EvalComparison"
+      },
+      "EvalDelta": {
+        "properties": {
+          "suite": {
+            "type": "string",
+            "title": "Suite"
+          },
+          "metric": {
+            "type": "string",
+            "title": "Metric"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "higher_is_better": {
+            "type": "boolean",
+            "title": "Higher Is Better"
+          },
+          "regression": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regression",
+            "description": "null when one side was not measured"
+          }
+        },
+        "type": "object",
+        "required": [
+          "suite",
+          "metric",
+          "before",
+          "after",
+          "higher_is_better",
+          "regression"
+        ],
+        "title": "EvalDelta"
+      },
+      "EvalRunOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "tag": {
+            "type": "string",
+            "title": "Tag"
+          },
+          "suite": {
+            "type": "string",
+            "title": "Suite"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "items": {
+            "type": "integer",
+            "title": "Items"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "tag",
+          "suite",
+          "metrics",
+          "items",
+          "model",
+          "prompt_version",
+          "at"
+        ],
+        "title": "EvalRunOut"
+      },
       "EventDetail": {
         "properties": {
           "id": {
@@ -4746,6 +7224,39 @@
           "category": {
             "type": "string",
             "title": "Category"
+          },
+          "lexical_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lexical Category"
+          },
+          "llm_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Category"
+          },
+          "category_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Status"
           },
           "place_name": {
             "anyOf": [
@@ -5034,6 +7545,39 @@
             "type": "string",
             "title": "Category"
           },
+          "lexical_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lexical Category"
+          },
+          "llm_category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Llm Category"
+          },
+          "category_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Status"
+          },
           "place_name": {
             "anyOf": [
               {
@@ -5228,6 +7772,133 @@
           "detail"
         ],
         "title": "EventUpdateOut"
+      },
+      "FactionGroup": {
+        "properties": {
+          "stance": {
+            "type": "string",
+            "title": "Stance"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "coalition"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/FactionMember"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "central": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Central",
+            "default": []
+          },
+          "claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Claim Ids"
+          },
+          "event_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Event Ids",
+            "default": []
+          },
+          "cohesion": {
+            "type": "number",
+            "title": "Cohesion",
+            "default": 0.0
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "default": "recurrent-stance"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Detail",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "stance",
+          "members",
+          "claim_ids",
+          "confidence"
+        ],
+        "title": "FactionGroup"
+      },
+      "FactionMember": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "FactionMember"
+      },
+      "FactionsOut": {
+        "properties": {
+          "epistemic_status": {
+            "type": "string",
+            "title": "Epistemic Status",
+            "default": "hypothesis"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "default": "Paires vues dans au moins deux documents, avec un indice de posture explicite. Une seule dépêche ne crée pas de groupe. Hypothèse, pas une alliance attestée."
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/FactionGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "title": "FactionsOut"
       },
       "ForecastOut": {
         "properties": {
@@ -5665,6 +8336,44 @@
           "count": {
             "type": "integer",
             "title": "Count"
+          },
+          "major": {
+            "type": "integer",
+            "title": "Major",
+            "default": 0
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
           }
         },
         "type": "object",
@@ -6000,6 +8709,24 @@
             },
             "type": "object",
             "title": "Breakdown"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesPoint"
+            },
+            "type": "array",
+            "title": "Series"
           }
         },
         "type": "object",
@@ -6202,6 +8929,34 @@
         ],
         "title": "LLMUsageOut"
       },
+      "LinkedEvent": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_id",
+          "title",
+          "category",
+          "weight"
+        ],
+        "title": "LinkedEvent"
+      },
       "ManualRequest": {
         "properties": {
           "url": {
@@ -6338,6 +9093,38 @@
           "properties"
         ],
         "title": "MapFeature"
+      },
+      "MediaComparison": {
+        "properties": {
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "default": "Le ton décrit le texte cité. Il ne désigne pas l'orientation politique du média ni une intention."
+          },
+          "shared_entities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Shared Entities",
+            "default": []
+          },
+          "divergent_tones": {
+            "type": "boolean",
+            "title": "Divergent Tones",
+            "default": false
+          },
+          "arguments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Arguments",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "MediaComparison"
       },
       "NewsletterStatus": {
         "properties": {
@@ -6560,6 +9347,33 @@
             "type": "array",
             "title": "Removed Claims"
           },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "faible",
+                  "moyenne",
+                  "élevée"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "confidence_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Reason"
+          },
           "faithfulness": {
             "anyOf": [
               {
@@ -6667,6 +9481,49 @@
         ],
         "title": "QuestionOut"
       },
+      "ReadingOut": {
+        "properties": {
+          "epistemic_status": {
+            "type": "string",
+            "title": "Epistemic Status",
+            "default": "inference"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "default": "lexical"
+          },
+          "tones": {
+            "items": {
+              "$ref": "#/components/schemas/ToneRow"
+            },
+            "type": "array",
+            "title": "Tones"
+          },
+          "cross_category": {
+            "items": {
+              "$ref": "#/components/schemas/LinkedEvent"
+            },
+            "type": "array",
+            "title": "Cross Category"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/MediaComparison",
+            "default": {
+              "note": "Le ton décrit le texte cité. Il ne désigne pas l'orientation politique du média ni une intention.",
+              "shared_entities": [],
+              "divergent_tones": false,
+              "arguments": []
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "tones",
+          "cross_category"
+        ],
+        "title": "ReadingOut"
+      },
       "ReliabilityOut": {
         "properties": {
           "grade": {
@@ -6753,6 +9610,41 @@
           "reason"
         ],
         "title": "RemovedClaim"
+      },
+      "Resolution": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability"
+          },
+          "outcome": {
+            "type": "integer",
+            "title": "Outcome"
+          },
+          "brier": {
+            "type": "number",
+            "title": "Brier"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "probability",
+          "outcome",
+          "brier"
+        ],
+        "title": "Resolution"
       },
       "ScenarioOut": {
         "properties": {
@@ -6860,6 +9752,39 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "confidence_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Reason"
           }
         },
         "type": "object",
@@ -6952,6 +9877,123 @@
           "reference"
         ],
         "title": "ScoreRow"
+      },
+      "SearchHit": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title"
+        ],
+        "title": "SearchHit"
+      },
+      "SearchOut": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Query"
+          },
+          "semantic": {
+            "type": "boolean",
+            "title": "Semantic"
+          },
+          "hits": {
+            "items": {
+              "$ref": "#/components/schemas/SearchHit"
+            },
+            "type": "array",
+            "title": "Hits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "semantic",
+          "hits"
+        ],
+        "title": "SearchOut"
+      },
+      "SeriesPoint": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "value"
+        ],
+        "title": "SeriesPoint"
+      },
+      "SessionReset": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Session Id"
+          },
+          "user_id": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "User Id",
+            "default": "local"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id"
+        ],
+        "title": "SessionReset"
       },
       "SignalOut": {
         "properties": {
@@ -7131,6 +10173,162 @@
               }
             ],
             "title": "Last Health"
+          },
+          "connector_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connector Type"
+          },
+          "source_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Kind"
+          },
+          "terms_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Terms Url"
+          },
+          "rights_policy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rights Policy"
+          },
+          "auth_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Type"
+          },
+          "secret_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret Ref"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "quota_value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quota Value"
+          },
+          "quota_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quota Period"
+          },
+          "quota_used": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quota Used"
+          },
+          "quota_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quota Remaining"
+          },
+          "quota_resets_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quota Resets At"
+          },
+          "oauth_expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oauth Expires At"
+          },
+          "reliability_grade": {
+            "type": "string",
+            "title": "Reliability Grade",
+            "default": "F"
+          },
+          "reliability_detail": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Reliability Detail",
+            "default": {}
           }
         },
         "type": "object",
@@ -7157,6 +10355,57 @@
           "last_health"
         ],
         "title": "SourceOut"
+      },
+      "StanceEdge": {
+        "properties": {
+          "other_id": {
+            "type": "string",
+            "title": "Other Id"
+          },
+          "other_name": {
+            "type": "string",
+            "title": "Other Name"
+          },
+          "stance": {
+            "type": "string",
+            "title": "Stance"
+          },
+          "confidence": {
+            "type": "number",
+            "title": "Confidence"
+          },
+          "claim_id": {
+            "type": "string",
+            "title": "Claim Id"
+          },
+          "valid_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid From"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "other_id",
+          "other_name",
+          "stance",
+          "confidence",
+          "claim_id",
+          "valid_from",
+          "quote"
+        ],
+        "title": "StanceEdge"
       },
       "StatusChange": {
         "properties": {
@@ -7244,6 +10493,51 @@
           "weight"
         ],
         "title": "TimelineItem"
+      },
+      "ToneRow": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "tone": {
+            "type": "string",
+            "title": "Tone"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "claims": {
+            "type": "integer",
+            "title": "Claims"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "source_name",
+          "language",
+          "tone",
+          "score",
+          "claims"
+        ],
+        "title": "ToneRow"
       },
       "TopEntity": {
         "properties": {
@@ -7354,6 +10648,51 @@
           "attributes"
         ],
         "title": "TraceSpan"
+      },
+      "TranslationOut": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "original_title": {
+            "type": "string",
+            "title": "Original Title"
+          },
+          "original_language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Language"
+          },
+          "translated": {
+            "type": "boolean",
+            "title": "Translated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "language",
+          "title",
+          "summary",
+          "original_title",
+          "original_language",
+          "translated"
+        ],
+        "title": "TranslationOut"
       },
       "UnusualZone": {
         "properties": {
@@ -7499,6 +10838,56 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ViewsMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "expected_fatalities": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Fatalities"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "probability",
+          "term",
+          "expected_fatalities"
+        ],
+        "title": "ViewsMonth"
       },
       "WatchIndicatorRequest": {
         "properties": {

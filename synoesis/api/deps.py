@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from functools import lru_cache
 
 from sqlalchemy import select
 
 from synoesis.agents.evidence import EventEvidence, event_index
 from synoesis.agents.graph import QAService
+from synoesis.agents.rating import rate_answer
 from synoesis.agents.schemas import QAResponse
 from synoesis.agents.t1_research import ResearchAgent
-from synoesis.agents.verification import Verifier, verify_t1
+from synoesis.agents.verification import Judge, Verifier, verify_t1
+from synoesis.analysis.admiralty import effective_by_source
 from synoesis.core.config import Settings, get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import Chunk
@@ -63,11 +66,31 @@ def _chunk_texts(chunk_ids: list[str]) -> dict[str, str]:
     return {str(i): t for i, t in rows}
 
 
+def light_verifier() -> Verifier:
+    """NLI only, no LLM judge (claims the NLI cannot settle are marked weak)."""
+    return build_verifier(get_settings(), None)
+
+
+def build_verifier(settings: Settings, judge: Judge | None) -> Verifier:
+    return Verifier(
+        shared_nli(),
+        judge,
+        settings.nli_doubt_band,
+        thresholds=settings.nli_thresholds,
+        split=settings.nli_atomize,
+    )
+
+
+def source_reliability(source_ids: Iterable[str]) -> dict[str, str]:
+    with session_scope(readonly=True) as session:
+        return effective_by_source(session, source_ids)
+
+
 def light_check(response: QAResponse) -> QAResponse:
-    """T1: NLI only, no LLM judge (claims the NLI cannot settle are marked weak)."""
-    ids = [c.chunk_id for claim in response.claims for c in claim.citations]
-    verifier = Verifier(shared_nli(), None, get_settings().nli_doubt_band)
-    return verify_t1(response, _chunk_texts(ids), verifier)
+    if get_settings().t1_light_verification:
+        ids = [c.chunk_id for claim in response.claims for c in claim.citations]
+        response = verify_t1(response, _chunk_texts(ids), light_verifier())
+    return rate_answer(response, source_reliability)
 
 
 def build_qa_service(settings: Settings) -> QAService:
@@ -92,7 +115,7 @@ def build_qa_service(settings: Settings) -> QAService:
             settings.t1_max_tokens, settings.t1_max_calls, settings.t1_max_seconds
         ),
         event_lookup=_event_lookup,
-        claim_check=light_check if settings.t1_light_verification else None,
+        claim_check=light_check,
     )
 
 

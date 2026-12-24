@@ -25,7 +25,7 @@ from synoesis.enrich.pipeline import (
     pending_claims,
     pending_entities,
 )
-from synoesis.llm.provider import LLMProvider, build_provider
+from synoesis.llm.provider import LLMProvider, ProviderUnavailable, build_provider
 from synoesis.llm.usage import daily_tokens_left, sql_recorder
 from synoesis.processing.embeddings import embedder_from_settings
 
@@ -126,6 +126,11 @@ def _run_one(
                     with tracer.start_as_current_span("enrich.event"):
                         enricher.attach(session, claim, stats)
                 _translate_new(session, document, stats)
+    except ProviderUnavailable as exc:
+        # Not marked as done: these documents come back at the next run.
+        stats.deferred += 1
+        if stats.deferred == 1:
+            log.warning("claim extraction deferred: %s", exc)
     except Exception as exc:
         log.exception("enrichment failed for %s", doc_id)
         stats.errors.append(f"{doc_id}: {type(exc).__name__}: {str(exc)[:160]}")

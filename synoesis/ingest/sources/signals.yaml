@@ -1,0 +1,48 @@
+# Collecteurs de signaux (séries temporelles, jamais des documents). Lancés par le cycle signaux.
+- id: signal-opensky
+  name: OpenSky
+  kind: opensky
+  language: en
+  reliability: B
+  schedule: "*/30 * * * *"
+  license: "OpenSky Network - recherche et usage non commercial"
+- id: signal-aisstream
+  name: AISStream (bêta)
+  kind: aisstream
+  language: en
+  reliability: C
+  schedule: "0 * * * *"
+  license: "aisstream.io - service gratuit en bêta, usage non commercial"
+- id: signal-ioda
+  name: IODA
+  kind: ioda
+  language: en
+  reliability: B
+  schedule: "0 * * * *"
+  license: "IODA (Georgia Tech) - données publiques, citation demandée"
+- id: signal-portwatch
+  name: PortWatch
+  kind: portwatch
+  language: en
+  reliability: B
+  schedule: "0 6 * * *"
+  license: "FMI PortWatch - données publiques, citation demandée"
+- id: signal-gdelt-volume
+  name: GDELT - volume et tonalité par pays
+  kind: gdelt_volume
+  language: en
+  reliability: F
+  schedule: "0 * * * *"
+  license: "GDELT - tout usage avec citation et lien"
+  commercial_use: true
+  params:
+    countries: {DZ: Algeria, ML: Mali, NE: Niger, LY: Libya, BF: '"Burkina Faso"'}
+- id: reference-views
+  name: VIEWS - prévisions de conflit par pays
+  kind: views
+  language: en
+  reliability: A
+  schedule: "0 8 * * *"
+  license: "CC BY-SA 4.0 - Violence & Impacts Early-Warning System (Hegre et al.)"
+  commercial_use: true
+  terms_verified_at: 2026-12-24

@@ -46,6 +46,10 @@ class Settings(BaseSettings):
         6.0, validation_alias=AliasChoices("GDELT_MIN_INTERVAL_SECONDS", "GDELT_MIN_INTERVAL_S")
     )
     degrade_after_failures: int = 3
+    # Share of a source's registry quota that may be used before stopping cleanly.
+    quota_safety_ratio: float = Field(default=0.95, gt=0, le=1)
+    # Also apply robots.txt to feeds (pages are always checked). The decision is recorded.
+    robots_enforce_feeds: bool = True
     domain_min_interval_s: float = 2.0
     robots_cache_ttl_s: int = 6 * 3600
     imap_host: str = "imap.gmail.com"
@@ -54,6 +58,8 @@ class Settings(BaseSettings):
         SecretStr(""), validation_alias=AliasChoices("IMAP_APP_PASSWORD", "IMAP_PASSWORD")
     )
     reliefweb_appname: str = ""
+    ucdp_access_token: SecretStr = SecretStr("")  # optional: public CSV files are used without it
+    firms_map_key: SecretStr = SecretStr("")  # optional: public 24 h files are used without it
 
     # --- Processing --------------------------------------------------------------
     embedding_backend: Literal["sentence_transformers", "hashing"] = "sentence_transformers"
@@ -153,7 +159,36 @@ class Settings(BaseSettings):
     # The verifier uses another model than the writer (independent critic).
     verifier_model_tier: Literal["light", "heavy"] = "light"
     t1_light_verification: bool = True
+    # Below the first value a claim is unsupported, above the second it is settled; the LLM
+    # judge decides in between.
     nli_doubt_band: tuple[float, float] = (0.35, 0.7)
+    # language -> (entailment, contradiction) thresholds, replacing the upper bound above.
+    # Proposed by `python -m synoesis.eval calibrate`; empty: same thresholds everywhere.
+    nli_thresholds: dict[str, tuple[float, float]] = {}
+    # Compound claims are split into atomic ones; the weakest part decides.
+    nli_atomize: bool = True
+
+    # --- Admiralty grading ----------------------------------------------------------------
+    # Under this number of claims a source stays F ("cannot be judged").
+    reliability_min_claims: int = 20
+    reliability_interval_s: float = 6 * 3600.0
+
+    # --- Evaluation bench (python -m synoesis.eval) ------------------------------------------
+    # Questions sent to the model by the `abstention` suite (spread over the languages).
+    eval_llm_max_items: int = 15
+    # The injection battery also questions the real light model (about 22 short calls).
+    eval_injection_live: bool = True
+
+    # --- Brief of the day --------------------------------------------------------------------
+    brief_window_hours: int = 24
+    brief_min_facts: int = 5
+    brief_max_facts: int = 8
+    brief_interval_s: float = 6 * 3600.0  # scheduled regeneration (0 disables it)
+
+    # --- Reference forecasts (VIEWS), shown beside ours and never merged ----------------------
+    views_api_url: str = "https://api.viewsforecasting.org"
+    views_model: str = "fatalities003"
+    views_months: int = 6
 
     # --- Forecasting (R8) ---------------------------------------------------------------
     ucdp_ged_url: str = "https://ucdp.uu.se/downloads/ged/ged251-csv.zip"

@@ -16,14 +16,17 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from synoesis.agents.atomize import atomize
 from synoesis.agents.prompts import new_nonce
 from synoesis.agents.schemas import AnswerClaim, QAResponse, RemovedClaim
 from synoesis.agents.t2.protocol import Evidence, T2Claim, Verdict
 from synoesis.enrich.nli import EntailmentModel
 from synoesis.llm.budgets import Budget
 from synoesis.llm.provider import LLMProvider, ModelTier
+from synoesis.processing.language import detect_language
 
 WEAK_RELIABILITY = frozenset({"E", "F"})
+STRENGTH: dict[Verdict, int] = {"unsupported": 0, "contradicted": 1, "weak": 2, "supported": 3}
 
 
 class JudgeOutput(BaseModel):
@@ -93,13 +96,39 @@ class Verifier:
         judge: Judge | None = None,
         doubt_band: tuple[float, float] = (0.35, 0.7),
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        thresholds: dict[str, tuple[float, float]] | None = None,
+        split: bool = True,
     ) -> None:
         self.nli = nli
         self.judge = judge
         self.low, self.high = doubt_band
         self.now = now
+        self.thresholds = thresholds or {}
+        self.split = split
+
+    def parts(self, text: str) -> list[str]:
+        return atomize(text) if self.split else [text]
+
+    def _limits(self, text: str) -> tuple[float, float]:
+        if not self.thresholds:
+            return self.high, self.high
+        return self.thresholds.get(detect_language(text, None) or "", (self.high, self.high))
 
     def _support(self, claim: T2Claim, cited: list[Evidence]) -> tuple[Verdict, str]:
+        """Verdict of the weakest atomic part of the claim."""
+        parts = self.parts(claim.text)
+        if len(parts) == 1:
+            return self._support_part(claim, cited)
+        worst: tuple[Verdict, str] = ("supported", "")
+        for part in parts:
+            verdict, why = self._support_part(claim.model_copy(update={"text": part}), cited)
+            if not worst[1] or STRENGTH[verdict] < STRENGTH[worst[0]]:
+                worst = verdict, f"weakest of {len(parts)} parts « {part[:120]} »: {why}"
+            if verdict == "unsupported":
+                break
+        return worst
+
+    def _support_part(self, claim: T2Claim, cited: list[Evidence]) -> tuple[Verdict, str]:
         if self.nli is None:
             return self._ask_judge(claim, cited, "no NLI model")
         entail, contra = 0.0, 0.0
@@ -107,9 +136,10 @@ class Verifier:
             scores = self.nli.scores(e.text, claim.text)
             entail = max(entail, scores.get("entailment", 0.0))
             contra = max(contra, scores.get("contradiction", 0.0))
-        if entail >= self.high:
+        entailed_at, contradicted_at = self._limits(claim.text)
+        if entail >= entailed_at:
             return "supported", f"NLI entailment {entail:.2f}"
-        if contra >= self.high:
+        if contra >= contradicted_at:
             return "contradicted", f"NLI contradiction {contra:.2f}"
         if entail < self.low and contra < self.low:
             if any(e.kind != "chunk" for e in cited):

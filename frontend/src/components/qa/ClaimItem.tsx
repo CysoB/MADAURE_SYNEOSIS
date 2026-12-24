@@ -1,5 +1,6 @@
 import { EpistemicBadge } from "@/components/ui/badges";
 import { Badge, ExternalLink, Tip } from "@/components/ui/primitives";
+import { RatingBadge } from "@/components/ui/rating";
 import type { AnswerClaim, Citation } from "@/lib/api";
 import { formatUtc } from "@/lib/format";
 
@@ -42,6 +43,7 @@ export function ClaimItem({ claim, number }: { claim: AnswerClaim; number: (chun
             {claim.verdict}
           </Badge>
         )}
+        <RatingBadge rating={claim.rating} />
         {claim.citations.map((c) => (
           <CitationChip key={c.chunk_id} citation={c} index={number(c.chunk_id)} />
         ))}

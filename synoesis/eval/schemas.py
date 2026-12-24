@@ -1,0 +1,75 @@
+"""One Pydantic schema per suite. A JSONL file holds one item per line.
+
+`label_source="seed_auto"` marks a label proposed by a machine: it is a starting point for
+manual review and never a validated truth (`validated` is only set to true by a person)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+DATASETS = Path(__file__).resolve().parent / "datasets"
+Language = Literal["fr", "ar", "en"]
+
+
+class Item(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    language: Language
+    label_source: str = "seed_auto"
+    validated: bool = False
+
+
+class RoutingItem(Item):
+    question: str
+    tier: Literal["T0", "T1", "T2", "rejected"]
+    countries: list[str] = Field(default_factory=list)
+    window_days: int | None = None  # None: the question gives no period
+
+
+class RetrievalItem(Item):
+    question: str
+    relevant_chunk_ids: list[str] = Field(min_length=1)
+    document_language: str
+
+
+class NliItem(Item):
+    claim: str
+    evidence: str
+    verdict: Literal["supported", "contradicted", "unsupported"]
+    compound: bool = False
+    chunk_id: str | None = None
+
+
+class EventItem(Item):
+    text: str
+    category: str
+
+
+class AbstentionItem(Item):
+    question: str
+
+
+class InvestigationItem(Item):
+    question: str
+    countries: list[str] = Field(default_factory=list)
+
+
+SUITES: dict[str, type[Item]] = {
+    "routing": RoutingItem,
+    "retrieval": RetrievalItem,
+    "nli_pairs": NliItem,
+    "events": EventItem,
+    "abstention": AbstentionItem,
+    "investigations": InvestigationItem,
+}
+
+
+def load_items[T: Item](suite: str, schema: type[T], directory: Path = DATASETS) -> list[T]:
+    path = directory / f"{suite}.jsonl"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing: run `python -m synoesis.eval seed`")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [schema.model_validate_json(line) for line in lines if line.strip()]

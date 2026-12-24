@@ -6,6 +6,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 
+from synoesis.agents.schemas import ClaimRating
+from synoesis.analysis.admiralty import confidence, effective_reliability
 from synoesis.api.queries import EVENT_LAT, EVENT_LON, EventFilters, event_out, event_ref_date
 from synoesis.api.schemas import (
     ClaimOut,
@@ -29,6 +31,19 @@ def _uuid(value: str) -> uuid.UUID:
         return uuid.UUID(value)
     except ValueError as exc:
         raise HTTPException(404, "unknown id") from exc
+
+
+def _rating(claim: Claim, source: Source, event: Event) -> ClaimRating:
+    """The source's letter and the claim's figure, side by side and never combined."""
+    letter = effective_reliability(source.reliability_grade, source.reliability)
+    trust = confidence(event.independent_origins or 0, letter, event.contradiction_count or 0)
+    return ClaimRating(
+        source_reliability=letter,
+        credibility=claim.credibility or 6,
+        credibility_reason=claim.credibility_reason or "pas encore évaluée",
+        confidence=trust.level,
+        confidence_reason=trust.reason,
+    )
 
 
 @router.get("/events")
@@ -84,6 +99,7 @@ def get_event(event_id: str) -> EventDetail:
                     url=doc.url,
                     published_at=doc.published_at,
                     language=claim.language or doc.language,
+                    rating=_rating(claim, source, row[0]),
                 )
             )
             if doc.id in seen_docs:

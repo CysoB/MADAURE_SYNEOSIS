@@ -46,6 +46,16 @@ class LLMAnswer(BaseModel):
     sources: list[str]
 
 
+class ClaimRating(BaseModel):
+    """Computed by code, never by a model. The two Admiralty grades stay separate."""
+
+    source_reliability: str = Field(description="A-F, most reliable of the cited sources")
+    credibility: int = Field(ge=1, le=6, description="1 confirmed ... 6 cannot be judged")
+    credibility_reason: str
+    confidence: Literal["faible", "moyenne", "élevée"]
+    confidence_reason: str
+
+
 class Citation(BaseModel):
     chunk_id: str
     document_id: str
@@ -55,6 +65,7 @@ class Citation(BaseModel):
     reliability: str
     published_at: datetime | None = None
     event_time: datetime | None = None
+    origin_cluster_id: str | None = None
     excerpt: str = ""  # start of the cited chunk, plain text (shown on hover)
 
 
@@ -64,6 +75,7 @@ class AnswerClaim(BaseModel):
     citations: list[Citation]
     note: str | None = None
     verdict: Literal["supported", "weak", "contradicted", "unsupported"] | None = None
+    rating: ClaimRating | None = None
 
 
 class RemovedClaim(BaseModel):
@@ -117,6 +129,9 @@ class QAResponse(BaseModel):
     abstained: bool = False
     abstention_reason: str | None = None
     removed_claims: list[RemovedClaim] = Field(default_factory=list)
+    # Confidence of the whole answer: the one of its weakest claim.
+    confidence: Literal["faible", "moyenne", "élevée"] | None = None
+    confidence_reason: str | None = None
     faithfulness: float | None = None  # share of supported claims (light NLI verification)
     data: list[dict[str, Any]] = Field(default_factory=list)  # T0 rows
     filters: dict[str, Any] = Field(default_factory=dict)

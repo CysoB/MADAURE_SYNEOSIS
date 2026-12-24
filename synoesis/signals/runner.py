@@ -4,17 +4,25 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-import httpx
 from sqlalchemy import select
 
 from synoesis.alerts.defaults import DEFAULT_WATCHLISTS
 from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import Source, Watchlist
+from synoesis.core.storage import MinioObjectStore, ObjectStore
+from synoesis.ingest.connectors.base import build_context, quota_for
+from synoesis.ingest.connectors.signals import SignalConnector
+from synoesis.ingest.core.health import upsert_source
+from synoesis.ingest.core.models import SourceConfig
+from synoesis.ingest.core.quota import QuotaExceeded
+from synoesis.ingest.core.registry import build_connector, load_registry
+from synoesis.ingest.core.sheet import DAILY_KINDS, SIGNAL_KINDS, blocked_reason
 from synoesis.signals.aisstream import AisBuffer
-from synoesis.signals.ioda import DATASOURCES, fetch_country
 from synoesis.signals.flights import WORLD_ZONES, describe_flight, notable_aircraft
+from synoesis.signals.ioda import DATASOURCES, fetch_country
 from synoesis.signals.opensky import TokenCache, fetch_bbox
 from synoesis.signals.portwatch import fetch_chokepoints
 from synoesis.signals.store import (
@@ -26,31 +34,17 @@ from synoesis.signals.store import (
 )
 
 log = logging.getLogger(__name__)
-SIGNAL_SOURCES = (
-    ("signal-opensky", "OpenSky", "opensky"),
-    ("signal-aisstream", "AISStream", "aisstream"),
-    ("signal-ioda", "IODA", "ioda"),
-    ("signal-portwatch", "PortWatch", "portwatch"),
-)
 
 
-def seed_sources(session: object) -> None:
+def seed_sources(session: object, settings: Settings) -> list[SourceConfig]:
+    """Registry entries of the signal sources (`signals.yaml`), synchronized to the database."""
     from sqlalchemy.orm import Session
 
     assert isinstance(session, Session)
-    for source_id, name, kind in SIGNAL_SOURCES:
-        if session.get(Source, source_id) is None:
-            session.add(
-                Source(
-                    id=source_id,
-                    name=name,
-                    kind=kind,
-                    schedule="0 * * * *",
-                    status="active",
-                    fetch_state={"connector_status": "active"},
-                    license="public API",
-                )
-            )
+    configs = [c for c in load_registry(settings.sources_dir) if c.kind in SIGNAL_KINDS]
+    for cfg in configs:
+        upsert_source(session, cfg)
+    return configs
 
 
 def _set_status(session: object, source_id: str, status: str, error: str | None = None) -> None:
@@ -67,7 +61,8 @@ def _set_status(session: object, source_id: str, status: str, error: str | None 
     row.last_error = error
     if status == "active":
         row.last_success_at = datetime.now(UTC)
-        row.status = "active"
+        if row.status != "probation":  # leaving probation stays a human decision
+            row.status = "active"
     elif status == "degraded":
         row.status = "degraded"
     elif status == "disabled_missing_credentials":
@@ -98,7 +93,7 @@ def watch_boxes(session: object) -> list[tuple[str, list[float]]]:
     return boxes
 
 
-def collect_opensky(settings: Settings, client: httpx.Client) -> dict[str, int]:
+def collect_opensky(settings: Settings, client: Any) -> dict[str, int]:
     stats = {"points": 0, "anomalies": 0}
     if not (settings.opensky_client_id and settings.opensky_client_secret.get_secret_value()):
         with session_scope() as session:
@@ -112,6 +107,10 @@ def collect_opensky(settings: Settings, client: httpx.Client) -> dict[str, int]:
             for zone, bbox in boxes:
                 try:
                     result = fetch_bbox(settings, client, cache, bbox)
+                except QuotaExceeded:
+                    log.info("OpenSky: daily credits spent, remaining zones wait for tomorrow")
+                    stats["quota_stop"] = 1
+                    break
                 except Exception as exc:
                     log.warning("OpenSky zone %s skipped: %s", zone, type(exc).__name__)
                     continue
@@ -178,6 +177,10 @@ def collect_opensky(settings: Settings, client: httpx.Client) -> dict[str, int]:
                         description=f"Chute du trafic aérien dans {zone}",
                     )
                     stats["anomalies"] += 1
+            row = session.get(Source, "signal-opensky")
+            if row is not None and cache.expires_at:
+                expires = datetime.fromtimestamp(cache.expires_at, tz=UTC).isoformat()
+                row.fetch_state = {**(row.fetch_state or {}), "oauth_expires_at": expires}
             _set_status(session, "signal-opensky", "active")
         except Exception as exc:
             _set_status(session, "signal-opensky", "degraded", type(exc).__name__)
@@ -252,7 +255,7 @@ def collect_ais(settings: Settings) -> dict[str, int]:
     return stats
 
 
-def collect_ioda(settings: Settings, client: httpx.Client) -> dict[str, int]:
+def collect_ioda(settings: Settings, client: Any) -> dict[str, int]:
     stats = {"points": 0, "anomalies": 0}
     countries = sorted({c for spec in DEFAULT_WATCHLISTS for c in spec.get("countries") or []})
     with session_scope() as session:
@@ -299,7 +302,7 @@ def collect_ioda(settings: Settings, client: httpx.Client) -> dict[str, int]:
     return stats
 
 
-def collect_portwatch(settings: Settings, client: httpx.Client) -> dict[str, int]:
+def collect_portwatch(settings: Settings, client: Any) -> dict[str, int]:
     stats = {"points": 0, "anomalies": 0}
     with session_scope() as session:
         try:
@@ -342,17 +345,53 @@ def collect_portwatch(settings: Settings, client: httpx.Client) -> dict[str, int
     return stats
 
 
-def run_cycle(settings: Settings) -> dict[str, dict[str, int] | int]:
+def run_signal(
+    cfg: SourceConfig, settings: Settings, store: ObjectStore
+) -> dict[str, int]:
+    """One signal source through the connector framework."""
+    if cfg.kind in DAILY_KINDS:
+        with session_scope(readonly=True) as session:
+            row = session.get(Source, cfg.id)
+            last = row.last_success_at if row else None
+        if last and datetime.now(UTC) - last < timedelta(hours=20):
+            return {"points": 0, "anomalies": 0, "already_done_today": 1}
+    reason = blocked_reason(cfg, settings)
+    if reason:
+        with session_scope() as session:
+            if reason == "disabled_missing_credentials":
+                _set_status(session, cfg.id, reason)
+        log.info("%s skipped: %s", cfg.id, reason)
+        return {"points": 0, "anomalies": 0}
+    ctx = build_context(settings, store, quota=quota_for(cfg, settings))
+    try:
+        connector = build_connector(cfg, ctx)
+        assert isinstance(connector, SignalConnector)
+        stats = connector.collect()
+        if cfg.kind in ("gdelt_volume", "views"):
+            with session_scope() as session:
+                _set_status(session, cfg.id, "active")
+        return stats
+    except QuotaExceeded as exc:
+        log.info("%s", exc)
+        return {"points": 0, "anomalies": 0, "quota_stop": 1}
+    except Exception as exc:
+        log.warning("%s failed: %s", cfg.id, type(exc).__name__)
+        with session_scope() as session:
+            _set_status(session, cfg.id, "degraded", type(exc).__name__)
+        return {"points": 0, "anomalies": 0}
+    finally:
+        ctx.http.close()
+
+
+def run_cycle(
+    settings: Settings, store: ObjectStore | None = None
+) -> dict[str, dict[str, int] | int]:
+    store = store or MinioObjectStore(settings)
     with session_scope() as session:
-        seed_sources(session)
-    headers = {"User-Agent": settings.user_agent}
-    with httpx.Client(timeout=40, follow_redirects=True, headers=headers) as client:
-        stats: dict[str, dict[str, int] | int] = {
-            "opensky": collect_opensky(settings, client),
-            "aisstream": collect_ais(settings),
-            "ioda": collect_ioda(settings, client),
-            "portwatch": collect_portwatch(settings, client),
-        }
+        configs = seed_sources(session, settings)
+    stats: dict[str, dict[str, int] | int] = {
+        cfg.kind: run_signal(cfg, settings, store) for cfg in configs
+    }
     with session_scope() as session:
         stats["purged_raw"] = purge_raw(session, settings.signals_raw_retention_days)
     return stats

@@ -24,6 +24,7 @@ from shapely.geometry import Point
 from sqlalchemy import Select, delete, func, select
 from sqlalchemy.orm import Session
 
+from synoesis.analysis.admiralty import grade_claims
 from synoesis.core.config import Settings
 from synoesis.core.models import (
     Claim,
@@ -57,6 +58,7 @@ from synoesis.enrich.ner import PLACE_LABELS, NerModel
 from synoesis.enrich.nli import ClaimText, NliModel, find_contradictions
 from synoesis.enrich.text import context_window, norm_name
 from synoesis.graph.writer import Provenance, upsert_edge
+from synoesis.ingest.core.sheet import NOT_EVIDENCE_KINDS
 from synoesis.llm.budgets import Budget
 from synoesis.llm.fake import guess_category
 from synoesis.processing.embeddings import Embedder
@@ -94,7 +96,12 @@ def _claim_text(claim: Claim) -> ClaimText:
 
 def eligible(query: Select[tuple[Document]]) -> Select[tuple[Document]]:
     """Distinct, non-suspect documents only (the canary never produces claims or edges)."""
-    return query.where(Document.duplicate_of.is_(None), Document.injection_suspected.is_(False))
+    signal_sources = select(Source.id).where(Source.kind.in_(NOT_EVIDENCE_KINDS))
+    return query.where(
+        Document.duplicate_of.is_(None),
+        Document.injection_suspected.is_(False),
+        Document.source_id.not_in(signal_sources),
+    )
 
 
 def source_point(meta: dict[str, Any]) -> GeoPoint | None:
@@ -135,6 +142,7 @@ class EnrichStats:
     events_created: int = 0
     events_updated: int = 0
     contradictions: int = 0
+    deferred: int = 0  # provider unavailable: still pending, not rejected
     cached: int = 0
     rejected: int = 0
     translations: int = 0
@@ -515,6 +523,8 @@ class Enricher:
         session.flush()
         self._independence(session, event)
         stats.contradictions += self._contradictions(session, event, claim)
+        session.flush()
+        grade_claims(session, [event.id])
         self._edges(session, event, claim, new_entities, created)
         return event
 

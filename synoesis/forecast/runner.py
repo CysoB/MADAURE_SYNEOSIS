@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
 from synoesis.core.storage import MinioObjectStore, ObjectStore
-from synoesis.forecast.data import UCDP_KEY, Series, events_series, ucdp_series
+from synoesis.forecast.data import Series, events_series, ucdp_key, ucdp_series
 from synoesis.forecast.engine import (
     backtest,
     issue,
@@ -36,7 +36,7 @@ def run_cycle(settings: Settings, store: ObjectStore | None = None) -> CycleStat
     store = store or MinioObjectStore(settings)
     specs = load_questions(settings.forecast_config)
     stats = CycleStats(questions=len(specs))
-    has_ucdp = store.exists(UCDP_KEY)
+    has_ucdp = ucdp_key(store) is not None
     min_blocks = settings.forecast_min_history_weeks
     series_for: dict[str, Series] = {}
     with session_scope() as session:

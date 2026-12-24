@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
+import { DailyBrief } from "@/components/command/DailyBrief";
 import { KpiTile } from "@/components/ui/kpi";
 import { Badge, Empty, Panel, Tip } from "@/components/ui/primitives";
 import { Staggered } from "@/components/ui/Staggered";
@@ -65,14 +66,15 @@ export function CommandCenter() {
   const failing = (sources.data ?? []).filter((s) => s.status === "degraded" || s.consecutive_failures > 0);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden p-3">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3">
+      <DailyBrief />
       <Staggered index={0} className="relative z-10 grid shrink-0 grid-cols-2 gap-2 pb-1 sm:grid-cols-3 xl:grid-cols-6">
         <KpiTile compact label="Alertes ouvertes" value={alerts.data?.open ?? null} unit="" definition="Alertes au statut nouveau" />
         <KpiTile compact label="Investigations récentes" value={investigations.data?.items.length ?? null} unit="" definition="Investigations T2 persistées" />
         <KpiTile
           compact
           label="Indicateurs suivis"
-          value={(scenarios.data ?? []).reduce((n, s) => n + (s.indicators?.length ?? 0), 0)}
+          value={scenarios.data ? scenarios.data.reduce((n, s) => n + (s.indicators?.length ?? 0), 0) : null}
           unit=""
           definition="Indicateurs Foresight attachés aux scénarios"
         />
@@ -85,14 +87,16 @@ export function CommandCenter() {
             unit={k.unit}
             definition={k.definition}
             digits={k.unit === "%" || k.unit === "heures" ? 1 : 0}
+            previous={["documents", "events", "independent_confirmation"].includes(k.key) ? (k.previous ?? null) : undefined}
+            series={k.series?.map((p) => ({ day: p.day, value: p.value ?? null }))}
           />
         ))}
       </Staggered>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-h-[560px] flex-1 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="relative flex min-h-[280px] flex-col overflow-hidden rounded-[12px] border border-line">
         <p className="shrink-0 px-3 py-1.5 text-xs text-muted">
-          7 derniers jours · <span className="font-mono text-cyan">{map.data?.total ?? 0}</span> événements
+          7 derniers jours · <span className="font-mono text-cyan">{map.data?.total ?? "—"}</span> événements
         </p>
         <div className="relative min-h-0 flex-1">
         <OpsMap
@@ -114,10 +118,10 @@ export function CommandCenter() {
         </div>
       </div>
 
-      <div className="flex min-h-[240px] flex-col gap-3 overflow-y-auto xl:min-h-0">
-        <Staggered index={2} className="min-h-0 flex-[1.4]">
+      <div className="min-h-[240px] space-y-3 overflow-y-auto xl:min-h-0">
+        <Staggered index={2} className="h-64 shrink-0">
           <Panel title="Fil live" live={live.connected} className="h-full">
-            <ul className="h-full space-y-px overflow-y-auto p-1.5">
+            <ul className="h-52 space-y-px overflow-y-auto p-1.5">
               {live.items.length === 0 && <Empty>En attente de nouveaux éléments…</Empty>}
               {live.items.map((item) => (
                 <li key={`${item.kind}-${item.id}`}>

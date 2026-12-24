@@ -38,6 +38,7 @@ def citation_for(chunk: RetrievedChunk) -> Citation:
         reliability=chunk.reliability,
         published_at=chunk.published_at,
         event_time=chunk.event_time,
+        origin_cluster_id=chunk.origin_cluster_id,
         excerpt=chunk.text[:EXCERPT_CHARS],
     )
 

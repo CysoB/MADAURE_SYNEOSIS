@@ -9,12 +9,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
-
-from synoesis.core.db import session_scope
+from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from synoesis.analysis.admiralty import best_reliability, confidence, effective_reliability
+from synoesis.analysis.estimative import band_term, enforce_terms
+from synoesis.core.db import session_scope
 from synoesis.core.geo import centroid
-from synoesis.core.models import Alert, Event, Scenario, Watchlist
+from synoesis.core.models import Alert, Claim, Document, Event, Scenario, Source, Watchlist
 
 router = APIRouter(prefix="/scenarios", tags=["scenarios"])
 
@@ -35,6 +37,10 @@ class ScenarioOut(BaseModel):
     epistemic_status: str
     verdict: str | None
     created_at: datetime
+    # Words fixed by code from the issued probability; quality of evidence shown apart.
+    term: str | None = None
+    confidence: str | None = None
+    confidence_reason: str | None = None
 
 
 class WatchIndicatorRequest(BaseModel):
@@ -47,9 +53,40 @@ def list_scenarios(country: str | None = None) -> list[ScenarioOut]:
     query = select(Scenario).order_by(Scenario.created_at.desc())
     with session_scope(readonly=True) as session:
         rows = list(session.scalars(query.limit(100)))
-    if country:
-        rows = [r for r in rows if (r.scope or {}).get("country") == country.upper()]
-    return [ScenarioOut.model_validate(r, from_attributes=True) for r in rows]
+        if country:
+            rows = [r for r in rows if (r.scope or {}).get("country") == country.upper()]
+        return [_scenario_out(session, r) for r in rows]
+
+
+def _scenario_out(session: Session, row: Scenario) -> ScenarioOut:
+    out = ScenarioOut.model_validate(row, from_attributes=True)
+    low, high = row.probability_low, row.probability_high
+    middle = None if low is None or high is None else (low + high) / 2
+    out.term = band_term(low, high)
+    # Also applied on display: older rows were stored before this control existed.
+    out.title, out.narrative = enforce_terms(row.title, middle), enforce_terms(row.narrative, middle)
+    ids = [i.removeprefix("event:") for i in row.evidence_ids or [] if i.startswith("event:")]
+    found = session.execute(
+        select(
+            Document.origin_cluster_id,
+            Source.reliability_grade,
+            Source.reliability,
+            Event.id,
+            Event.contradiction_count,
+        )
+        .join(Claim, Claim.document_id == Document.id)
+        .join(Event, Event.id == Claim.event_id)
+        .join(Source, Source.id == Document.source_id)
+        .where(Event.id.in_([uuid.UUID(i) for i in ids]))
+    ).all()
+    disputes = {event_id: count or 0 for _, _, _, event_id, count in found}
+    trust = confidence(
+        len({origin for origin, *_ in found}),
+        best_reliability(effective_reliability(g, p) for _, g, p, _, _ in found),
+        sum(disputes.values()),
+    )
+    out.confidence, out.confidence_reason = trust.level, trust.reason
+    return out
 
 
 @router.post("/{scenario_id}/watch")

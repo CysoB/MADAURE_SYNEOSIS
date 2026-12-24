@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 
+import { ViewsComparison } from "@/components/prospective/ViewsComparison";
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
+import { ConfidenceBadge, type Rating } from "@/components/ui/rating";
 import { API_BASE, api, unwrap } from "@/lib/api";
 
 const OpsMap = dynamic(() => import("@/components/map/OpsMap").then((m) => m.OpsMap), { ssr: false });
@@ -32,6 +34,9 @@ type Scenario = {
   verdict: string | null;
   scope: { country?: string };
   evidence_ids?: string[];
+  term?: string | null;
+  confidence?: Rating["confidence"] | null;
+  confidence_reason?: string | null;
 };
 type Watchlist = { id: string; name: string };
 type Followed = {
@@ -235,7 +240,7 @@ export default function Page() {
   const focusScenario = (scenarios.data ?? []).find((item) => item.id === focus?.scenario_id);
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-3">
+    <div className="h-full space-y-3 overflow-y-auto p-3">
       <Panel title="Questions suivies" className="min-h-min">
         <ul className="space-y-2 p-3 text-xs">
           {visibleQuestions.map((q) => {
@@ -260,6 +265,7 @@ export default function Page() {
           </div>
         )}
       </Panel>
+      <ViewsComparison />
       <Panel title="Indicateurs suivis" className="min-h-min">
         <div className="space-y-2 p-3 text-xs">
           <Button onClick={() => check.mutate()} disabled={check.isPending}>Actualiser et signaler un changement</Button>
@@ -332,6 +338,7 @@ export default function Page() {
               <h3 className="text-sm">{s.title}</h3>
               <p className="mt-1 text-muted">{s.narrative}</p>
               <p className="mt-1 font-mono">{band(s.probability_low, s.probability_high)} · part de la distribution émise</p>
+              <p className="mt-1 flex flex-wrap items-center gap-1.5">{s.term && <span>{s.term}</span>}<ConfidenceBadge level={s.confidence} reason={s.confidence_reason} /></p>
               <ul className="mt-2 space-y-2">
                 {s.indicators.map((ind, index) => {
                   const on = (followed.data ?? []).some((row) => row.scenario_id === s.id && row.indicator_index === index);
@@ -367,7 +374,8 @@ export default function Page() {
                       <Badge>{s.scope.country ?? "pays non établi"}</Badge>
                     </div>
                     <h3 className="text-sm">{s.title}</h3>
-                    <p className="mt-1 font-mono">{band(s.probability_low, s.probability_high)}</p>
+                    <p className="mt-1 font-mono">{band(s.probability_low, s.probability_high)}{s.term ? ` · ${s.term}` : ""}</p>
+                    <ConfidenceBadge level={s.confidence} reason={s.confidence_reason} />
                     <p className="mt-1 text-muted">{s.narrative}</p>
                   </article>
                 ))}

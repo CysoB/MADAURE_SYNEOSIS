@@ -8,9 +8,24 @@ from synoesis.ingest.connectors.base import Connector
 
 
 def fetch_json(connector: Connector, url: str, backoff_s: float = 2.0) -> tuple[Any, str, str]:
-    """Return (decoded JSON or None on 204, raw_ref, sha256)."""
-    response = connector.ctx.get(url, backoff_s=backoff_s)
+    """Return (decoded JSON or None on 204/304, raw_ref, sha256)."""
+    seen = connector.state.get("validator") or {}
+    conditional = {}
+    if seen.get("url") == url:
+        conditional = {
+            name: seen[key]
+            for name, key in (("If-None-Match", "etag"), ("If-Modified-Since", "last_modified"))
+            if seen.get(key)
+        }
+    response = connector.ctx.get(url, headers=conditional or None, backoff_s=backoff_s)
+    if response.status_code == 304:
+        return None, "", ""
     response.raise_for_status()
+    connector.state["validator"] = {
+        "url": url,
+        "etag": response.headers.get("etag", ""),
+        "last_modified": response.headers.get("last-modified", ""),
+    }
     raw_ref, sha = connector.ctx.store_raw(
         connector.cfg.id, response.content, "application/json", ".json"
     )
