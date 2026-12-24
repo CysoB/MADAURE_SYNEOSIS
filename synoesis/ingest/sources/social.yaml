@@ -1,0 +1,27 @@
+# Réseaux sociaux publics. Fiabilité F : une publication est une revendication de son auteur,
+# elle n'ajoute jamais une origine indépendante à un événement. Tout entre en probation.
+- id: bluesky-sahel-maghreb
+  name: "Bluesky - Sahel et Maghreb (échantillon)"
+  kind: bluesky
+  language: fr
+  categories: [social, maghreb, sahel]
+  reliability: F
+  fulltext: allowed
+  schedule: "*/20 * * * *"
+  max_items: 40
+  license: "Publications publiques - usage interne, texte et métadonnées"
+  params:
+    listen_s: 40
+    replay_s: 600
+    languages: [fr, en, ar]
+    accounts: []   # identifiants DID des comptes suivis
+    keywords: [algérie, algeria, alger, maroc, morocco, tunisie, tunisia, libye, libya, mauritanie,
+      mauritania, mali, bamako, burkina faso, ouagadougou, niamey, tchad, chad, sahel, jnim,
+      "الجزائر", "المغرب", "تونس", "ليبيا", "موريتانيا", "مالي", "النيجر", "تشاد", "الساحل"]
+- {id: tg-aljazeera-ar, name: "Telegram - Al Jazeera (قناة الجزيرة)", kind: telegram, language: ar, country: QA, categories: [social, mena], reliability: F, fulltext: allowed, schedule: "5,35 * * * *", max_items: 20, license: "Canal public - texte et métadonnées", params: {channel: ajanews}}
+- {id: tg-anadolu-ar, name: "Telegram - Anadolu (وكالة الأناضول)", kind: telegram, language: ar, country: TR, categories: [social, mena], reliability: F, fulltext: allowed, schedule: "10,40 * * * *", max_items: 20, license: "Canal public - texte et métadonnées", params: {channel: aa_arabic}}
+- {id: tg-alalam-ar, name: "Telegram - Al-Alam (العالم)", kind: telegram, language: ar, country: IR, categories: [social, mena], reliability: F, fulltext: allowed, schedule: "15,45 * * * *", max_items: 20, license: "Canal public - texte et métadonnées", params: {channel: alalamarabic}}
+- {id: tg-wafa-ar, name: "Telegram - WAFA (وكالة وفا)", kind: telegram, language: ar, country: PS, categories: [social, mena], reliability: F, fulltext: allowed, schedule: "20,50 * * * *", max_items: 20, license: "Canal public - texte et métadonnées", params: {channel: WAFAgency}}
+- {id: tg-lefaso, name: "Telegram - LeFaso.net", kind: telegram, language: fr, country: BF, categories: [social, sahel], reliability: F, fulltext: allowed, schedule: "25,55 * * * *", max_items: 20, license: "Canal public - texte et métadonnées", params: {channel: lefaso}}
+# Mode API officiel (Telethon) : préparé, désactivé tant que TELEGRAM_API_HASH est absent.
+- {id: tg-api, name: "Telegram - API officielle (désactivée)", kind: telegram, language: ar, categories: [social], reliability: F, enabled: false, disabled_reason: disabled_missing_credentials, auth_type: api_key, secret_ref: TELEGRAM_API_HASH, schedule: "0 * * * *", license: "Canaux publics", params: {channel: ajanews, mode: telethon}}

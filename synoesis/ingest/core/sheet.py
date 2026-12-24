@@ -15,6 +15,24 @@ from synoesis.ingest.core.models import SourceConfig
 _FEED = {"auth_type": "none", "quota_value": 200, "quota_period": "day", "source_kind": "média"}
 
 KIND_FACTS: dict[str, dict[str, Any]] = {
+    "bluesky": {
+        "connector_type": "websocket",
+        "auth_type": "none",
+        "quota_value": 100,
+        "quota_period": "day",
+        "source_kind": "réseau social",
+        "endpoint": "wss://jetstream2.us-east.bsky.network/subscribe",
+        "terms_url": "https://bsky.social/about/support/tos",
+    },
+    "telegram": {
+        "connector_type": "html_scrape",
+        "auth_type": "none",
+        "quota_value": 100,
+        "quota_period": "day",
+        "source_kind": "réseau social",
+        "endpoint": "https://t.me/s/",
+        "terms_url": "https://telegram.org/tos",
+    },
     "rss": {"connector_type": "rss_sitemap", **_FEED},
     "sitemap": {"connector_type": "rss_sitemap", **_FEED},
     "google_news": {
@@ -194,6 +212,8 @@ SIGNAL_KINDS = frozenset({"opensky", "aisstream", "ioda", "portwatch", "gdelt_vo
 KEYLESS_KINDS = frozenset({"firms", "ucdp"})
 # Media-monitoring signal: which outlets talk about a place, never evidence of a fact.
 NOT_EVIDENCE_KINDS = frozenset({"gdelt", "gdelt_volume"})
+# A post is a claim by its author: it never counts as one more independent origin.
+SOCIAL_KINDS = frozenset({"bluesky", "telegram"})
 # Published once a month: asking once a day is enough.
 DAILY_KINDS = frozenset({"views", "portwatch"})
 

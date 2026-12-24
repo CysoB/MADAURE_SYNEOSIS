@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     robots_cache_ttl_s: int = 6 * 3600
     imap_host: str = "imap.gmail.com"
     imap_user: str = ""
+    telegram_api_id: str = ""
+    telegram_api_hash: SecretStr = SecretStr("")
     imap_password: SecretStr = Field(
         SecretStr(""), validation_alias=AliasChoices("IMAP_APP_PASSWORD", "IMAP_PASSWORD")
     )

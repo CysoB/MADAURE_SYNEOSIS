@@ -61,7 +61,7 @@ from synoesis.enrich.ner import PLACE_LABELS, NerModel
 from synoesis.enrich.nli import ClaimText, NliModel, find_contradictions
 from synoesis.enrich.text import context_window, norm_name
 from synoesis.graph.writer import Provenance, upsert_edge
-from synoesis.ingest.core.sheet import NOT_EVIDENCE_KINDS
+from synoesis.ingest.core.sheet import NOT_EVIDENCE_KINDS, SOCIAL_KINDS
 from synoesis.llm.budgets import Budget
 from synoesis.llm.fake import guess_category
 from synoesis.processing.embeddings import Embedder
@@ -579,13 +579,20 @@ class Enricher:
     def _independence(self, session: Session, event: Event) -> None:
         rows = session.execute(
             select(
-                Document.origin_cluster_id, Document.source_id, Document.meta, Document.published_at
+                Document.origin_cluster_id,
+                Document.source_id,
+                Document.meta,
+                Document.published_at,
+                Source.kind,
             )
             .join(Claim, Claim.document_id == Document.id)
+            .join(Source, Source.id == Document.source_id)
             .where(Claim.event_id == event.id)
         ).all()
-        origins = len({r[0] for r in rows})
-        publishers = len({str((r[2] or {}).get("publisher") or r[1]) for r in rows})
+        # Posts confirm nothing: alone they are one unconfirmed origin, whatever their number.
+        firm = [r for r in rows if r[4] not in SOCIAL_KINDS] or rows[:1]
+        origins = len({r[0] for r in firm})
+        publishers = len({str((r[2] or {}).get("publisher") or r[1]) for r in firm})
         dates = [r[3] for r in rows if r[3]]
         level = confirmation_level(origins, publishers)
         if level != event.confirmation_level:

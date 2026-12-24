@@ -18,6 +18,8 @@ from synoesis.api.routes import (
     analytics,
     ask,
     briefs,
+    countries,
+    coverage,
     dashboard,
     documents,
     entities,
@@ -67,7 +69,7 @@ def _operation_id(route: APIRoute) -> str:
 
 app = FastAPI(
     title="MADAURE SYNOESIS",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
     generate_unique_id_function=_operation_id,
 )
@@ -115,6 +117,8 @@ for module in (
     alerts,
     signals,
     briefs,
+    countries,
+    coverage,
 ):
     app.include_router(module.router)
 app.mount("/metrics", make_asgi_app())

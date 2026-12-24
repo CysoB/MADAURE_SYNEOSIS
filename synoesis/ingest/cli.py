@@ -49,12 +49,17 @@ def seed() -> None:
     """Load the YAML registry into PostgreSQL (existing statuses are kept)."""
     from synoesis.core.db import session_scope
     from synoesis.ingest.core.health import upsert_source
+    from synoesis.ingest.core.ownership import seed_ownership
 
     configs = _registry()
     with session_scope() as session:
         for cfg in configs:
             upsert_source(session, cfg)
-    console.print(f"[green]{len(configs)} source(s) synchronized[/green]")
+        session.flush()
+        filled = seed_ownership(session)
+    console.print(
+        f"[green]{len(configs)} source(s) synchronized, {filled} sheet field(s) filled[/green]"
+    )
 
 
 @app.command()

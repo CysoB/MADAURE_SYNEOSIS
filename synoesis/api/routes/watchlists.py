@@ -10,8 +10,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from synoesis.briefs.living import LivingBrief
 from synoesis.core.db import session_scope
-from synoesis.core.models import Watchlist
+from synoesis.core.models import Watchlist, WatchlistBrief
 
 router = APIRouter(prefix="/watchlists", tags=["watchlists"])
 
@@ -30,6 +31,13 @@ class WatchlistIn(BaseModel):
     thresholds: dict[str, Any] = Field(default_factory=dict)
     rules: list[dict[str, Any]] = Field(default_factory=list)
     enabled: bool = True
+
+
+class BriefVersion(BaseModel):
+    version: int
+    generated_at: datetime
+    model: str | None
+    facts: int
 
 
 class WatchlistOut(WatchlistIn):
@@ -91,6 +99,39 @@ def watchlist_matches(watchlist_id: uuid.UUID, limit: int = 30) -> list[dict]:
             if len(matched) >= limit:
                 break
         return matched
+
+
+@router.get("/{watchlist_id}/briefs")
+def brief_versions(watchlist_id: uuid.UUID) -> list[BriefVersion]:
+    with session_scope(readonly=True) as session:
+        rows = session.scalars(
+            select(WatchlistBrief)
+            .where(WatchlistBrief.watchlist_id == watchlist_id)
+            .order_by(WatchlistBrief.version.desc())
+            .limit(100)
+        )
+        return [
+            BriefVersion(
+                version=r.version,
+                generated_at=r.generated_at,
+                model=r.model,
+                facts=len(r.payload.get("facts") or []),
+            )
+            for r in rows
+        ]
+
+
+@router.get("/{watchlist_id}/brief")
+def living_brief(watchlist_id: uuid.UUID, version: int | None = None) -> LivingBrief:
+    """Stored version (the newest by default). Reading it never calls the model."""
+    query = select(WatchlistBrief).where(WatchlistBrief.watchlist_id == watchlist_id)
+    if version is not None:
+        query = query.where(WatchlistBrief.version == version)
+    with session_scope(readonly=True) as session:
+        row = session.scalar(query.order_by(WatchlistBrief.version.desc()).limit(1))
+        if row is None:
+            raise HTTPException(404, "no brief yet for this watchlist")
+        return LivingBrief.model_validate(row.payload)
 
 
 @router.get("/{watchlist_id}")

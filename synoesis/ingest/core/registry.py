@@ -16,6 +16,8 @@ from synoesis.ingest.core.models import SourceConfig
 from synoesis.ingest.core.sheet import complete
 
 BUILTIN = {
+    "bluesky": "synoesis.ingest.connectors.social:BlueskyConnector",
+    "telegram": "synoesis.ingest.connectors.social:TelegramConnector",
     "usgs": "synoesis.ingest.connectors.api.usgs:USGSConnector",
     "firms": "synoesis.ingest.connectors.api.firms:FIRMSConnector",
     "ucdp": "synoesis.ingest.connectors.api.ucdp:UCDPConnector",

@@ -48,7 +48,9 @@ def upsert_source(session: Session, cfg: SourceConfig, actor: str = "registry") 
             AuditLog(actor=actor, action="source.add", target=cfg.id, details={"kind": cfg.kind})
         )
     row.name, row.kind, row.config = cfg.display_name, cfg.kind, config
-    row.language, row.country, row.categories = cfg.language, cfg.country, cfg.categories
+    row.language, row.categories = cfg.language, cfg.categories
+    if "country" not in (row.profile or {}):  # an analyst's correction outlives the registry
+        row.country = cfg.country
     row.reliability, row.fulltext, row.schedule = cfg.reliability, cfg.fulltext, cfg.schedule
     row.license, row.commercial_use = cfg.license, cfg.commercial_use
     for name in SHEET_COLUMNS:

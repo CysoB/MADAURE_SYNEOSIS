@@ -6,7 +6,13 @@ from collections.abc import Callable, Iterable, Mapping
 
 from synoesis.agents.schemas import ClaimRating, QAResponse
 from synoesis.agents.t2.protocol import Evidence, T2Claim
-from synoesis.analysis.admiralty import best_reliability, confidence, credibility
+from synoesis.analysis.admiralty import (
+    best_reliability,
+    confidence,
+    credibility,
+    effective_reliability,
+)
+from synoesis.core.models import Claim, Event, Source
 
 # source ids -> effective reliability (computed grade, else the registry one)
 ReliabilityLookup = Callable[[Iterable[str]], Mapping[str, str]]
@@ -20,6 +26,19 @@ def rate(origins: int, contradictions: int, best: str, verdict: str | None) -> C
         source_reliability=best,
         credibility=graded.grade,
         credibility_reason=graded.reason,
+        confidence=trust.level,
+        confidence_reason=trust.reason,
+    )
+
+
+def rate_stored_claim(claim: Claim, source: Source, event: Event) -> ClaimRating:
+    """The source's letter and the claim's figure, side by side and never combined."""
+    letter = effective_reliability(source.reliability_grade, source.reliability)
+    trust = confidence(event.independent_origins or 0, letter, event.contradiction_count or 0)
+    return ClaimRating(
+        source_reliability=letter,
+        credibility=claim.credibility or 6,
+        credibility_reason=claim.credibility_reason or "pas encore évaluée",
         confidence=trust.level,
         confidence_reason=trust.reason,
     )
