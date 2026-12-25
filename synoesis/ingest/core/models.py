@@ -24,6 +24,7 @@ class SourceStatus(StrEnum):
     active = "active"
     degraded = "degraded"
     retired = "retired"
+    paused = "paused"  # by an analyst; collection stops, documents stay
 
 
 class SourceConfig(BaseModel):

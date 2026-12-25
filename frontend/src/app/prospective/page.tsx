@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 
 import { FanChart, type Zone as FanZone } from "@/components/prospective/FanChart";
+import { MonthlyForecastPanel } from "@/components/prospective/MonthlyForecast";
 import { ViewsComparison } from "@/components/prospective/ViewsComparison";
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { ConfidenceBadge, type Rating } from "@/components/ui/rating";
@@ -275,6 +276,7 @@ export default function Page() {
           </div>
         )}
       </Panel>
+      <MonthlyForecastPanel />
       <ViewsComparison />
       <Panel title="Indicateurs suivis" className="min-h-min">
         <div className="space-y-2 p-3 text-xs">

@@ -20,7 +20,7 @@ type Meta = {
   stale?: boolean;
 };
 
-export function useAskStream() {
+export function useAskStream(onAnswer?: (response: QAResponse) => void) {
   const [text, setText] = useState("");
   const [meta, setMeta] = useState<Meta | null>(null);
   const [result, setResult] = useState<QAResponse | null>(null);
@@ -84,6 +84,8 @@ export function useAskStream() {
           const response = data.response as QAResponse;
           setResult(response);
           setText(response.answer);
+          setStreaming(false); // the answer moves to the conversation
+          onAnswer?.(response);
         } else if (message.event === "error") {
           setError(String(data.message ?? "Erreur"));
         }
@@ -97,7 +99,7 @@ export function useAskStream() {
     } finally {
       setStreaming(false);
     }
-  }, []);
+  }, [onAnswer]);
 
   const stop = useCallback(() => abort.current?.abort(), []);
   return { ask, stop, text, meta, result, error, streaming, ttft };

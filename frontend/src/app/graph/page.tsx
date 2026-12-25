@@ -18,7 +18,8 @@ import { cn } from "@/lib/utils";
 const GraphView = dynamic(() => import("@/components/graph/GraphView").then((m) => m.GraphView), { ssr: false });
 
 const DAY = 86400_000;
-const SPAN = Math.max(1, Math.round((Date.now() - CORPUS_START.getTime()) / DAY));
+const OPENED_AT = Date.now(); // one reference for the page: a render stays pure
+const SPAN = Math.max(1, Math.round((OPENED_AT - CORPUS_START.getTime()) / DAY));
 const STANCE_FR: Record<string, string> = {
   ally: "allié",
   partner: "partenaire",
@@ -50,7 +51,7 @@ function GraphExplorer() {
   const compareAsOf = compareDate
     ? new Date(`${compareDate}T00:00:00Z`).toISOString()
     : compareDays
-      ? new Date(Date.now() - compareDays * DAY).toISOString()
+      ? new Date(OPENED_AT - compareDays * DAY).toISOString()
       : undefined;
 
   const candidates = useQuery({

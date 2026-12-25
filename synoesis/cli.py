@@ -357,6 +357,39 @@ def forecast_run() -> None:
         console.print(f"{name}: {value}")
 
 
+@forecast_app.command("monthly")
+def forecast_monthly(
+    refresh: bool = typer.Option(False, help="Download the latest UCDP release first"),
+    force: bool = typer.Option(False, help="Run the backtest again for the same release"),
+) -> None:
+    """Monthly deaths: chronological backtest, then the forecasts of the next three months."""
+    from synoesis.core.storage import MinioObjectStore
+    from synoesis.forecast.monthly import run_monthly
+    from synoesis.forecast.panel import refresh_panel
+
+    settings = get_settings()
+    store = MinioObjectStore(settings)
+    if refresh:
+        console.print(refresh_panel(store, settings.user_agent))
+    console.print(run_monthly(store, settings.user_agent, force))
+
+
+@app.command("mcp")
+def mcp_command() -> None:
+    """Read-only MCP server on this machine (needs MCP_TOKEN)."""
+    from synoesis.mcp_server import serve
+
+    serve()
+
+
+@app.command("weak-signals")
+def weak_signals_command() -> None:
+    """Weak signals, narratives and near-identical posts of the last days."""
+    from synoesis.worker import watch_novelty
+
+    console.print(watch_novelty(get_settings()))
+
+
 @forecast_app.command("foresight")
 def forecast_foresight(country: str = "ML") -> None:
     """Write three Foresight scenarios for a country from the latest forecasts."""

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { Narratives } from "@/components/coverage/Narratives";
 import { OriginBadge, SideBySide, Translated, TranslationToggle } from "@/components/translation/Translated";
 import { CategoryBadge, ConfirmationBadge, EpistemicBadge } from "@/components/ui/badges";
 import { ThreeDates } from "@/components/ui/dates";
@@ -13,7 +14,6 @@ import { Badge, Button, Empty, ExternalLink } from "@/components/ui/primitives";
 import { RatingBadge } from "@/components/ui/rating";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { formatUtc } from "@/lib/format";
-import { useUi } from "@/lib/store";
 import { CATEGORIES, type Category, ENTITY_TYPES, category } from "@/lib/taxonomy";
 
 const PRECISION: Record<string, string> = {
@@ -207,6 +207,8 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
               </div>
             </section>
           )}
+
+          <Narratives eventId={id} hideEmpty />
 
           <section className="space-y-1.5">
             <h3 className="text-[11px] tracking-wide text-muted uppercase">Assertions citées</h3>

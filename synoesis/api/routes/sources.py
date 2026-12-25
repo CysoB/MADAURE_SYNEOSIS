@@ -4,7 +4,7 @@ from dataclasses import asdict
 from itertools import islice
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -19,7 +19,7 @@ from synoesis.enrich.reliability import reliability
 from synoesis.ingest.connectors.base import build_context, quota_for
 from synoesis.ingest.core.admin import SourceExistsError, add_sources
 from synoesis.ingest.core.health import upsert_source
-from synoesis.ingest.core.probation import proposals
+from synoesis.ingest.core.probation import pauses, proposals
 from synoesis.ingest.core.quota import QuotaState, quota_states
 from synoesis.ingest.core.registry import RegistryError, build_connector
 from synoesis.ingest.core.runner import config_from_row
@@ -194,8 +194,24 @@ def activate_sources(request: ActivationRequest) -> list[str]:
         return request.source_ids
 
 
+class PauseProposalOut(BaseModel):
+    source_id: str
+    name: str
+    country: str | None
+    documents: int
+    claims: int
+    reason: str
+
+
+@router.get("/sources/pauses")
+def pause_proposals(language: str = Query("ar", max_length=8)) -> list[PauseProposalOut]:
+    """Redundant sources of one language. Pausing one is a click on that source."""
+    with session_scope(readonly=True) as session:
+        return [PauseProposalOut(**asdict(p)) for p in pauses(session, language)]
+
+
 class StatusChange(BaseModel):
-    status: Literal["probation", "active"]
+    status: Literal["probation", "active", "paused"]
 
 
 @router.patch("/sources/{source_id}/status")

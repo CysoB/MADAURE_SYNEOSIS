@@ -275,6 +275,13 @@ class Settings(BaseSettings):
     signals_raw_retention_hours: int = Field(default=48, ge=1, le=48)
     signals_raw_step_minutes: int = 10  # one position per craft and step, past the first hour
     signals_raw_max_rows: int = 200_000
+    novelty_interval_s: int = 6 * 3600  # weak signals, narratives
+    copernicus_client_id: str = ""  # Sentinel statistics stay off without both
+    copernicus_client_secret: SecretStr = SecretStr("")
+    sentinel_requests_per_month: int = 200
+    mcp_token: SecretStr = SecretStr("")  # empty: the MCP server refuses to start
+    mcp_port: int = 28100
+    mcp_calls_per_minute: int = 30
     opensky_client_id: str = ""
     opensky_client_secret: SecretStr = SecretStr("")
     opensky_token_url: str = (

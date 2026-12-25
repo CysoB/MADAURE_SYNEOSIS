@@ -3,12 +3,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { CornerDownLeft, Sparkles, Square, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { ConfirmationBadge } from "@/components/ui/badges";
 import { Badge, Button, Kbd } from "@/components/ui/primitives";
 import { ConfidenceBadge } from "@/components/ui/rating";
-import { API_BASE, api, unwrap } from "@/lib/api";
+import { API_BASE, type QAResponse, api, unwrap } from "@/lib/api";
 import { useAnalystContext } from "@/lib/context";
 import { formatUtc } from "@/lib/format";
 import { useUi } from "@/lib/store";
@@ -60,29 +60,20 @@ export function QuestionPanel() {
   const [ctx] = useAnalystContext();
   const [question, setQuestion] = useState("");
   const [probation, setProbation] = useState(true);
-  const [sessionId, setSessionId] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const { ask, stop, text, meta, result, error, streaming, ttft } = useAskStream();
-
-  useEffect(() => {
-    setSessionId(readSession());
-    setTurns(readTurns());
+  // The panel is closed on the first render: reading the browser storage here cannot make the
+  // server and the client disagree.
+  const [sessionId, setSessionId] = useState(() => (typeof window === "undefined" ? "" : readSession()));
+  const [turns, setTurns] = useState<Turn[]>(() => (typeof window === "undefined" ? [] : readTurns()));
+  const addAnswer = useCallback((response: QAResponse) => {
+    const answer = response.abstained ? response.abstention_reason || "Abstention" : response.answer;
+    setTurns((rows) => (rows.at(-1)?.role === "user" ? [...rows, { role: "assistant", text: answer }] : rows));
   }, []);
+  const { ask, stop, text, meta, result, error, streaming, ttft } = useAskStream(addAnswer);
 
   useEffect(() => {
     if (sessionId) sessionStorage.setItem(TURNS_KEY, JSON.stringify(turns));
   }, [sessionId, turns]);
 
-  useEffect(() => {
-    if (!result || streaming) return;
-    const answer = result.abstained ? result.abstention_reason || "Abstention" : result.answer;
-    setTurns((rows) => {
-      const last = rows[rows.length - 1];
-      if (!last || last.role !== "user") return rows;
-      if (rows.some((row, index) => index === rows.length - 1 && row.role === "assistant")) return rows;
-      return [...rows, { role: "assistant", text: answer }];
-    });
-  }, [result, streaming]);
 
   const entity = useQuery({
     queryKey: ["entity", ctx.entity],

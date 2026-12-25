@@ -16,6 +16,7 @@ import {
   Search,
   Settings2,
   Shield,
+  Sparkle,
 } from "lucide-react";
 
 export const NAV_EN: Record<(typeof NAV)[number]["href"], string> = {
@@ -31,6 +32,7 @@ export const NAV_EN: Record<(typeof NAV)[number]["href"], string> = {
   "/countries": "Country profile",
   "/media": "Media",
   "/investigations": "Investigations",
+  "/signals": "Weak signals",
   "/prospective": "Foresight",
   "/watchlists": "Watchlists",
   "/alerts": "Alerts",
@@ -52,6 +54,7 @@ export const NAV = [
   { href: "/coverage", label: "Couverture", icon: Scale, key: "" },
   { href: "/media", label: "Médias", icon: Newspaper, key: "" },
   { href: "/investigations", label: "Investigations", icon: Shield, key: "5" },
+  { href: "/signals", label: "Signaux", icon: Sparkle, key: "" },
   { href: "/prospective", label: "Prospective", icon: Binoculars, key: "6" },
   { href: "/watchlists", label: "Watchlists", icon: Bell, key: "7" },
   { href: "/alerts", label: "Alertes", icon: Bell, key: "8" },

@@ -83,6 +83,7 @@ def queue_handlers(
         "claims": tasks.claims_handler(enricher, stats),
         "classify": tasks.classify_handler(provider),
         "label": tasks.label_handler(provider),
+        "narrative": tasks.narrative_handler(provider),
         "brief.watchlist": living_brief_handler(settings, provider),
     }
 

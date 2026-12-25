@@ -430,6 +430,55 @@
         }
       }
     },
+    "/sources/pauses": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Pause Proposals",
+        "description": "Redundant sources of one language. Pausing one is a click on that source.",
+        "operationId": "pause_proposals",
+        "parameters": [
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 8,
+              "default": "ar",
+              "title": "Language"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PauseProposalOut"
+                  },
+                  "title": "Response Pause Proposals"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sources/{source_id}/status": {
       "patch": {
         "tags": [
@@ -3840,6 +3889,290 @@
         }
       }
     },
+    "/weak-signals": {
+      "get": {
+        "tags": [
+          "novelty"
+        ],
+        "summary": "List Weak Signals",
+        "operationId": "list_weak_signals",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "new",
+                    "watch",
+                    "confirmed",
+                    "dismissed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/weak-signals/{signal_id}": {
+      "patch": {
+        "tags": [
+          "novelty"
+        ],
+        "summary": "Sort Weak Signal",
+        "description": "The analyst's word. A signal has no other way to be confirmed or dismissed.",
+        "operationId": "sort_weak_signal",
+        "parameters": [
+          {
+            "name": "signal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Signal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignalSheet"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/narratives": {
+      "get": {
+        "tags": [
+          "novelty"
+        ],
+        "summary": "List Narratives",
+        "operationId": "list_narratives",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
+            }
+          },
+          {
+            "name": "coordinated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Coordinated"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NarrativeOut"
+                  },
+                  "title": "Response List Narratives"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/map": {
+      "get": {
+        "tags": [
+          "novelty"
+        ],
+        "summary": "Get Media Map",
+        "operationId": "get_media_map",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaMap"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/media/framing/{event_id}": {
+      "get": {
+        "tags": [
+          "novelty"
+        ],
+        "summary": "Event Framing",
+        "description": "How the angle of the statements about one event changes, day by day.",
+        "operationId": "event_framing",
+        "parameters": [
+          {
+            "name": "event_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Event Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventFraming"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/events/{event_id}/reading": {
       "get": {
         "tags": [
@@ -4626,6 +4959,28 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/forecasts/monthly": {
+      "get": {
+        "tags": [
+          "forecasts"
+        ],
+        "summary": "Monthly Forecasts",
+        "description": "At least 25 deaths in the month: SYNOESIS and VIEWS on the same question, their scores\nonce the month is known, and the chronological backtest of ours.",
+        "operationId": "monthly_forecasts",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyReport"
                 }
               }
             }
@@ -5939,6 +6294,7 @@
           "signals"
         ],
         "summary": "Map Signals",
+        "description": "Last position and trail of each craft over the last `hours`.",
         "operationId": "map_signals",
         "parameters": [
           {
@@ -5951,6 +6307,18 @@
               "minimum": 0,
               "default": 2.0,
               "title": "Zoom"
+            }
+          },
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 48,
+              "minimum": 1,
+              "default": 6,
+              "title": "Hours"
             }
           }
         ],
@@ -7421,6 +7789,57 @@
         "type": "object",
         "title": "Assessment"
       },
+      "BacktestCell": {
+        "properties": {
+          "horizon": {
+            "type": "integer",
+            "title": "Horizon"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N"
+          },
+          "base_rate": {
+            "type": "number",
+            "title": "Base Rate"
+          },
+          "coverage_90": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage 90"
+          },
+          "issued": {
+            "type": "boolean",
+            "title": "Issued"
+          },
+          "scores": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Scores"
+          }
+        },
+        "type": "object",
+        "required": [
+          "horizon",
+          "n",
+          "base_rate",
+          "coverage_90",
+          "issued",
+          "scores"
+        ],
+        "title": "BacktestCell"
+      },
       "BriefChange": {
         "properties": {
           "kind": {
@@ -7996,6 +8415,79 @@
         ],
         "title": "Citation"
       },
+      "CitedDocument": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "url",
+          "source",
+          "language",
+          "published_at"
+        ],
+        "title": "CitedDocument"
+      },
+      "CitedEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "CitedEvent"
+      },
       "ClaimOut": {
         "properties": {
           "id": {
@@ -8286,6 +8778,48 @@
         ],
         "title": "ClientTiming",
         "description": "Time to first token measured in the browser (network and rendering included)."
+      },
+      "ComparedGroup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "categories": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Categories"
+          },
+          "frames": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Frames"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "sources",
+          "documents",
+          "categories",
+          "frames"
+        ],
+        "title": "ComparedGroup"
       },
       "Conflict": {
         "properties": {
@@ -9087,6 +9621,65 @@
           "events"
         ],
         "title": "DayCount"
+      },
+      "Decision": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "new",
+                  "watch",
+                  "confirmed",
+                  "dismissed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "watchlist_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watchlist Id"
+          },
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          }
+        },
+        "type": "object",
+        "title": "Decision"
       },
       "DisabledConnector": {
         "properties": {
@@ -10215,6 +10808,30 @@
         "title": "EventEvidence",
         "description": "Cited chunks grouped by the event their claims were attached to."
       },
+      "EventFraming": {
+        "properties": {
+          "frames": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Frames"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/FramingDay"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "frames",
+          "days"
+        ],
+        "title": "EventFraming"
+      },
       "EventOut": {
         "properties": {
           "id": {
@@ -10904,6 +11521,37 @@
         ],
         "title": "ForecastOut"
       },
+      "FramingDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "statements": {
+            "type": "integer",
+            "title": "Statements"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          },
+          "frames": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Frames"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "statements",
+          "sources",
+          "frames"
+        ],
+        "title": "FramingDay"
+      },
       "Gauge": {
         "properties": {
           "key": {
@@ -11164,6 +11812,32 @@
           "as_of"
         ],
         "title": "GraphOut"
+      },
+      "GroupComparison": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ComparedGroup"
+            },
+            "type": "array",
+            "title": "Groups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "groups"
+        ],
+        "title": "GroupComparison"
       },
       "GroupStat": {
         "properties": {
@@ -12448,6 +13122,87 @@
         "type": "object",
         "title": "MediaComparison"
       },
+      "MediaMap": {
+        "properties": {
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "minimum_documents": {
+            "type": "integer",
+            "title": "Minimum Documents"
+          },
+          "minimum_sources": {
+            "type": "integer",
+            "title": "Minimum Sources"
+          },
+          "explained": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explained",
+            "description": "Null when too few sources for a map"
+          },
+          "frames": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Frames"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceProfile"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/GroupComparison"
+            },
+            "type": "array",
+            "title": "Comparisons"
+          }
+        },
+        "type": "object",
+        "required": [
+          "computed_at",
+          "note",
+          "documents",
+          "minimum_documents",
+          "minimum_sources",
+          "explained",
+          "frames",
+          "sources",
+          "comparisons"
+        ],
+        "title": "MediaMap"
+      },
       "MergeRequest": {
         "properties": {
           "into": {
@@ -12662,6 +13417,327 @@
           "purposes"
         ],
         "title": "ModelCapacity"
+      },
+      "MonthlyCountry": {
+        "properties": {
+          "country_code": {
+            "type": "string",
+            "title": "Country Code"
+          },
+          "synoesis": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyForecast"
+            },
+            "type": "array",
+            "title": "Synoesis"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyForecast"
+            },
+            "type": "array",
+            "title": "Views"
+          },
+          "synoesis_score": {
+            "$ref": "#/components/schemas/MonthlyScore"
+          },
+          "views_score": {
+            "$ref": "#/components/schemas/MonthlyScore"
+          },
+          "backtest": {
+            "items": {
+              "$ref": "#/components/schemas/BacktestCell"
+            },
+            "type": "array",
+            "title": "Backtest"
+          }
+        },
+        "type": "object",
+        "required": [
+          "country_code",
+          "synoesis",
+          "views",
+          "synoesis_score",
+          "views_score",
+          "backtest"
+        ],
+        "title": "MonthlyCountry"
+      },
+      "MonthlyForecast": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "format": "date",
+            "title": "Month"
+          },
+          "probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "interval": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "probability",
+          "term",
+          "expected",
+          "interval",
+          "model"
+        ],
+        "title": "MonthlyForecast"
+      },
+      "MonthlyReport": {
+        "properties": {
+          "definition": {
+            "type": "string",
+            "title": "Definition"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run"
+          },
+          "scored_from": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scored From"
+          },
+          "shape_finder": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shape Finder"
+          },
+          "overall": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Overall"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/MonthlyCountry"
+            },
+            "type": "array",
+            "title": "Countries"
+          },
+          "reliability": {
+            "items": {
+              "$ref": "#/components/schemas/ReliabilityBin"
+            },
+            "type": "array",
+            "title": "Reliability"
+          }
+        },
+        "type": "object",
+        "required": [
+          "definition",
+          "run",
+          "scored_from",
+          "shape_finder",
+          "overall",
+          "countries",
+          "reliability"
+        ],
+        "title": "MonthlyReport"
+      },
+      "MonthlyScore": {
+        "properties": {
+          "resolved": {
+            "type": "integer",
+            "title": "Resolved"
+          },
+          "brier": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brier"
+          },
+          "crps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "resolved",
+          "brier",
+          "crps"
+        ],
+        "title": "MonthlyScore",
+        "description": "Forecasts whose month is over and covered by UCDP."
+      },
+      "NarrativeOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "title_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Model"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "first_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First At"
+          },
+          "last_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last At"
+          },
+          "claims": {
+            "type": "integer",
+            "title": "Claims"
+          },
+          "coordination": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coordination"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/CitedDocument"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CitedEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "title_model",
+          "sources",
+          "first_at",
+          "last_at",
+          "claims",
+          "coordination",
+          "documents",
+          "events"
+        ],
+        "title": "NarrativeOut"
       },
       "NewsletterStatus": {
         "properties": {
@@ -13042,6 +14118,51 @@
           "social"
         ],
         "title": "PassageOut"
+      },
+      "PauseProposalOut": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "claims": {
+            "type": "integer",
+            "title": "Claims"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "name",
+          "country",
+          "documents",
+          "claims",
+          "reason"
+        ],
+        "title": "PauseProposalOut"
       },
       "ProbationProposal": {
         "properties": {
@@ -13692,6 +14813,34 @@
         ],
         "title": "ReadingOut"
       },
+      "ReliabilityBin": {
+        "properties": {
+          "horizon": {
+            "type": "integer",
+            "title": "Horizon"
+          },
+          "predicted": {
+            "type": "number",
+            "title": "Predicted"
+          },
+          "observed": {
+            "type": "number",
+            "title": "Observed"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N"
+          }
+        },
+        "type": "object",
+        "required": [
+          "horizon",
+          "predicted",
+          "observed",
+          "n"
+        ],
+        "title": "ReliabilityBin"
+      },
       "ReliabilityOut": {
         "properties": {
           "grade": {
@@ -14341,6 +15490,48 @@
         ],
         "title": "SheetField"
       },
+      "SignalList": {
+        "properties": {
+          "warning": {
+            "type": "string",
+            "title": "Warning"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          },
+          "precision_at_10": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precision At 10",
+            "description": "Null until signals have been sorted"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SignalSheet"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "warning",
+          "counts",
+          "precision_at_10",
+          "items"
+        ],
+        "title": "SignalList"
+      },
       "SignalOut": {
         "properties": {
           "id": {
@@ -14390,6 +15581,123 @@
           "attributes"
         ],
         "title": "SignalOut"
+      },
+      "SignalSheet": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "first_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen"
+          },
+          "last_seen": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen"
+          },
+          "watchlist_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watchlist Id"
+          },
+          "scenario_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Id"
+          },
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/CitedDocument"
+            },
+            "type": "array",
+            "title": "Documents"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CitedEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "description",
+          "country_code",
+          "score",
+          "status",
+          "note",
+          "first_seen",
+          "last_seen",
+          "watchlist_id",
+          "scenario_id",
+          "documents",
+          "events"
+        ],
+        "title": "SignalSheet"
       },
       "SourceCover": {
         "properties": {
@@ -14779,6 +16087,114 @@
         ],
         "title": "SourceOut"
       },
+      "SourceProfile": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "ownership": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ownership"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "categories": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Categories"
+          },
+          "frames": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Frames"
+          },
+          "tones": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SourceTone"
+            },
+            "type": "object",
+            "title": "Tones"
+          },
+          "x": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "X",
+            "description": "Null when the source was not read enough"
+          },
+          "y": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Y"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "country",
+          "language",
+          "ownership",
+          "documents",
+          "categories",
+          "frames",
+          "tones",
+          "x",
+          "y"
+        ],
+        "title": "SourceProfile"
+      },
       "SourceSheet": {
         "properties": {
           "id": {
@@ -14859,6 +16275,24 @@
         ],
         "title": "SourceSheet"
       },
+      "SourceTone": {
+        "properties": {
+          "tone": {
+            "type": "number",
+            "title": "Tone"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tone",
+          "documents"
+        ],
+        "title": "SourceTone"
+      },
       "SplitRequest": {
         "properties": {
           "surface": {
@@ -14932,7 +16366,8 @@
             "type": "string",
             "enum": [
               "probation",
-              "active"
+              "active",
+              "paused"
             ],
             "title": "Status"
           }

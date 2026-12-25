@@ -6,6 +6,7 @@ import { Fragment, useState } from "react";
 import { toast } from "sonner";
 
 import { SheetEditor } from "@/components/sources/SheetEditor";
+import { PausePanel } from "@/components/sources/PausePanel";
 import { ProbationPanel } from "@/components/sources/ProbationPanel";
 import { QuotaCell } from "@/components/sources/QuotaCell";
 import { Badge, Button, ExternalLink, Panel, Tip } from "@/components/ui/primitives";
@@ -14,7 +15,7 @@ import { ageLabel, formatUtc } from "@/lib/format";
 import { useSources } from "@/lib/queries";
 
 const STATUS_TONE = { active: "green", probation: "cyan", degraded: "amber", retired: "muted", disabled_missing_credentials: "amber" } as const;
-const STATUS_LABEL: Record<string, string> = { disabled_missing_credentials: "désactivé, clé absente" };
+const STATUS_LABEL: Record<string, string> = { disabled_missing_credentials: "désactivé, clé absente", paused: "en pause" };
 
 type TestResult = { ok: boolean; error?: string | null; items: { title: string; url: string }[] };
 
@@ -115,7 +116,7 @@ function StatusToggle({ source }: { source: SourceOut }) {
     onError: (e) => toast.error((e as Error).message),
   });
   if (source.status === "retired") return null;
-  const target = source.status === "active" ? "probation" : "active";
+  const target = source.status === "active" || source.status === "paused" ? "probation" : "active";
   return (
     <Button tone="ghost" disabled={change.isPending} onClick={() => change.mutate(target)}>
       → {target}
@@ -140,6 +141,7 @@ export default function Page() {
     <div className="h-full space-y-3 overflow-y-auto p-3">
       <AddSource onDone={() => void client.invalidateQueries({ queryKey: ["sources"] })} />
       <ProbationPanel />
+        <PausePanel />
       <Panel title="Newsletters">
         <ul className="space-y-1 p-3 text-xs">
           <li className="text-[11px] text-faint">

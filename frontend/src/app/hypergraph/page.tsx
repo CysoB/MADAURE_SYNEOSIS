@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { API_BASE } from "@/lib/api";
@@ -604,10 +604,8 @@ function CountryField({
   const stage = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
-  const onWheel = useRef<(event: WheelEvent) => void>(() => {});
-  onWheel.current = (event: WheelEvent) => {
-    const frame = stage.current;
-    if (!frame) return;
+  const wheel = useCallback((event: WheelEvent) => {
+    const frame = event.currentTarget as HTMLDivElement;
     event.preventDefault();
     const rect = frame.getBoundingClientRect();
     const px = event.clientX - rect.left;
@@ -618,13 +616,16 @@ function CountryField({
       const ratio = next / current.k;
       return { k: next, x: px - (px - current.x) * ratio, y: py - (py - current.y) * ratio };
     });
-  };
-  const listenWheel = useRef((event: WheelEvent) => onWheel.current(event));
-  const bindStage = useRef((node: HTMLDivElement | null) => {
-    if (stage.current) stage.current.removeEventListener("wheel", listenWheel.current);
+  }, []);
+  // React listens to the wheel passively: the page would scroll while zooming.
+  const bindStage = useCallback((node: HTMLDivElement | null) => {
     stage.current = node;
-    if (node) node.addEventListener("wheel", listenWheel.current, { passive: false });
-  }).current;
+    node?.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      node?.removeEventListener("wheel", wheel);
+      stage.current = null;
+    };
+  }, [wheel]);
   const fit = () => {
     const frame = stage.current;
     if (!frame || width < 1) return;

@@ -85,6 +85,8 @@ class ExtractiveItem(Item):
     category: str
     subject: str = ""
     verdict: Literal["correct", "wrong_category", "not_an_event"]
+    gold: str | None = None  # right category when `category` is the wrong one
+    headline: bool = False
 
 
 class AchItem(Item):

@@ -127,6 +127,29 @@ def living_briefs(settings: Settings) -> int:
         return enqueue_changed(session, settings)
 
 
+def watch_novelty(settings: Settings) -> dict[str, Any]:
+    from synoesis.analysis import media_map, narratives, weak_signals
+    from synoesis.llm.queue import BATCH, enqueue_tasks
+    from synoesis.processing.embeddings import embedder_from_settings
+    from synoesis.signals import sentinel
+
+    out: dict[str, Any] = {}
+    for name, step in (("signals", weak_signals.detect), ("narratives", narratives.compute)):
+        with session_scope() as session:
+            out[name] = step(session)
+    with session_scope() as session:
+        out["media"] = media_map.compute(session, embedder_from_settings(settings))
+    with session_scope() as session:
+        enqueue_tasks(session, "narrative", narratives.untitled(session), BATCH)
+    return {**out, "imagery": sentinel.run(settings)}
+
+
+def monthly_forecast(settings: Settings) -> dict[str, Any]:
+    from synoesis.forecast.monthly import run_monthly
+
+    return run_monthly(MinioObjectStore(settings), settings.user_agent)
+
+
 def scheduled_backup(settings: Settings) -> str:
     from synoesis.maintenance import dump_database
 
@@ -212,6 +235,18 @@ def main(settings: Settings | None = None) -> None:
         "forecast",
         24 * 3600,
         lambda: log.info("forecast: %s", run_forecast(settings)),
+    )
+    scheduler.schedule_interval(
+        "novelty",
+        settings.novelty_interval_s,
+        heavy("novelty", partial(watch_novelty, settings)),
+        immediate=False,
+    )
+    scheduler.schedule_interval(
+        "forecast-monthly",
+        24 * 3600,
+        heavy("monthly forecast", partial(monthly_forecast, settings)),
+        immediate=False,
     )
     if settings.reliability_interval_s > 0:
         scheduler.schedule_interval(

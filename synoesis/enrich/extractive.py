@@ -54,7 +54,7 @@ _LATIN: dict[str, str] = {
         r"fuite de données|tấn công mạng|ciberataque\w*|hakerz\w*"
     ),
     "defense": (
-        r"missiles?|exercices? militaires?|troupes?|drones?|armements?|frégates?|forces armées|armée|"
+        r"missiles?|exercices? militaires?|troupes? (?:russes?|ukrainiennes?|françaises?|américaines?|israéliennes?|étrangères?|de l'armée)|soldats?|drones?|armements?|frégates?|forces armées|armée|"
         r"military|troops|warships?|warplanes?|fighter jets?|navy|army|weapons?|deploy\w*|bundeswehr|"
         r"ejército|esercito|wojsk\w*|tên lửa|quân đội|tập trận"
     ),
@@ -67,7 +67,7 @@ _LATIN: dict[str, str] = {
     ),
     "justice": (
         r"condamn(?:é|ée|és|ées|ation)|arrêt(?:é|ée|és|ées|ations?)|interpell\w+|tribunal|procès|enquête\w*|"
-        r"mis en examen|incarcér\w+|saisi(?:e|es|s)? de|sentenced|arrest\w*|convict\w+|court|trial|indict\w*|"
+        r"mis en examen|incarcér\w+|saisi(?:e|es|s)? de|sentenced|arrest\w*|convict\w+|court(?! terme)|trial|indict\w*|"
         r"investigat\w+|charged with|jailed|verurteilt|festgenommen|detenid\w+|arrestat\w+|sąd\w*|aresztowan\w*|"
         r"bắt giữ|khởi tố|tòa án"
     ),
@@ -93,11 +93,11 @@ _LATIN: dict[str, str] = {
     ),
 }
 _ARABIC: dict[str, str] = {
-    "natural_disaster": "زلزال|هزة ارضية|فيضان|سيول|اعصار|حرائق|حريق|جفاف|انزلاق ترب",
+    "natural_disaster": "زلزال|هزة ارضية|فيضان|السيول|سيول جارفة|اعصار|حرائق|حريق|جفاف|انزلاق ترب",
     "political_violence": (
-        "هجوم|هجمات|انفجار|تفجير|قصف|غارة|غارات|مقتل|قتلى|قتيل|اشتباك|مسلح|ارهاب|رهائن|اغتيال|استشهاد|شهداء|اختطاف"
+        "هجوم|هجمات|انفجار|تفجير|قصف|غارة|غارات|مقتل|قتلى|قتيل|اشتباك|مسلح|ارهاب|رهائن|اغتيال|استشهاد|شهداء|اختطاف|برصاص|بالرصاص"
     ),
-    "accident": "حادث|تصادم|غرق|تحطم|انهيار مبنى|انقلاب شاحن",
+    "accident": "حادث(?!ة)|تصادم|غرق|تحطم|انهيار مبنى|انقلاب شاحن",
     "protest": "احتجاج|تظاهر|مظاهر|اضراب|اعتصام|وقفة احتجاجية",
     "cyber": "هجوم سيبراني|هجمات سيبرانية|اختراق|قرصنة",
     "defense": "صاروخ|صواريخ|مناورات|الجيش|القوات المسلحة|طائرات? مسيرة|طائرات مسيرة|بارجة|عسكري",
@@ -155,10 +155,26 @@ def _compile(groups: dict[str, str], template: str) -> list[tuple[str, re.Patter
 _BY_SCRIPT = {
     "latin": _compile(_LATIN, r"(?<!\w)(?:{})(?!\w)"),
     # Arabic takes its article and prepositions as prefixes, its plurals as suffixes.
-    "arabic": _compile(_ARABIC, r"(?<!\w)(?:[وفبلك]?(?:ال)?)?(?:{})\w{{0,4}}(?!\w)"),
+    "arabic": _compile(_ARABIC, r"(?<!\w)(?:[وف]?(?:[بك]?(?:ال)?|لل?))?(?:{})\w{{0,4}}(?!\w)"),
     "cjk": _compile(_CJK, "(?:{})"),
     "cyrillic": _compile(_CYRILLIC, r"(?<!\w)(?:{})(?!\w)"),
 }
+# Read before the others: words that would otherwise fall in a neighbouring category.
+_FIRST = {
+    "latin": _compile(
+        {"cyber": _LATIN["cyber"], "economy": r"bourses?|cac 40|wall street|stock markets?|shares"},
+        r"(?<!\w)(?:{})(?!\w)",
+    ),
+    "arabic": _compile(
+        {"cyber": r"هجوم\w* \w*الكتروني\w*|الهجمات الالكترونية|سيبراني", "economy": "الاسهم|اسهم|البورصة"},
+        r"(?<!\w)(?:[وف]?(?:[بك]?(?:ال)?|لل?))?(?:{})\w{{0,4}}(?!\w)",
+    ),
+    "cjk": _compile({"cyber": _CJK["cyber"], "economy": "股市|股价|股價|株価|日経平均|증시|주가|코스피"}, "(?:{})"),
+    "cyrillic": _compile({"cyber": _CYRILLIC["cyber"]}, r"(?<!\w)(?:{})(?!\w)"),
+}  # fmt: skip
+# Everyday words of these subjects also appear in sentences where nothing happens.
+_WEAK = {"economy", "energy", "health", "defense"}
+_FIGURE = re.compile(r"(?<!\d)(?!(?:19|20)\d\d(?!\d))\d+")
 _ARABIC_SCRIPT = re.compile(r"[\u0600-\u06ff]")
 _CJK_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 _CYRILLIC_SCRIPT = re.compile(r"[\u0400-\u04ff]")
@@ -194,6 +210,10 @@ _STOP = re.compile(r"[,،，、;:؛：.。!?؟\n«»\"“”()\[\]–—]")
 # A question or a teaser states nothing.
 _NOT_A_STATEMENT = re.compile(
     r"[?？؟]\s*$|^\s*(?:the post|lire aussi|read more|اقرأ أيضا|voir aussi)\b", re.I
+)
+# The credit of a photo ends its caption, which describes a picture and not an event.
+_CAPTION = re.compile(
+    r"(?:Getty|AFP|Reuters|EPA|Anadolu|الأناضول|الاناضول|رويترز|فرانس برس)[^()]{0,20}\)\s*\.?$", re.I
 )
 _SENTENCE = re.compile(r"[^\n。！？!?؟]+?(?:[。！？!?؟]+|(?<!\b\w)(?<!\d)\.(?=\s|$)|(?=\n)|$)")
 
@@ -237,10 +257,18 @@ def trigger(text: str) -> tuple[str, str] | None:
     else:
         script = "latin"
     folded = text.translate(_FOLD) if script == "arabic" else text
-    for category, pattern in _BY_SCRIPT[script]:
+    for category, pattern in [*_FIRST[script], *_BY_SCRIPT[script]]:
         if match := pattern.search(folded):
             return category, text[match.start() : match.end()]
     return None
+
+
+def states_something(text: str, category: str, headline: bool = False) -> bool:
+    """False for a photo caption, and for a general remark on a subject: neither the headline,
+    nor a figure, nor someone speaking."""
+    if _CAPTION.search(text):
+        return False
+    return category not in _WEAK or headline or bool(_FIGURE.search(text) or attribution(text))
 
 
 def attribution(text: str) -> tuple[str, str] | None:
@@ -299,6 +327,9 @@ def extract(
             hit = trigger(quote)
             if hit is None:
                 continue
+            headline = quote.strip() == title.strip()
+            if not states_something(quote, hit[0], headline):
+                continue
             entities = [s for s in _entities(sentence, chunk.chunk_id, spans) if s.label != "event"]
             if not entities and not detect_countries(quote):
                 continue
@@ -318,7 +349,6 @@ def extract(
                 chunk_id=chunk.chunk_id,
                 category=category,  # type: ignore[arg-type]
             )
-            headline = quote.strip() == title.strip()
             score = 3 * headline + min(len(entities), 4) + 0.5 * bool(said) - order * 0.1
             found.append((score, order, ValidClaim(claim, None, None)))
     best = sorted(found, key=lambda f: -f[0])[:limit]

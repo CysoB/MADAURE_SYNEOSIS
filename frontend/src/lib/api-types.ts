@@ -154,6 +154,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources/pauses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pause Proposals
+         * @description Redundant sources of one language. Pausing one is a click on that source.
+         */
+        get: operations["pause_proposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sources/{source_id}/status": {
         parameters: {
             query?: never;
@@ -967,6 +987,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/weak-signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Weak Signals */
+        get: operations["list_weak_signals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/weak-signals/{signal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Sort Weak Signal
+         * @description The analyst's word. A signal has no other way to be confirmed or dismissed.
+         */
+        patch: operations["sort_weak_signal"];
+        trace?: never;
+    };
+    "/narratives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Narratives */
+        get: operations["list_narratives"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/map": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Media Map */
+        get: operations["get_media_map"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/framing/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Event Framing
+         * @description How the angle of the statements about one event changes, day by day.
+         */
+        get: operations["event_framing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events/{event_id}/reading": {
         parameters: {
             query?: never;
@@ -1223,6 +1334,27 @@ export interface paths {
         };
         /** Reliability Diagram */
         get: operations["reliability_diagram"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/forecasts/monthly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monthly Forecasts
+         * @description At least 25 deaths in the month: SYNOESIS and VIEWS on the same question, their scores
+         *     once the month is known, and the chronological backtest of ours.
+         */
+        get: operations["monthly_forecasts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1561,7 +1693,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Map Signals */
+        /**
+         * Map Signals
+         * @description Last position and trail of each craft over the last `hours`.
+         */
         get: operations["map_signals"];
         put?: never;
         post?: never;
@@ -2086,6 +2221,25 @@ export interface components {
             /** Gaps */
             gaps?: string[];
         };
+        /** BacktestCell */
+        BacktestCell: {
+            /** Horizon */
+            horizon: number;
+            /** N */
+            n: number;
+            /** Base Rate */
+            base_rate: number;
+            /** Coverage 90 */
+            coverage_90: number | null;
+            /** Issued */
+            issued: boolean;
+            /** Scores */
+            scores: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+        };
         /** BriefChange */
         BriefChange: {
             /** Kind */
@@ -2283,6 +2437,34 @@ export interface components {
              */
             excerpt: string;
         };
+        /** CitedDocument */
+        CitedDocument: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Source */
+            source: string;
+            /** Language */
+            language: string | null;
+            /** Published At */
+            published_at: string | null;
+        };
+        /** CitedEvent */
+        CitedEvent: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+        };
         /** ClaimOut */
         ClaimOut: {
             /** Id */
@@ -2378,6 +2560,23 @@ export interface components {
             ttft_ms: number;
             /** Total Ms */
             total_ms: number;
+        };
+        /** ComparedGroup */
+        ComparedGroup: {
+            /** Name */
+            name: string;
+            /** Sources */
+            sources: string[];
+            /** Documents */
+            documents: number;
+            /** Categories */
+            categories: {
+                [key: string]: number;
+            };
+            /** Frames */
+            frames: {
+                [key: string]: number;
+            };
         };
         /** Conflict */
         Conflict: {
@@ -2637,6 +2836,17 @@ export interface components {
             day: string;
             /** Events */
             events: number | null;
+        };
+        /** Decision */
+        Decision: {
+            /** Status */
+            status?: ("new" | "watch" | "confirmed" | "dismissed") | null;
+            /** Note */
+            note?: string | null;
+            /** Watchlist Id */
+            watchlist_id?: string | null;
+            /** Scenario Id */
+            scenario_id?: string | null;
         };
         /** DisabledConnector */
         DisabledConnector: {
@@ -2948,6 +3158,15 @@ export interface components {
             /** Chunk Ids */
             chunk_ids: string[];
         };
+        /** EventFraming */
+        EventFraming: {
+            /** Frames */
+            frames: {
+                [key: string]: string;
+            };
+            /** Days */
+            days: components["schemas"]["FramingDay"][];
+        };
         /** EventOut */
         EventOut: {
             /** Id */
@@ -3183,6 +3402,19 @@ export interface components {
                 [key: string]: number;
             } | null;
         };
+        /** FramingDay */
+        FramingDay: {
+            /** Day */
+            day: string;
+            /** Statements */
+            statements: number;
+            /** Sources */
+            sources: number;
+            /** Frames */
+            frames: {
+                [key: string]: number;
+            };
+        };
         /** Gauge */
         Gauge: {
             /** Key */
@@ -3272,6 +3504,15 @@ export interface components {
             truncated: boolean;
             /** As Of */
             as_of: string | null;
+        };
+        /** GroupComparison */
+        GroupComparison: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Groups */
+            groups: components["schemas"]["ComparedGroup"][];
         };
         /** GroupStat */
         GroupStat: {
@@ -3767,6 +4008,32 @@ export interface components {
              */
             arguments: string[];
         };
+        /** MediaMap */
+        MediaMap: {
+            /** Computed At */
+            computed_at: string | null;
+            /** Note */
+            note: string;
+            /** Documents */
+            documents: number;
+            /** Minimum Documents */
+            minimum_documents: number;
+            /** Minimum Sources */
+            minimum_sources: number;
+            /**
+             * Explained
+             * @description Null when too few sources for a map
+             */
+            explained: number[] | null;
+            /** Frames */
+            frames: {
+                [key: string]: string;
+            };
+            /** Sources */
+            sources: components["schemas"]["SourceProfile"][];
+            /** Comparisons */
+            comparisons: components["schemas"]["GroupComparison"][];
+        };
         /** MergeRequest */
         MergeRequest: {
             /**
@@ -3850,6 +4117,104 @@ export interface components {
              * @description Tasks routed to this model, first choice first
              */
             purposes: string[];
+        };
+        /** MonthlyCountry */
+        MonthlyCountry: {
+            /** Country Code */
+            country_code: string;
+            /** Synoesis */
+            synoesis: components["schemas"]["MonthlyForecast"][];
+            /** Views */
+            views: components["schemas"]["MonthlyForecast"][];
+            synoesis_score: components["schemas"]["MonthlyScore"];
+            views_score: components["schemas"]["MonthlyScore"];
+            /** Backtest */
+            backtest: components["schemas"]["BacktestCell"][];
+        };
+        /** MonthlyForecast */
+        MonthlyForecast: {
+            /**
+             * Month
+             * Format: date
+             */
+            month: string;
+            /** Probability */
+            probability: number | null;
+            /** Term */
+            term: string | null;
+            /** Expected */
+            expected: number | null;
+            /** Interval */
+            interval: number[] | null;
+            /** Model */
+            model: string | null;
+        };
+        /** MonthlyReport */
+        MonthlyReport: {
+            /** Definition */
+            definition: string;
+            /** Run */
+            run: string | null;
+            /** Scored From */
+            scored_from: number | null;
+            /** Shape Finder */
+            shape_finder: string | null;
+            /** Overall */
+            overall: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Countries */
+            countries: components["schemas"]["MonthlyCountry"][];
+            /** Reliability */
+            reliability: components["schemas"]["ReliabilityBin"][];
+        };
+        /**
+         * MonthlyScore
+         * @description Forecasts whose month is over and covered by UCDP.
+         */
+        MonthlyScore: {
+            /** Resolved */
+            resolved: number;
+            /** Brier */
+            brier: number | null;
+            /** Crps */
+            crps: number | null;
+        };
+        /** NarrativeOut */
+        NarrativeOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Title Model */
+            title_model: string | null;
+            /** Sources */
+            sources: string[];
+            /**
+             * First At
+             * Format: date-time
+             */
+            first_at: string;
+            /**
+             * Last At
+             * Format: date-time
+             */
+            last_at: string;
+            /** Claims */
+            claims: number;
+            /** Coordination */
+            coordination: {
+                [key: string]: unknown;
+            } | null;
+            /** Documents */
+            documents: components["schemas"]["CitedDocument"][];
+            /** Events */
+            events: components["schemas"]["CitedEvent"][];
         };
         /** NewsletterStatus */
         NewsletterStatus: {
@@ -3978,6 +4343,21 @@ export interface components {
             published_at: string | null;
             /** Social */
             social: boolean;
+        };
+        /** PauseProposalOut */
+        PauseProposalOut: {
+            /** Source Id */
+            source_id: string;
+            /** Name */
+            name: string;
+            /** Country */
+            country: string | null;
+            /** Documents */
+            documents: number;
+            /** Claims */
+            claims: number;
+            /** Reason */
+            reason: string;
         };
         /** ProbationProposal */
         ProbationProposal: {
@@ -4192,6 +4572,17 @@ export interface components {
              */
             comparison: components["schemas"]["MediaComparison"];
         };
+        /** ReliabilityBin */
+        ReliabilityBin: {
+            /** Horizon */
+            horizon: number;
+            /** Predicted */
+            predicted: number;
+            /** Observed */
+            observed: number;
+            /** N */
+            n: number;
+        };
         /** ReliabilityOut */
         ReliabilityOut: {
             /** Grade */
@@ -4395,6 +4786,22 @@ export interface components {
             /** Actor */
             actor: string | null;
         };
+        /** SignalList */
+        SignalList: {
+            /** Warning */
+            warning: string;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Precision At 10
+             * @description Null until signals have been sorted
+             */
+            precision_at_10: number | null;
+            /** Items */
+            items: components["schemas"]["SignalSheet"][];
+        };
         /** SignalOut */
         SignalOut: {
             /** Id */
@@ -4418,6 +4825,46 @@ export interface components {
             attributes: {
                 [key: string]: unknown;
             };
+        };
+        /** SignalSheet */
+        SignalSheet: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /** Country Code */
+            country_code: string | null;
+            /** Score */
+            score: number;
+            /** Status */
+            status: string;
+            /** Note */
+            note: string | null;
+            /**
+             * First Seen
+             * Format: date-time
+             */
+            first_seen: string;
+            /**
+             * Last Seen
+             * Format: date-time
+             */
+            last_seen: string;
+            /** Watchlist Id */
+            watchlist_id: string | null;
+            /** Scenario Id */
+            scenario_id: string | null;
+            /** Documents */
+            documents: components["schemas"]["CitedDocument"][];
+            /** Events */
+            events: components["schemas"]["CitedEvent"][];
         };
         /** SourceCover */
         SourceCover: {
@@ -4520,6 +4967,40 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** SourceProfile */
+        SourceProfile: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Country */
+            country: string | null;
+            /** Language */
+            language: string | null;
+            /** Ownership */
+            ownership: string | null;
+            /** Documents */
+            documents: number;
+            /** Categories */
+            categories: {
+                [key: string]: number;
+            };
+            /** Frames */
+            frames: {
+                [key: string]: number;
+            };
+            /** Tones */
+            tones: {
+                [key: string]: components["schemas"]["SourceTone"];
+            };
+            /**
+             * X
+             * @description Null when the source was not read enough
+             */
+            x: number | null;
+            /** Y */
+            y: number | null;
+        };
         /** SourceSheet */
         SourceSheet: {
             /** Id */
@@ -4546,6 +5027,13 @@ export interface components {
             contradictions: string[];
             /** History */
             history: components["schemas"]["SheetChange"][];
+        };
+        /** SourceTone */
+        SourceTone: {
+            /** Tone */
+            tone: number;
+            /** Documents */
+            documents: number;
         };
         /** SplitRequest */
         SplitRequest: {
@@ -4578,7 +5066,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "probation" | "active";
+            status: "probation" | "active" | "paused";
         };
         /** Term */
         Term: {
@@ -5137,6 +5625,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_proposals: {
+        parameters: {
+            query?: {
+                language?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PauseProposalOut"][];
                 };
             };
             /** @description Validation Error */
@@ -6678,6 +7197,158 @@ export interface operations {
             };
         };
     };
+    list_weak_signals: {
+        parameters: {
+            query?: {
+                status?: ("new" | "watch" | "confirmed" | "dismissed") | null;
+                kind?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sort_weak_signal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                signal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignalSheet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_narratives: {
+        parameters: {
+            query?: {
+                event_id?: string | null;
+                coordinated?: boolean | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NarrativeOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_media_map: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaMap"];
+                };
+            };
+        };
+    };
+    event_framing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                event_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventFraming"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     event_reading: {
         parameters: {
             query?: never;
@@ -7131,6 +7802,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    monthly_forecasts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthlyReport"];
                 };
             };
         };
@@ -7808,6 +8499,7 @@ export interface operations {
         parameters: {
             query?: {
                 zoom?: number;
+                hours?: number;
             };
             header?: never;
             path?: never;

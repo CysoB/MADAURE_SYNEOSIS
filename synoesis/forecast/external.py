@@ -24,6 +24,7 @@ from synoesis.core.db import session_scope
 from synoesis.core.models import ExternalForecast
 from synoesis.core.storage import ObjectStore
 from synoesis.forecast.data import UCDP_COUNTRIES, ucdp_key
+from synoesis.forecast.models import crps, negative_binomial
 
 log = logging.getLogger(__name__)
 PROVIDER = "views"
@@ -116,7 +117,9 @@ def monthly_deaths(store: ObjectStore) -> tuple[dict[tuple[str, date], int], dat
     return dict(deaths), last
 
 
-def views_resolutions(session: Session, store: ObjectStore, country: str) -> list[dict[str, Any]]:
+def views_resolutions(
+    session: Session, store: ObjectStore, country: str, provider: str = PROVIDER
+) -> list[dict[str, Any]]:
     """VIEWS forecasts whose month is entirely covered by UCDP, with their Brier score.
     Only the first month ahead of each run is scored (one forecast per month)."""
     deaths, last = monthly_deaths(store)
@@ -125,7 +128,7 @@ def views_resolutions(session: Session, store: ObjectStore, country: str) -> lis
     rows = session.scalars(
         select(ExternalForecast)
         .where(
-            ExternalForecast.provider == PROVIDER,
+            ExternalForecast.provider == provider,
             ExternalForecast.country_code == country,
             ExternalForecast.probability.is_not(None),
         )
@@ -149,9 +152,18 @@ def views_resolutions(session: Session, store: ObjectStore, country: str) -> lis
                 "deaths": observed,
                 "outcome": outcome,
                 "brier": round(((row.probability or 0.0) - outcome) ** 2, 4),
+                "crps": _crps(row.expected_fatalities, observed),
             }
         )
     return out
+
+
+def _crps(expected: float | None, observed: int) -> float | None:
+    """Of the distribution both systems get from their expected deaths: VIEWS publishes a mean,
+    so the comparison puts the same dispersion around both."""
+    if expected is None:
+        return None
+    return round(crps(negative_binomial(min(expected, 1500.0), 0.5), min(observed, 1500)), 2)
 
 
 def now_month() -> date:

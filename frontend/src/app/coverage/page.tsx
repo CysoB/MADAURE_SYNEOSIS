@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Suspense, useState } from "react";
 
+import { EventFraming, GroupComparisons, MediaMapPanel } from "@/components/coverage/MediaMap";
+import { Narratives } from "@/components/coverage/Narratives";
 import { SheetEditor } from "@/components/sources/SheetEditor";
 import { languageName, SideBySide as FullText, Translated, TranslationToggle } from "@/components/translation/Translated";
 import { Badge, Empty, ExternalLink, Panel, type Tone } from "@/components/ui/primitives";
@@ -173,6 +175,8 @@ function EventCoverage({ id }: { id: string }) {
           </div>
         </Panel>
       </div>
+      <EventFraming id={id} />
+      <Narratives eventId={id} hideEmpty />
       <Panel title="Fiches des sources">
         <ul className="divide-y divide-line/60">
           {data.sources.map((s) => (
@@ -224,7 +228,8 @@ function CoverageView() {
           </ul>
         </Panel>
       </div>
-      <div className="min-h-0 lg:overflow-y-auto">
+      <div className="min-h-0 space-y-3 lg:overflow-y-auto">
+        {!selected && <><MediaMapPanel /><GroupComparisons /><Narratives /></>}
         {selected ? <EventCoverage key={selected} id={selected} /> : (
           <Panel title="Sources par groupe, 30 jours">
             {overview.isLoading && <Skeleton lines={5} />}

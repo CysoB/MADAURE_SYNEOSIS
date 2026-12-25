@@ -36,6 +36,27 @@ CATEGORIES: tuple[str, ...] = Category.__args__  # type: ignore[attr-defined]
 # Added in v4 -> what v3 would have answered (keeps benches comparable between versions).
 V3_PARENT = {"justice": "other", "accident": "other", "culture": "other"}
 
+# As the screens name them.
+LABELS = {
+    "political_violence": "Conflits et sécurité",
+    "protest": "Manifestation",
+    "diplomacy": "Diplomatie",
+    "domestic_politics": "Politique intérieure",
+    "defense": "Défense",
+    "justice": "Justice et criminalité",
+    "economy": "Économie et finance",
+    "energy": "Énergie",
+    "technology": "Technologie",
+    "cyber": "Cybersécurité",
+    "sport": "Sport",
+    "natural_disaster": "Catastrophe naturelle",
+    "health": "Santé",
+    "society": "Société et environnement",
+    "accident": "Accident",
+    "culture": "Culture et médias",
+    "other": "Autre",
+}
+
 DEFINITIONS = {
     "political_violence": "armed clash, attack, bombing or terrorism",
     "protest": "demonstration, strike, riot",

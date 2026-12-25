@@ -186,6 +186,16 @@ def mostly_arabic(text: str) -> bool:
 # --- PDF ------------------------------------------------------------------------------------
 
 
+_EAST_ASIAN = re.compile(r"[\u3000-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7a3\uff00-\uffef]")
+
+
+def _all_text(report: Report) -> str:
+    parts = [report.title, *report.method]
+    for block in report.blocks:
+        parts += [block.text, block.note, *block.headers, *(v for r in block.rows for v in r)]
+    return " ".join([*parts, *(reference_line(r) for r in report.references)])
+
+
 def to_pdf(report: Report) -> bytes:
     from fpdf import FPDF
     from fpdf.enums import XPos, YPos
@@ -202,15 +212,22 @@ def to_pdf(report: Report) -> bytes:
     pdf.add_font("dejavu", "", str(FONTS / "DejaVuSans.ttf"))
     pdf.add_font("dejavu", "B", str(FONTS / "DejaVuSans-Bold.ttf"))
     pdf.set_text_shaping(True)
+    # Chinese, Japanese and Korean fonts are heavy: loaded only when the text needs them.
+    if _EAST_ASIAN.search(_all_text(report)):
+        for name in ("NotoSansSC", "NotoSansKR"):
+            pdf.add_font(name.lower(), "", str(FONTS / f"{name}-Regular.ttf"))
+        pdf.set_fallback_fonts(["notosanssc", "notosanskr"], exact_match=False)
     pdf.set_margins(20, 18, 20)
     pdf.set_auto_page_break(True, 20)
     pdf.set_title(clean(report.title)[:250])
     pdf.set_author("SYNOESIS")
     pdf.add_page()
-    known = getattr(pdf.fonts["dejavu"], "cmap", {})
+    known: set[int] = set()
+    for font in pdf.fonts.values():
+        known.update(getattr(font, "cmap", {}))
 
     def shown(text: str) -> str:
-        """Characters the font lacks (Japanese, emoji) are named as missing, not boxed."""
+        """Characters no font has (emoji) are named as missing, not boxed."""
         out = "".join(c if c in "\n " or ord(c) in known else "\0" for c in clean(text))
         return re.sub(r"\0[\0\s]*", "[…] ", out).strip()
 

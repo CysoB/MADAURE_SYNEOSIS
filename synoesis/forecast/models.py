@@ -10,7 +10,11 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+import numpy as np
+from scipy.special import gammaln
+
 MAX_K = 2000
+_K = np.arange(MAX_K, dtype=float)
 
 
 @dataclass(frozen=True)
@@ -41,28 +45,25 @@ def _truncate(probs: list[float]) -> Pmf:
     return Pmf(tuple(p / total for p in probs))
 
 
+def _from_logs(logs: np.ndarray, mean: float) -> Pmf:
+    """Up to the count that leaves less than 0.05 % of the mass, and past the mean. Working
+    with logarithms keeps a mean of several hundred from vanishing."""
+    probs = np.exp(logs)
+    enough = np.flatnonzero((np.cumsum(probs) >= 0.9995) & (_K >= math.floor(mean)))
+    return _truncate(probs[: int(enough[0]) + 1 if len(enough) else MAX_K].tolist())
+
+
 def poisson(mean: float) -> Pmf:
     mean = max(mean, 1e-3)
-    probs, p, k, total = [], math.exp(-mean), 0, 0.0
-    while k < MAX_K and (k <= mean or total < 0.9995):
-        probs.append(p)
-        total += p
-        k += 1
-        p *= mean / k
-    return _truncate(probs)
+    return _from_logs(_K * math.log(mean) - mean - gammaln(_K + 1), mean)
 
 
 def negative_binomial(mean: float, size: float) -> Pmf:
     """NB with the given mean and dispersion `size` (variance = mean + mean²/size)."""
     mean, size = max(mean, 1e-3), max(size, 1e-3)
-    ratio = mean / (size + mean)
-    probs, p, k, total = [], math.exp(size * math.log(size / (size + mean))), 0, 0.0
-    while k < MAX_K and (k <= mean or total < 0.9995):
-        probs.append(p)
-        total += p
-        p *= (k + size) / (k + 1) * ratio
-        k += 1
-    return _truncate(probs)
+    shape = gammaln(_K + size) - gammaln(size) - gammaln(_K + 1)
+    logs = shape + size * math.log(size / (size + mean)) + _K * math.log(mean / (size + mean))
+    return _from_logs(logs, mean)
 
 
 def empirical(history: Sequence[int], weight: float = 0.97) -> Pmf:
@@ -129,8 +130,7 @@ def log_loss(p: float, outcome: int, eps: float = 1e-6) -> float:
 
 def crps(pmf: Pmf, observed: int) -> float:
     """Continuous ranked probability score of a count distribution (lower is better)."""
-    total, cdf = 0.0, 0.0
-    for k in range(max(len(pmf.probs), observed + 1)):
-        cdf += pmf.probs[k] if k < len(pmf.probs) else 0.0
-        total += (cdf - (1.0 if observed <= k else 0.0)) ** 2
-    return total
+    probs = np.zeros(max(len(pmf.probs), observed + 1))
+    probs[: len(pmf.probs)] = pmf.probs
+    reached = np.arange(len(probs)) >= observed
+    return float(((np.cumsum(probs) - reached) ** 2).sum())

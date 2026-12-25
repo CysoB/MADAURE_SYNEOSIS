@@ -951,7 +951,8 @@ class DailyBrief(Base):
 
 
 class ExternalForecast(Base):
-    """Forecast published by another system (VIEWS). Shown beside ours, never merged."""
+    """Monthly forecasts of the same event by VIEWS and by SYNOESIS (`provider`). Shown side by
+    side, never merged."""
 
     __tablename__ = "external_forecasts"
 
@@ -964,6 +965,7 @@ class ExternalForecast(Base):
     probability: Mapped[float | None] = mapped_column(Float)
     definition: Mapped[str] = mapped_column(Text)
     source_url: Mapped[str] = mapped_column(Text)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (

@@ -337,6 +337,10 @@ def recent_traces(
     return spans
 
 
+# Measures of the product kept in the same table, not runs of the bench.
+NOT_BENCH = ("forecast", "media-map")
+
+
 class EvalRunOut(BaseModel):
     id: str
     tag: str
@@ -371,7 +375,12 @@ def eval_runs(
     limit: int = Query(50, ge=1, le=500),
 ) -> list[EvalRunOut]:
     """Runs of the evaluation bench, most recent first."""
-    query = select(EvalRun).order_by(EvalRun.at.desc()).limit(limit)
+    query = (
+        select(EvalRun)
+        .where(EvalRun.suite.not_in(NOT_BENCH))
+        .order_by(EvalRun.at.desc())
+        .limit(limit)
+    )
     if tag:
         query = query.where(EvalRun.tag == tag)
     if suite:
@@ -401,6 +410,7 @@ def eval_comparison(
         last = func.max(EvalRun.at)
         rows = session.execute(
             select(EvalRun.tag, func.array_agg(EvalRun.suite.distinct()))
+            .where(EvalRun.suite.not_in(NOT_BENCH))
             .group_by(EvalRun.tag)
             .order_by(last.desc())
         ).all()

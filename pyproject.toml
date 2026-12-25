@@ -47,6 +47,16 @@ dependencies = [
     "python-docx>=1.1",
     "fpdf2>=2.8",
     "uharfbuzz>=0.40",
+    "ctranslate2>=4.5",
+    "jieba>=0.42",
+    "fugashi>=1.4",
+    "unidic-lite>=1.0",
+    "kiwipiepy>=0.20",
+    "snowballstemmer>=2.2,<4",
+    "lightgbm>=4.5",
+    "scipy>=1.13",
+    "onnxruntime>=1.20",
+    "mcp>=2,<3",
 ]
 
 [project.optional-dependencies]

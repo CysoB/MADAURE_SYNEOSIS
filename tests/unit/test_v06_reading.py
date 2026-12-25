@@ -97,3 +97,29 @@ def test_translation_routes():
         ("opus-mt-en-fr", "en", "fr"),
     ]
     assert mt.route("fr", "fr") is None and mt.route("tlh", "fr") is None
+
+
+def test_a_caption_or_a_general_remark_is_not_a_claim() -> None:
+    from synoesis.enrich.extractive import states_something, trigger
+
+    assert not states_something("مستشفى العريش العام في مصر، 11 فبراير 2026 (Getty)", "health")
+    assert not states_something("L'économie attire des investissements depuis 2024.", "economy")
+    assert states_something("Les exportations gagnent 12 %.", "economy")
+    assert states_something("Les exportations progressent", "economy", headline=True)
+    # Seoul is written like "floods"; "court terme" is not a court; an online attack is not a raid.
+    assert (trigger("احتجاجات في سيول") or ("",))[0] == "protest"
+    assert trigger("Des échanges à court terme entre voisins") is None
+    assert (trigger("هجوم إلكتروني على الوزارة") or ("",))[0] == "cyber"
+
+
+def test_pdf_writes_chinese_japanese_and_korean() -> None:
+    from datetime import UTC, datetime
+
+    from synoesis.export.document import Report, to_pdf
+
+    report = Report("习近平会见 · 日本の首相 · 한국 대통령", "Note", datetime(2026, 12, 25, tzinfo=UTC))
+    report.add("text", "台灣總統府表示 et le texte français avec العربية")
+    data = to_pdf(report)
+    assert data.startswith(b"%PDF") and b"NotoSansSC" in data and b"NotoSansKR" in data
+    plain = Report("Titre", "Note", datetime(2026, 12, 25, tzinfo=UTC))
+    assert b"NotoSans" not in to_pdf(plain)

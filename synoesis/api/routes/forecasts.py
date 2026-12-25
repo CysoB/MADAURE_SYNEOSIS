@@ -14,7 +14,7 @@ from synoesis.agents.foresight import forecast_pmf, forecast_threshold, kind_sha
 from synoesis.analysis.estimative import term
 from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
-from synoesis.core.models import ExternalForecast, Forecast, ForecastQuestion
+from synoesis.core.models import EvalRun, ExternalForecast, Forecast, ForecastQuestion
 from synoesis.core.storage import MinioObjectStore
 from synoesis.forecast.external import PROVIDER, now_month, views_resolutions
 
@@ -260,3 +260,145 @@ def reliability_diagram(model: str | None = None) -> list[ReliabilityPoint]:
                         )
                     )
     return points
+
+
+class MonthlyForecast(BaseModel):
+    month: date
+    probability: float | None
+    term: str | None
+    expected: float | None
+    interval: list[float] | None
+    model: str | None
+
+
+class MonthlyScore(BaseModel):
+    """Forecasts whose month is over and covered by UCDP."""
+
+    resolved: int
+    brier: float | None
+    crps: float | None
+
+
+class BacktestCell(BaseModel):
+    horizon: int
+    n: int
+    base_rate: float
+    coverage_90: float | None
+    issued: bool
+    scores: dict[str, dict[str, float]]
+
+
+class MonthlyCountry(BaseModel):
+    country_code: str
+    synoesis: list[MonthlyForecast]
+    views: list[MonthlyForecast]
+    synoesis_score: MonthlyScore
+    views_score: MonthlyScore
+    backtest: list[BacktestCell]
+
+
+class ReliabilityBin(BaseModel):
+    horizon: int
+    predicted: float
+    observed: float
+    n: int
+
+
+class MonthlyReport(BaseModel):
+    definition: str
+    run: str | None
+    scored_from: int | None
+    shape_finder: str | None
+    overall: dict[str, dict[str, float]]
+    countries: list[MonthlyCountry]
+    reliability: list[ReliabilityBin]
+
+
+def _month(row: ExternalForecast) -> MonthlyForecast:
+    detail = row.detail or {}
+    return MonthlyForecast(
+        month=row.target_month, probability=row.probability, expected=row.expected_fatalities,
+        term=None if row.probability is None else term(row.probability),
+        interval=detail.get("interval"), model=detail.get("model"),
+    )  # fmt: skip
+
+
+def _mean_scores(rows: list[dict[str, Any]]) -> MonthlyScore:
+    def mean(name: str) -> float | None:
+        values = [r[name] for r in rows if r.get(name) is not None]
+        return round(sum(values) / len(values), 4) if values else None
+
+    return MonthlyScore(resolved=len(rows), brier=mean("brier"), crps=mean("crps"))
+
+
+def _bins(pairs: dict[str, list[list[float]]], count: int = 10) -> list[ReliabilityBin]:
+    out = []
+    for horizon, rows in sorted(pairs.items()):
+        ordered = sorted(rows)
+        size = max(1, len(ordered) // count)
+        for start in range(0, len(ordered), size):
+            part = ordered[start : start + size]
+            if len(part) < size / 2 and out:
+                continue
+            out.append(
+                ReliabilityBin(
+                    horizon=int(horizon), n=len(part),
+                    predicted=round(sum(p for p, _ in part) / len(part), 4),
+                    observed=round(sum(y for _, y in part) / len(part), 4),
+                )
+            )  # fmt: skip
+    return out
+
+
+@router.get("/monthly")
+def monthly_forecasts() -> MonthlyReport:
+    """At least 25 deaths in the month: SYNOESIS and VIEWS on the same question, their scores
+    once the month is known, and the chronological backtest of ours."""
+    from synoesis.forecast.monthly import DEFINITION
+    from synoesis.forecast.monthly import PROVIDER as OURS
+
+    store = MinioObjectStore(get_settings())
+    with session_scope(readonly=True) as session:
+        run = session.scalars(
+            select(EvalRun).where(EvalRun.suite == "forecast").order_by(EvalRun.at.desc()).limit(1)
+        ).first()
+        metrics: dict[str, Any] = run.metrics if run else {}
+        latest: dict[tuple[str, str, date], ExternalForecast] = {}
+        for row in session.scalars(
+            select(ExternalForecast)
+            .where(ExternalForecast.target_month >= now_month())
+            .order_by(ExternalForecast.run_id)
+        ):
+            latest[(row.provider, row.country_code, row.target_month)] = row
+        codes = sorted({code for _, code, _ in latest} | set(metrics.get("countries", {})))
+        countries = []
+        for code in codes:
+            shown = {
+                who: [_month(r) for (p, c, _), r in sorted(latest.items()) if (p, c) == (who, code)]
+                for who in (OURS, PROVIDER)
+            }
+            issued_h = {
+                (r.detail or {}).get("horizon")
+                for (p, c, _), r in latest.items()
+                if (p, c) == (OURS, code) and (r.detail or {}).get("model") != "climatology"
+            }
+            countries.append(
+                MonthlyCountry(
+                    country_code=code, synoesis=shown[OURS], views=shown[PROVIDER],
+                    synoesis_score=_mean_scores(views_resolutions(session, store, code, OURS)),
+                    views_score=_mean_scores(views_resolutions(session, store, code)),
+                    backtest=[
+                        BacktestCell(
+                            horizon=int(h), n=cell["n"], base_rate=cell["base_rate"],
+                            coverage_90=cell["coverage_90"], scores=cell["scores"],
+                            issued=int(h) in issued_h,
+                        )
+                        for h, cell in sorted(metrics.get("countries", {}).get(code, {}).items())
+                    ],
+                )
+            )  # fmt: skip
+    return MonthlyReport(
+        definition=DEFINITION, run=metrics.get("run"), scored_from=metrics.get("scored_from"),
+        shape_finder=metrics.get("shape_finder"), overall=metrics.get("overall", {}),
+        countries=countries, reliability=_bins(metrics.get("reliability", {})),
+    )  # fmt: skip

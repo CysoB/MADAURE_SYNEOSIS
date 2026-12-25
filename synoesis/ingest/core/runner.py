@@ -264,7 +264,11 @@ def _update_status(session: Session, row: Source, degraded: bool) -> None:
     """Any non-retired source failing repeatedly becomes `degraded` (previous status kept
     in fetch_state); it gets its status back once its primary channel works again."""
     state = dict(row.fetch_state or {})
-    if degraded and row.status not in (SourceStatus.degraded, SourceStatus.retired):
+    if degraded and row.status not in (
+        SourceStatus.degraded,
+        SourceStatus.retired,
+        SourceStatus.paused,
+    ):
         row.fetch_state = {**state, "status_before_degraded": row.status}
         row.status = SourceStatus.degraded
         session.add(
@@ -311,7 +315,7 @@ def _record_failure(session: Session, source_id: str, exc: Exception, degrade_af
 
 
 def runnable_sources(session: Session, source_id: str | None = None) -> list[SourceConfig]:
-    query = select(Source).where(Source.status != SourceStatus.retired)
+    query = select(Source).where(Source.status.not_in((SourceStatus.retired, SourceStatus.paused)))
     if source_id:
         query = query.where(Source.id == source_id)
     configs = []

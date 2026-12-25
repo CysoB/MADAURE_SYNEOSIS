@@ -3,6 +3,7 @@ the status changes when a person clicks, never here."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -107,3 +108,74 @@ def proposals(session: Session, now: datetime | None = None) -> list[Proposal]:
 def _by_source(session: Session, query: Any) -> dict[str, tuple[int, int]]:
     rows = session.execute(query.group_by(Document.source_id)).all()
     return {row[0]: (row[1], row[2]) for row in rows}
+
+
+KEEP_PER_GROUP = 3
+
+
+@dataclass(frozen=True)
+class PauseProposal:
+    source_id: str
+    name: str
+    country: str | None
+    documents: int
+    claims: int
+    reason: str
+
+
+def redundant(
+    rows: Sequence[tuple[str, str, str, int, int]], keep: int = KEEP_PER_GROUP
+) -> dict[str, str]:
+    """{source: reason}. `rows`: (id, name, group, documents, claims). In a group (country and
+    owner type), the sources that bring the least once `keep` better ones are there. A Telegram
+    channel of an outlet already followed by its feed repeats it whatever its volume."""
+    out = {}
+    listed = {r[0] for r in rows}
+    groups: dict[str, list[tuple[str, str, str, int, int]]] = {}
+    for row in rows:
+        twin = row[0].removeprefix("tg-")
+        if twin != row[0] and twin in listed:
+            out[row[0]] = f"même éditeur que {twin}, déjà suivi par son flux"
+            continue
+        groups.setdefault(row[2], []).append(row)
+    for members in groups.values():
+        ranked = sorted(members, key=lambda r: (-r[4], -r[3], r[0]))
+        better = ", ".join(r[1] for r in ranked[:keep])
+        for row in ranked[keep:]:
+            out[row[0]] = (
+                f"{row[4]} affirmation(s) et {row[3]} document(s) ; le même groupe garde {better}"
+            )
+    return out
+
+
+def pauses(session: Session, language: str = "ar") -> list[PauseProposal]:
+    """Sources of one language that could be paused. Proposed only: nothing changes here."""
+    documents = _by_source(
+        session, select(Document.source_id, func.count(), func.count(Document.duplicate_of))
+    )
+    claims = _by_source(
+        session,
+        select(Document.source_id, func.count(Claim.id), func.count(Claim.event_id)).join(
+            Claim, Claim.document_id == Document.id
+        ),
+    )
+    sources = {
+        s.id: s
+        for s in session.scalars(
+            select(Source).where(
+                Source.language == language, Source.status.not_in(("retired", "paused"))
+            )
+        )
+    }
+    found = redundant(
+        [
+            (s.id, s.name, f"{s.country}:{s.ownership}", documents.get(s.id, (0, 0))[0],
+             claims.get(s.id, (0, 0))[0])
+            for s in sources.values()
+        ]
+    )  # fmt: skip
+    return [
+        PauseProposal(i, sources[i].name, sources[i].country, documents.get(i, (0, 0))[0],
+                      claims.get(i, (0, 0))[0], reason)
+        for i, reason in sorted(found.items())
+    ]  # fmt: skip
