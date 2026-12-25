@@ -276,34 +276,28 @@ def classify_llm_command(limit: int = typer.Option(0, help="0 uses classify_max_
 
 @app.command("translate-missing")
 def translate_missing_command(
-    limit: int = typer.Option(15, help="Maximum new translations"),
-    lang: str = typer.Option("fr"),
+    minutes: float = typer.Option(20.0, help="Stop after this many minutes"),
 ) -> None:
-    """Translate documents that have no cached translation. Cached rows are skipped."""
+    """Queue the documents never translated, then run the local translation queue."""
     from sqlalchemy import select
 
-    from synoesis.analysis.translate import cached_translation, ensure_translation
     from synoesis.core.db import session_scope
     from synoesis.core.models import Document
-    from synoesis.llm.budgets import BudgetExceeded
-    from synoesis.llm.provider import LLMError
+    from synoesis.enrich.runner import run_translations
+    from synoesis.llm.queue import BACKLOG, enqueue_tasks
+    from synoesis.processing.mt import route
 
-    settings = get_settings()
-    done = skipped = errors = 0
     with session_scope() as session:
-        for document in session.scalars(select(Document).order_by(Document.collected_at.desc())):
-            if cached_translation(document, lang) is not None:
-                skipped += 1
-                continue
-            if done >= limit:
-                break
-            try:
-                ensure_translation(session, document, settings, lang)
-            except (LLMError, BudgetExceeded):
-                errors += 1
-                break
-            done += 1
-    console.print({"translated": done, "skipped": skipped, "errors": errors})
+        rows = session.execute(select(Document.id, Document.language, Document.meta)).tuples()
+        missing = [
+            str(doc_id)
+            for doc_id, language, meta in rows
+            if "version" not in (((meta or {}).get("translations") or {}).get("fr") or {})
+            and route(language, "fr")
+        ]
+        enqueue_tasks(session, "translate", missing, BACKLOG)
+    console.print({"queued": len(missing)})
+    console.print(run_translations(get_settings(), minutes * 60))
 
 
 @app.command("reclassify-lexical")

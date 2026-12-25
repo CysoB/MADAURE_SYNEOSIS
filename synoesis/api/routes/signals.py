@@ -104,16 +104,19 @@ def list_connectors() -> list[ConnectorOut]:
 
 
 @router.get("/map/signals")
-def map_signals(zoom: float = Query(2.0, ge=0, le=22)) -> dict[str, Any]:
+def map_signals(
+    zoom: float = Query(2.0, ge=0, le=22), hours: int = Query(6, ge=1, le=48)
+) -> dict[str, Any]:
+    """Last position and trail of each craft over the last `hours`."""
     features: list[dict[str, Any]] = []
     with session_scope(readonly=True) as session:
-        cutoff = datetime.now(UTC) - timedelta(hours=6)
+        cutoff = datetime.now(UTC) - timedelta(hours=hours)
         raw = session.scalars(
             select(Signal)
             .where(Signal.raw.is_(True), Signal.ts >= cutoff, Signal.geom.is_not(None))
-            .order_by(Signal.ts.asc())
-            .limit(8000)
-        ).all()
+            .order_by(Signal.ts.desc())
+            .limit(20_000)
+        ).all()[::-1]
         grouped: dict[tuple[str, str], list[Signal]] = defaultdict(list)
         latest_by_source: dict[str, datetime] = {}
         for row in raw:
@@ -149,7 +152,7 @@ def map_signals(zoom: float = Query(2.0, ge=0, le=22)) -> dict[str, Any]:
             level, reason = importance_for(source, attrs)
             label = _craft_label(source, ident, attrs)
             layer = "aircraft" if source == "opensky" else "ship"
-            path = _track_path(rows)
+            path, times = _track_path(rows)
             if not path:
                 continue
             current = path[-1]
@@ -181,6 +184,7 @@ def map_signals(zoom: float = Query(2.0, ge=0, le=22)) -> dict[str, Any]:
                         "id": ident,
                         "layer": layer,
                         "path": path,
+                        "times": times,
                         "level": level,
                         "reason": reason,
                         "label": label,
@@ -283,18 +287,21 @@ def _craft_label(source: str, ident: str, attrs: dict[str, Any]) -> str:
     return name or ident
 
 
-def _track_path(rows: list[Signal]) -> list[list[float]]:
+def _track_path(rows: list[Signal]) -> tuple[list[list[float]], list[int]]:
+    """Observed positions and their times (Unix seconds), without the immobile ones."""
     path: list[list[float]] = []
+    times: list[int] = []
     for row in rows:
         if row.geom is None:
             continue
         point = to_shape(row.geom)
         coord = [round(float(point.x), 4), round(float(point.y), 4)]
         if path and abs(path[-1][0] - coord[0]) < 0.015 and abs(path[-1][1] - coord[1]) < 0.015:
-            path[-1] = coord
+            path[-1], times[-1] = coord, int(row.ts.timestamp())
             continue
         path.append(coord)
-    return path[-8:]
+        times.append(int(row.ts.timestamp()))
+    return path[-48:], times[-48:]
 
 
 def _choke_point(name: str) -> list[float]:

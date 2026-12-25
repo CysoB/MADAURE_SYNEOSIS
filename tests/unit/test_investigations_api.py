@@ -76,18 +76,17 @@ def test_stream_replays_steps_in_order_then_done(
     assert kinds == ["route", "plan", "worker.start", "worker.end", "verdicts", "answer", "done"]
 
 
-def test_running_investigation_without_worker_becomes_interrupted(
+def test_running_investigation_without_worker_goes_back_to_the_queue(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     row = SimpleNamespace(status="running")
-    executed: list[Any] = []
 
     class FakeSession:
         def get(self, model: Any, key: Any) -> Any:
             return row
 
-        def execute(self, stmt: Any) -> None:
-            executed.append(stmt)
+        def flush(self) -> None:
+            pass
 
         def expunge(self, obj: Any) -> None:
             pass
@@ -98,5 +97,5 @@ def test_running_investigation_without_worker_becomes_interrupted(
 
     monkeypatch.setattr(investigations, "session_scope", scope)
     monkeypatch.setattr(investigations.service, "is_active", lambda _id: False)
-    assert investigations._load(uuid.uuid4()).status == "interrupted"
-    assert executed
+    found = investigations._load(uuid.uuid4())
+    assert found.status == "queued" and found.queue_reason and found.not_before

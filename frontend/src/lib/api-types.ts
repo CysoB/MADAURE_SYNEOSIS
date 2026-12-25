@@ -1018,6 +1018,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/translations/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lookup Translations
+         * @description Translations already made of the given texts, in the same order. Nothing is computed.
+         */
+        post: operations["lookup_translations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/documents/{document_id}/translate": {
         parameters: {
             query?: never;
@@ -1027,7 +1047,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Translate Document */
+        /**
+         * Translate Document
+         * @description Title and lead, or the whole text held by the base, by the local models.
+         */
         post: operations["translate_document"];
         delete?: never;
         options?: never;
@@ -1309,6 +1332,27 @@ export interface paths {
         };
         /** Search */
         get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search/passages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Passages
+         * @description Passages of articles, whatever their language: the index also holds the translations.
+         *     Sources on probation are included, since nothing here is presented as established.
+         */
+        get: operations["search_passages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2389,6 +2433,14 @@ export interface components {
             text_b: string;
             /** Score */
             score: number;
+            /** Kind */
+            kind?: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Version A */
+            version_a?: string | null;
+            /** Version B */
+            version_b?: string | null;
         };
         /**
          * CountryComparison
@@ -3620,6 +3672,17 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** LookupIn */
+        LookupIn: {
+            /** Texts */
+            texts: string[];
+            /**
+             * Lang
+             * @default fr
+             * @enum {string}
+             */
+            lang: "fr" | "en";
+        };
         /** ManualRequest */
         ManualRequest: {
             /**
@@ -3882,6 +3945,40 @@ export interface components {
             /** Offset */
             offset: number;
         };
+        /** ParagraphOut */
+        ParagraphOut: {
+            /** Original */
+            original: string;
+            /** Text */
+            text: string | null;
+            /** Status */
+            status: string;
+            /** Missing */
+            missing: string[];
+        };
+        /** PassageOut */
+        PassageOut: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Document Id */
+            document_id: string;
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+            /** Url */
+            url: string;
+            /** Source Id */
+            source_id: string;
+            /** Language */
+            language: string;
+            /** Countries */
+            countries: string[];
+            /** Published At */
+            published_at: string | null;
+            /** Social */
+            social: boolean;
+        };
         /** ProbationProposal */
         ProbationProposal: {
             /** Source Id */
@@ -4127,6 +4224,19 @@ export interface components {
             invalid_chunk_ids: string[];
             /** Reason */
             reason: string;
+        };
+        /** RenderingOut */
+        RenderingOut: {
+            /** Text */
+            text: string;
+            /** Model */
+            model: string;
+            /** Version */
+            version: string;
+            /** Status */
+            status: string;
+            /** Missing */
+            missing: string[];
         };
         /** Resolution */
         Resolution: {
@@ -4571,6 +4681,19 @@ export interface components {
             original_language: string | null;
             /** Translated */
             translated: boolean;
+            /** Model */
+            model?: string | null;
+            /** Version */
+            version?: string | null;
+            /**
+             * Status
+             * @default ok
+             */
+            status: string;
+            /** Missing */
+            missing?: string[];
+            /** Paragraphs */
+            paragraphs?: components["schemas"]["ParagraphOut"][];
         };
         /**
          * UnusualZone
@@ -6650,10 +6773,44 @@ export interface operations {
             };
         };
     };
+    lookup_translations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LookupIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": (components["schemas"]["RenderingOut"] | null)[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     translate_document: {
         parameters: {
             query?: {
                 lang?: string;
+                full?: boolean;
             };
             header?: never;
             path: {
@@ -7177,6 +7334,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_passages: {
+        parameters: {
+            query: {
+                q: string;
+                language?: string[] | null;
+                country?: string[] | null;
+                include_social?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PassageOut"][];
                 };
             };
             /** @description Validation Error */

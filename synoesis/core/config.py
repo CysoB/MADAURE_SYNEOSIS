@@ -271,7 +271,10 @@ class Settings(BaseSettings):
     newsletter_stale_days: int = 14
 
     # --- Physical signals (R10) -------------------------------------------------------------
-    signals_raw_retention_days: int = 7
+    # Positions of aircraft and ships: enough for a trail, never a history of movements.
+    signals_raw_retention_hours: int = Field(default=48, ge=1, le=48)
+    signals_raw_step_minutes: int = 10  # one position per craft and step, past the first hour
+    signals_raw_max_rows: int = 200_000
     opensky_client_id: str = ""
     opensky_client_secret: SecretStr = SecretStr("")
     opensky_token_url: str = (

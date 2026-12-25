@@ -5,19 +5,20 @@ from __future__ import annotations
 import re
 import uuid
 from collections import defaultdict
+from dataclasses import asdict
 from datetime import UTC, datetime
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from synoesis.analysis.reading import stance_of, tone_of
-from synoesis.analysis.translate import ensure_translation
+from synoesis.analysis.translate import NotCovered, ensure_translation
 from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import Claim, Document, Entity, Event, FactionHypothesis, Relation, Source
-from synoesis.llm.budgets import BudgetExceeded
-from synoesis.llm.provider import LLMError
+from synoesis.processing.translation import lookup
 
 router = APIRouter(tags=["reading"])
 CORPUS_START = datetime(2026, 9, 1, tzinfo=UTC)
@@ -95,6 +96,26 @@ class FactionsOut(BaseModel):
     groups: list[FactionGroup]
 
 
+class ParagraphOut(BaseModel):
+    original: str
+    text: str | None
+    status: str
+    missing: list[str]
+
+
+class LookupIn(BaseModel):
+    texts: list[str] = Field(max_length=300)
+    lang: Literal["fr", "en"] = "fr"
+
+
+class RenderingOut(BaseModel):
+    text: str
+    model: str
+    version: str
+    status: str
+    missing: list[str]
+
+
 class TranslationOut(BaseModel):
     language: str
     title: str
@@ -102,11 +123,11 @@ class TranslationOut(BaseModel):
     original_title: str
     original_language: str | None
     translated: bool
-
-
-class _Rendered(BaseModel):
-    title: str = Field(max_length=400)
-    summary: str = Field(max_length=1200)
+    model: str | None = None
+    version: str | None = None
+    status: str = "ok"
+    missing: list[str] = Field(default_factory=list)
+    paragraphs: list[ParagraphOut] = Field(default_factory=list)
 
 
 def _key(value: str) -> uuid.UUID:
@@ -292,24 +313,33 @@ def factions(limit: int = Query(8, ge=1, le=20)) -> FactionsOut:
     )
 
 
+@router.post("/translations/lookup")
+def lookup_translations(body: LookupIn) -> list[RenderingOut | None]:
+    """Translations already made of the given texts, in the same order. Nothing is computed."""
+    with session_scope(readonly=True) as session:
+        found = lookup(session, body.texts, body.lang)
+        return [RenderingOut(**asdict(found[t])) if t in found else None for t in body.texts]
+
+
 @router.post("/documents/{document_id}/translate")
 def translate_document(
-    document_id: str, lang: str = Query("fr", pattern="^(fr|en)$")
+    document_id: str, lang: str = Query("fr", pattern="^(fr|en)$"), full: bool = False
 ) -> TranslationOut:
+    """Title and lead, or the whole text held by the base, by the local models."""
     key = _key(document_id)
     with session_scope() as session:
         doc = session.get(Document, key)
         if doc is None:
             raise HTTPException(404, "unknown document")
         try:
-            rendered = ensure_translation(session, doc, get_settings(), lang)
-        except (LLMError, BudgetExceeded) as exc:
-            raise HTTPException(503, "translation unavailable") from exc
+            found = ensure_translation(session, doc, get_settings(), lang, full)
+        except NotCovered as exc:
+            raise HTTPException(422, f"langue non couverte par les modèles locaux : {exc}") from exc
+        shown = ("title", "summary", "translated", "model", "version", "status", "missing")
         return TranslationOut(
             language=lang,
-            title=rendered["title"],
-            summary=rendered["summary"],
             original_title=doc.title,
             original_language=doc.language,
-            translated=bool(rendered["translated"]),
+            paragraphs=[ParagraphOut(**p) for p in found.get("paragraphs", [])],
+            **{k: found[k] for k in shown if k in found},
         )

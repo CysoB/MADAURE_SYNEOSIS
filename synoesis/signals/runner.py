@@ -394,5 +394,10 @@ def run_cycle(
         cfg.kind: run_signal(cfg, settings, store) for cfg in configs
     }
     with session_scope() as session:
-        stats["purged_raw"] = purge_raw(session, settings.signals_raw_retention_days)
+        stats["purged_raw"] = purge_raw(
+            session,
+            settings.signals_raw_retention_hours,
+            settings.signals_raw_step_minutes,
+            settings.signals_raw_max_rows,
+        )
     return stats

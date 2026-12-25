@@ -21,10 +21,10 @@ HANGUL = re.compile(r"[\uac00-\ud7af]")
 CYRILLIC = re.compile(r"[\u0400-\u04ff]")
 # Characters that exist in only one of the two Chinese scripts, among the most frequent.
 _TRADITIONAL = set(
-    "國會長時說對們從來後與這東車電話開關發學實際產業務經濟團體總統選舉軍戰機場華臺灣"
+    "國會長時說對們從來後與這東車電話開關發學實際產業務經濟團體總統選舉軍戰機場華臺灣區議員門圖為藝創應閉聯條約歲難題顯點調驗種類讓護認還過進運邊動員報導權黨"
 )
 _SIMPLIFIED = set(
-    "国会长时说对们从来后与这东车电话开关发学实际产业务经济团体总统选举军战机场华台湾"
+    "国会长时说对们从来后与这东车电话开关发学实际产业务经济团体总统选举军战机场华台湾区议员门图为艺创应闭联条约岁难题显点调验种类让护认还过进运边动员报导权党"
 )
 _ONLY_T, _ONLY_S = _TRADITIONAL - _SIMPLIFIED, _SIMPLIFIED - _TRADITIONAL
 

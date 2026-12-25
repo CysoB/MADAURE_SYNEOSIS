@@ -183,3 +183,43 @@ def search(
         hits.append(hit)
     hits.sort(key=lambda hit: hit.score or 0, reverse=True)
     return SearchOut(query=q, semantic=semantic, hits=hits[: limit * 2])
+
+
+class PassageOut(BaseModel):
+    chunk_id: str
+    document_id: str
+    title: str
+    text: str
+    url: str
+    source_id: str
+    language: str
+    countries: list[str]
+    published_at: datetime | None
+    social: bool  # a post is never evidence
+
+
+@router.get("/search/passages")
+def search_passages(
+    q: str = Query(min_length=2, max_length=300),
+    language: list[str] | None = Query(None, max_length=20),
+    country: list[str] | None = Query(None, max_length=20),
+    include_social: bool = False,
+    limit: int = Query(20, ge=1, le=50),
+) -> list[PassageOut]:
+    """Passages of articles, whatever their language: the index also holds the translations.
+    Sources on probation are included, since nothing here is presented as established."""
+    filters = SearchFilters(
+        languages=language or [],
+        countries=[c.upper() for c in country or []],
+        include_probation=True,
+        include_social=include_social,
+    )
+    found = get_qa_service().agent.retriever.retrieve(q, filters, limit)
+    return [
+        PassageOut(
+            chunk_id=c.chunk_id, document_id=c.document_id, title=c.title, text=c.text, url=c.url,
+            source_id=c.source_id, language=c.language, countries=c.countries,
+            published_at=c.published_at, social=c.social,
+        )
+        for c in found
+    ]  # fmt: skip

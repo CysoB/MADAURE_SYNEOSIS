@@ -13,6 +13,7 @@ import {
   Radar,
   GitCompare,
   Newspaper,
+  Search,
   Settings2,
   Shield,
 } from "lucide-react";
@@ -21,6 +22,7 @@ export const NAV_EN: Record<(typeof NAV)[number]["href"], string> = {
   "/": "Command Center",
   "/dashboard": "Dashboard",
   "/map": "Map and timeline",
+  "/search": "Search",
   "/events": "Events",
   "/graph": "Graph",
   "/hypergraph": "Hypergraph",
@@ -41,6 +43,7 @@ export const NAV = [
   { href: "/", label: "Command Center", icon: LayoutDashboard, key: "1" },
   { href: "/dashboard", label: "Tableau de bord", icon: LayoutDashboard, key: "" },
   { href: "/map", label: "Carte et chronologie", icon: Globe2, key: "2" },
+  { href: "/search", label: "Recherche", icon: Search, key: "" },
   { href: "/events", label: "Événements", icon: ListTree, key: "3" },
   { href: "/graph", label: "Graphe", icon: Network, key: "4" },
   { href: "/hypergraph", label: "Hypergraphe", icon: Hexagon, key: "" },

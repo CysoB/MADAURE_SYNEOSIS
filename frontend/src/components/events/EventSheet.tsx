@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { OriginBadge, SideBySide, Translated, TranslationToggle } from "@/components/translation/Translated";
 import { CategoryBadge, ConfirmationBadge, EpistemicBadge } from "@/components/ui/badges";
 import { ThreeDates } from "@/components/ui/dates";
 import { Badge, Button, Empty, ExternalLink } from "@/components/ui/primitives";
@@ -44,7 +45,6 @@ const TONE: Record<string, string> = {
 };
 
 export function EventSheet({ id, onClose }: { id: string; onClose: () => void }) {
-  const locale = useUi((s) => s.locale);
   const { data: ev, isLoading, error } = useQuery({
     queryKey: ["event", id],
     queryFn: () => unwrap(api.GET("/events/{event_id}", { params: { path: { event_id: id } } })),
@@ -77,7 +77,8 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
               )}
             </div>
           )}
-          <h2 className="text-sm leading-snug font-medium">{ev?.title ?? "Chargement…"}</h2>
+          <h2 className="text-sm leading-snug font-medium">{ev ? <Translated text={ev.title} /> : "Chargement…"}</h2>
+          <TranslationToggle />
         </div>
         <Button tone="ghost" onClick={onClose} aria-label="Fermer la fiche">
           <X className="size-4" />
@@ -118,11 +119,12 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
                 <ul className="space-y-1">
                   {group.documents.map((d) => (
                     <li key={d.id} className="text-xs">
-                      <ExternalLink href={d.url}>{d.title}</ExternalLink>
-                      <TranslationLine documentId={d.id} language={d.language} locale={locale} />
+                      <OriginBadge language={d.language} />{" "}
+                      <ExternalLink href={d.url}><Translated text={d.title} language={d.language} mark /></ExternalLink>
                       <span className="ml-1 font-mono text-[10px] text-faint">
                         {d.source_name} · {d.reliability} · {formatUtc(d.published_at)}
                       </span>
+                      <SideBySide documentId={d.id} language={d.language} />
                     </li>
                   ))}
                 </ul>
@@ -135,9 +137,19 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
               <h3 className="text-[11px] tracking-wide text-red uppercase">Contradictions</h3>
               {ev.contradictions.map((c) => (
                 <div key={`${c.claim_a_id}-${c.claim_b_id}`} className="rounded-lg border border-red/40 bg-red/5 p-2 text-xs">
-                  <p>« {c.text_a} »</p>
-                  <p className="my-1 font-mono text-[10px] text-red">contredit (score {c.score.toFixed(2)})</p>
-                  <p>« {c.text_b} »</p>
+                  <p className="mb-1 text-[11px] text-red">{DISPUTE[c.kind ?? ""] ?? "Affirmations opposées"}{c.reason ? ` · ${c.reason}` : ""}</p>
+                  {([[c.claim_a_id, c.text_a, c.version_a], [c.claim_b_id, c.text_b, c.version_b]] as const).map(([claimId, text, version]) => {
+                    const claim = ev.claims.find((x) => x.id === claimId);
+                    return (
+                      <div key={claimId} className="mt-1 border-l border-red/40 pl-2">
+                        <Translated text={text} language={claim?.language} />
+                        <p className="text-[10px] text-faint">
+                          {claim ? <ExternalLink href={claim.url}>{claim.source_id}</ExternalLink> : "source retirée"}
+                          {version && version !== text ? ` · dit : ${version}` : ""}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               ))}
             </section>
@@ -209,7 +221,7 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
                       {c.source_id} · {formatUtc(c.published_at)}
                     </span>
                   </div>
-                  <p className="text-xs" data-testid="claim-text">{c.text}</p>
+                  <p className="text-xs" data-testid="claim-text"><OriginBadge language={c.language} /> <Translated text={c.text} language={c.language} mark /></p>
                   {c.quote && (
                     <blockquote className="mt-1 border-l border-line-strong pl-2 text-[11px] text-muted">
                       « {c.quote} » — <ExternalLink href={c.url}>source</ExternalLink>
@@ -236,6 +248,11 @@ export function EventSheet({ id, onClose }: { id: string; onClose: () => void })
     </aside>
   );
 }
+
+const DISPUTE: Record<string, string> = {
+  number: "Bilans différents", date: "Dates différentes", place: "Lieux différents", role: "Rôles inversés",
+  negation: "L'une affirme, l'autre nie", opposite: "Sens opposés", statement: "Affirmations opposées",
+};
 
 const CATEGORY_STATUS: Record<string, string> = {
   validated: "catégorie validée",
@@ -269,37 +286,5 @@ function CategoryDecision({ id, current, status }: { id: string; current: string
       </select>
       <Button disabled={decide.isPending || choice === current} onClick={() => decide.mutate(choice)}>Corriger la catégorie</Button>
     </div>
-  );
-}
-
-function TranslationLine({ documentId, language, locale }: { documentId: string; language: string | null; locale: "fr" | "en" }) {
-  const client = useQueryClient();
-  const [shown, setShown] = useState<{ title: string; summary: string } | null>(null);
-  const same = (language ?? "").toLowerCase().startsWith(locale);
-  const translate = useMutation({
-    mutationFn: async () => {
-      const response = await fetch(`${API_BASE}/documents/${documentId}/translate?lang=${locale}`, { method: "POST" });
-      if (!response.ok) throw new Error(String(response.status));
-      return response.json() as Promise<{ title: string; summary: string; translated: boolean }>;
-    },
-    onSuccess: (data) => {
-      setShown({ title: data.title, summary: data.summary });
-      void client.invalidateQueries({ queryKey: ["event"] });
-    },
-  });
-  if (same) return null;
-  return (
-    <span className="mt-0.5 block">
-      <button type="button" className="text-[10px] text-cyan" onClick={() => translate.mutate()} disabled={translate.isPending}>
-        {translate.isPending ? "Traduction…" : `Traduire en ${locale === "fr" ? "français" : "anglais"}`}
-      </button>
-      {shown && (
-        <span className="mt-0.5 block text-[11px] text-muted">
-          {shown.title}
-          {shown.summary ? ` — ${shown.summary}` : ""}
-        </span>
-      )}
-      {translate.isError && <span className="block text-[10px] text-amber">Traduction indisponible. Le titre original est conservé.</span>}
-    </span>
   );
 }

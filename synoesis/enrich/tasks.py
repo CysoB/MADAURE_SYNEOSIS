@@ -39,7 +39,7 @@ from synoesis.enrich.priority import priority_reason
 from synoesis.enrich.records import record_category
 from synoesis.llm.budgets import Budget
 from synoesis.llm.provider import InvalidOutput, LLMProvider
-from synoesis.llm.queue import NEW, QueuedTask, enqueue_tasks
+from synoesis.llm.queue import BACKLOG, NEW, QueuedTask, enqueue_tasks
 from synoesis.processing.injection import RegexDetector
 from synoesis.processing.mt import base, pieces, route
 from synoesis.processing.translation import Rendering, TranslationService, lookup
@@ -96,9 +96,9 @@ def attach_document(
             classify_events(
                 session, list(events.values()), enricher.cfg, enricher.s.embedder, ask_model
             )
-        if claims and enricher.cfg.translate_on_ingest and route(document.language, "fr"):
-            # Local, so it costs no quota: the claims are translated with their document.
-            enqueue_tasks(session, "translate", [str(doc_id)], NEW)
+        if enricher.cfg.translate_on_ingest and route(document.language, "fr"):
+            # Local, so it costs no quota. A document with claims goes before the others.
+            enqueue_tasks(session, "translate", [str(doc_id)], NEW if claims else BACKLOG)
 
 
 def rules_step(
@@ -291,7 +291,7 @@ def translate_handler(
                         continue
                     for lang, found in (("fr", french), ("en", english)):
                         if title in found:
-                            _store_document(document, lang, found[title], found.get(lead))
+                            store_document(document, lang, found[title], found.get(lead))
                     # The search index carries the translation beside the original.
                     enqueue(session, "document", str(doc_id), DOCUMENT_INDEXED)
                     finished.append(task.id)
@@ -300,9 +300,7 @@ def translate_handler(
     return handle
 
 
-def _store_document(
-    document: Document, lang: str, title: Rendering, lead: Rendering | None
-) -> None:
+def store_document(document: Document, lang: str, title: Rendering, lead: Rendering | None) -> None:
     states = [r.status for r in (title, lead) if r]
     # Instructions hidden from the filter by another language are looked for here as well.
     text = f"{title.text}\n{lead.text if lead else ''}"

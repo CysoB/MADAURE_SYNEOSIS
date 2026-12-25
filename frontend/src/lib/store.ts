@@ -8,12 +8,14 @@ type UiState = {
   sidebarCollapsed: boolean;
   live: boolean;
   locale: Locale;
+  translated: boolean; // read in the interface language, or in the original
   setQuestionOpen: (open: boolean) => void;
   toggleQuestion: () => void;
   setPaletteOpen: (open: boolean) => void;
   toggleSidebar: () => void;
   setLive: (live: boolean) => void;
   setLocale: (locale: Locale) => void;
+  setTranslated: (translated: boolean) => void;
 };
 
 export const useUi = create<UiState>((set) => ({
@@ -22,6 +24,8 @@ export const useUi = create<UiState>((set) => ({
   sidebarCollapsed: false,
   live: false,
   locale: "fr",
+  translated: true,
+  setTranslated: (translated) => set({ translated }),
   setQuestionOpen: (questionOpen) => set({ questionOpen }),
   toggleQuestion: () => set((s) => ({ questionOpen: !s.questionOpen })),
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),

@@ -12,6 +12,7 @@ import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
+from synoesis.core.geo_scripts import countries_in
 from synoesis.processing.arabic import LETTERS, has_arabic, normalize_arabic
 
 # ISO2 | lat | lon | aliases (comma separated, EN, FR, JA)
@@ -379,6 +380,8 @@ def detect_countries(text: str, limit: int = 5) -> list[str]:
         for match in pattern.finditer(folded):
             iso2 = _place(match.group(0))
             counts[iso2] = counts.get(iso2, 0) + 1
+    for iso2, n in countries_in(text).items():  # the same mention may be read by both
+        counts[iso2] = max(counts.get(iso2, 0), n)
     return sorted(counts, key=lambda k: -counts[k])[:limit]
 
 

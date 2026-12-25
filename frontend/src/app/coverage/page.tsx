@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 
 import { SheetEditor } from "@/components/sources/SheetEditor";
+import { languageName, SideBySide as FullText, Translated, TranslationToggle } from "@/components/translation/Translated";
 import { Badge, Empty, ExternalLink, Panel, type Tone } from "@/components/ui/primitives";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { type Schemas, api, unwrap } from "@/lib/api";
@@ -67,8 +68,9 @@ function SideBySide({ data }: { data: Report }) {
             >
               {data.articles.map((a) => <option key={a.document_id} value={a.document_id}>{a.source_name} : {a.title.slice(0, 60)}</option>)}
             </select>
-            <h3 dir="auto" className="font-medium"><ExternalLink href={article.url}>{article.title}</ExternalLink></h3>
-            <p className="text-[11px] text-muted">{article.source_name} · {group(article.group).label} · {article.language ?? "langue inconnue"} · {formatUtc(article.published_at)}</p>
+            <h3 dir="auto" className="font-medium"><ExternalLink href={article.url}><Translated text={article.title} language={article.language} mark /></ExternalLink></h3>
+            <p className="text-[11px] text-muted">{article.source_name} · {group(article.group).label} · {languageName(article.language)} · {formatUtc(article.published_at)}</p>
+            <FullText documentId={article.document_id} language={article.language} />
             <p dir="auto" className="text-xs text-muted">{article.excerpt}</p>
             {article.headline_note && <p className="text-xs"><span className="text-muted">Titre : </span>{article.headline_note}</p>}
             <p className="text-xs"><span className="text-muted">Rapporte : </span>{(article.facts ?? []).map((n) => `F${n}`).join(", ") || "aucune affirmation extraite"}</p>
@@ -94,7 +96,8 @@ function EventCoverage({ id }: { id: string }) {
   return (
     <div className="space-y-3">
       <header>
-        <h2 className="text-lg" dir="auto">{data.title}</h2>
+        <h2 className="text-lg" dir="auto"><Translated text={data.title} /></h2>
+        <TranslationToggle />
         <p className="text-xs text-muted">{data.documents} documents, {data.sources.length} sources · <Link href={`/events?event=${id}`} className="text-cyan hover:underline">fiche de l&apos;événement</Link></p>
       </header>
       <Panel title="Qui en parle">
@@ -116,7 +119,7 @@ function EventCoverage({ id }: { id: string }) {
             <li key={f.id} className="flex gap-2 px-3 py-2 text-sm">
               <span className="w-8 shrink-0 font-mono text-xs text-muted">F{f.id}</span>
               <span className="min-w-0">
-                <span dir="auto">{f.text}</span>
+                <Translated text={f.text} />
                 <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
                   <Badge tone={KIND[f.kind]?.tone}>{KIND[f.kind]?.label ?? f.kind}</Badge>{f.sources.join(", ")}
                 </span>
@@ -129,8 +132,9 @@ function EventCoverage({ id }: { id: string }) {
             <h3 className="text-xs font-medium text-red">Contradictions</h3>
             {data.conflicts.map((c, i) => (
               <div key={i} className="grid gap-2 rounded border border-red/40 p-2 md:grid-cols-2">
-                <p dir="auto">{c.left_text}<span className="block text-[11px] text-muted">{c.left_source}</span></p>
-                <p dir="auto">{c.right_text}<span className="block text-[11px] text-muted">{c.right_source}</span></p>
+                {c.reason && <p className="text-[11px] text-red md:col-span-2">{c.reason}</p>}
+                <p dir="auto"><Translated text={c.left_text} /><span className="block text-[11px] text-muted">{c.left_source}</span></p>
+                <p dir="auto"><Translated text={c.right_text} /><span className="block text-[11px] text-muted">{c.right_source}</span></p>
               </div>
             ))}
           </div>
@@ -191,6 +195,7 @@ function EventCoverage({ id }: { id: string }) {
 
 function CoverageView() {
   const selected = useSearchParams().get("event");
+  const [language, setLanguage] = useState("");
   const overview = useQuery({ queryKey: ["coverage-overview"], queryFn: () => unwrap(api.GET("/coverage")) });
   const data = overview.data;
   return (
@@ -199,14 +204,19 @@ function CoverageView() {
         <p className="rounded border border-amber/40 bg-amber/5 px-3 py-2 text-xs" role="note" data-testid="coverage-note">
           {data?.note ?? "Ces mesures décrivent la couverture d'un événement, pas l'orientation d'un média."}
         </p>
-        <Panel title="Événements les plus couverts">
+        <Panel title="Événements les plus couverts" actions={
+          <select aria-label="Langue d'origine" value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded border border-line bg-raised px-1 py-0.5 text-[11px]">
+            <option value="">toutes les langues</option>
+            {[...new Set(data?.events.flatMap((e) => e.languages) ?? [])].sort().map((code) => <option key={code} value={code}>{languageName(code)}</option>)}
+          </select>
+        }>
           {overview.isLoading && <Skeleton lines={6} />}
           {data?.events.length === 0 && <Empty>Aucun événement couvert par plusieurs sources.</Empty>}
           <ul className="p-1.5">
-            {data?.events.map((e) => (
+            {data?.events.filter((e) => !language || e.languages.includes(language)).map((e) => (
               <li key={e.id}>
                 <Link href={`/coverage?event=${e.id}`} aria-current={selected === e.id ? "page" : undefined} className={`block rounded px-2 py-1.5 text-xs hover:bg-raised ${selected === e.id ? "bg-raised text-cyan" : ""}`}>
-                  <span className="line-clamp-2" dir="auto">{e.title}</span>
+                  <span className="line-clamp-2" dir="auto"><Translated text={e.title} /></span>
                   <span className="text-[11px] text-muted">{category(e.category).label} · {e.sources} sources, {e.documents} docs · {e.languages.join(", ")}</span>
                 </Link>
               </li>

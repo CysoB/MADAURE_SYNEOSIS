@@ -145,3 +145,26 @@ def test_a_queued_investigation_waits_for_its_time(
         assert service.launch_due() == created and launched == [created]
     finally:
         service._active.discard(created)
+
+
+def test_positions_are_thinned_then_dropped(integration_settings: Settings) -> None:
+    from synoesis.core.models import Signal
+    from synoesis.signals.store import add_signal, purge_raw
+
+    now = datetime.now(UTC)
+    ages = [50 * 60, 130, 129, 128, 5, 4]  # minutes: too old, three in one step, two recent
+    with session_scope() as session:
+        base = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=3)
+        for n, age in enumerate(ages):
+            ts = (
+                now - timedelta(minutes=age)
+                if age < 60 or age > 1000
+                else base + timedelta(minutes=n)
+            )
+            add_signal(session, source="opensky", signal_type="position", zone="z", ts=ts, value=1,
+                       raw=True, attributes={"icao24": "abc"}, lon=1.0, lat=1.0)  # fmt: skip
+        session.flush()
+        assert purge_raw(session, 48, 10, 1000) == 3
+        assert purge_raw(session, 48, 10, 2) == 1  # the cap removes the oldest
+        assert len(session.scalars(select(Signal).where(Signal.zone == "z")).all()) == 2
+        session.rollback()

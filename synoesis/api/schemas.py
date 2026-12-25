@@ -173,6 +173,11 @@ class ContradictionOut(BaseModel):
     text_a: str
     text_b: str
     score: float
+    # What they disagree on, with the two versions as written in the sources.
+    kind: str | None = None
+    reason: str | None = None
+    version_a: str | None = None
+    version_b: str | None = None
 
 
 class EventUpdateOut(BaseModel):

@@ -110,9 +110,10 @@ class WeaviateSearcher:
         if filters.countries:
             clauses.append(Filter.by_property("countries").contains_any(filters.countries))
         if filters.languages:
+            wanted = set(filters.languages) | ({"zh-hant"} if "zh" in filters.languages else set())
             clauses.append(
                 Filter.any_of(
-                    [Filter.by_property("language").equal(lang) for lang in filters.languages]
+                    [Filter.by_property("language").equal(lang) for lang in sorted(wanted)]
                 )
             )
         return Filter.all_of(clauses)

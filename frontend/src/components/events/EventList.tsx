@@ -3,6 +3,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useRef } from "react";
 
+import { Translated } from "@/components/translation/Translated";
 import { CategoryBadge, ConfirmationBadge } from "@/components/ui/badges";
 import { Empty } from "@/components/ui/primitives";
 import type { EventOut } from "@/lib/api";
@@ -42,7 +43,7 @@ export function EventList({ events, selected, onSelect }: {
             >
               <span className="flex items-center gap-2">
                 {isFresh(ev.created_at) && <span className="live-dot" aria-label="moins d'une heure" />}
-                <span className="line-clamp-1 text-sm">{ev.title}</span>
+                <span className="line-clamp-1 text-sm"><Translated text={ev.title} /></span>
               </span>
               <span className="flex items-center gap-2">
                 <CategoryBadge value={ev.category} />

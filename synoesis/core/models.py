@@ -776,7 +776,7 @@ class Alert(Base):
 
 
 class Signal(Base):
-    """Physical-signal time series (raw positions kept 7 days, aggregates kept)."""
+    """Physical-signal time series (raw positions kept 48 hours, aggregates kept)."""
 
     __tablename__ = "signals"
 

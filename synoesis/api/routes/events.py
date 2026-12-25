@@ -118,6 +118,10 @@ def get_event(event_id: str) -> EventDetail:
                 text_a=texts.get(str(c.claim_a_id), ""),
                 text_b=texts.get(str(c.claim_b_id), ""),
                 score=c.score,
+                kind=c.kind,
+                reason=(c.detail or {}).get("reason"),
+                version_a=(c.detail or {}).get("a"),
+                version_b=(c.detail or {}).get("b"),
             )
             for c in session.scalars(select(Contradiction).where(Contradiction.event_id == key))
         ]

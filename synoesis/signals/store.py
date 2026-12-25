@@ -76,10 +76,33 @@ def drop_vs_baseline(current: float, baseline: float, threshold: float = 0.4) ->
     return drop if drop >= threshold else None
 
 
-def purge_raw(session: Session, days: int) -> int:
-    cutoff = datetime.now(UTC) - timedelta(days=days)
-    result = session.execute(delete(Signal).where(Signal.raw.is_(True), Signal.ts < cutoff))
-    return int(getattr(result, "rowcount", 0) or 0)
+def purge_raw(session: Session, hours: int, step_minutes: int, max_rows: int) -> int:
+    """Old positions go, recent ones are thinned to one per craft and step, and the whole
+    never exceeds `max_rows`: the oldest leave first. Aggregates are not touched."""
+    now = datetime.now(UTC)
+    raw = Signal.raw.is_(True)
+    ident = func.coalesce(Signal.attributes["icao24"].astext, Signal.attributes["mmsi"].astext)
+    step = func.floor(func.extract("epoch", Signal.ts) / (step_minutes * 60))
+    rank = func.row_number().over(
+        partition_by=(Signal.source, ident, step), order_by=Signal.ts.desc()
+    )
+    ranked = (
+        select(Signal.id, rank.label("rank"))
+        .where(raw, ident.is_not(None), Signal.ts < now - timedelta(hours=1))
+        .subquery()
+    )
+    oldest = select(Signal.id).where(raw).order_by(Signal.ts.desc()).offset(max_rows)
+    removed = 0
+    for condition in (
+        Signal.ts < now - timedelta(hours=hours),
+        Signal.id.in_(select(ranked.c.id).where(ranked.c.rank > 1)),
+        Signal.id.in_(oldest),
+    ):
+        result = session.execute(
+            delete(Signal).where(raw, condition).execution_options(synchronize_session=False)
+        )
+        removed += int(getattr(result, "rowcount", 0) or 0)
+    return removed
 
 
 def latest_value(session: Session, source: str, signal_type: str, zone: str) -> float | None:

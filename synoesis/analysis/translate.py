@@ -1,67 +1,77 @@
-"""Translate a title and summary beside the original. The stored title is never replaced.
+"""Translation of a document beside its original, by the local models only.
 
-French and English are the interface languages. Japanese, Chinese and Korean sources are
-detected from `document.language` and translated into the requested interface language.
-A cached entry for the same language is reused.
+The original is the reference: it is never replaced, and citations keep pointing to it.
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+import threading
+from typing import Any
+
 from sqlalchemy.orm import Session
 
 from synoesis.core.config import Settings
 from synoesis.core.models import Document
-from synoesis.llm.budgets import Budget, BudgetExceeded
-from synoesis.llm.provider import LLMError, build_provider
-from synoesis.llm.usage import sql_recorder
+from synoesis.processing.mt import base, route
+from synoesis.processing.translation import Rendering, TranslationService
 
-_TARGETS = {"fr": "French", "en": "English"}
-
-
-class Rendered(BaseModel):
-    title: str = Field(max_length=400)
-    summary: str = Field(max_length=1200)
+MAX_PARAGRAPHS = 60
+_one_at_a_time = threading.Lock()
 
 
-def cached_translation(document: Document, lang: str) -> dict | None:
-    if (document.language or "").lower().startswith(lang):
-        return {
-            "title": document.title,
-            "summary": document.summary or "",
-            "translated": False,
-        }
+class NotCovered(ValueError):
+    """No local model translates this language."""
+
+
+def cached_translation(document: Document, lang: str) -> dict[str, Any] | None:
+    if base(document.language) == lang:
+        return {"title": document.title, "summary": document.summary or "", "translated": False}
     cached = ((document.meta or {}).get("translations") or {}).get(lang)
     if isinstance(cached, dict) and cached.get("title"):
-        return {
-            "title": str(cached["title"]),
-            "summary": str(cached.get("summary") or ""),
-            "translated": True,
-        }
+        return {**cached, "summary": str(cached.get("summary") or ""), "translated": True}
     return None
 
 
+def paragraphs(document: Document) -> list[str]:
+    """What the base holds of the text: whole or excerpt, as the rights of the source allow."""
+    return [c.text for c in document.chunks[:MAX_PARAGRAPHS] if c.text.strip()]
+
+
 def ensure_translation(
-    session: Session, document: Document, settings: Settings, lang: str = "fr"
-) -> dict:
-    from synoesis.enrich.tasks import store_translation
+    session: Session, document: Document, settings: Settings, lang: str = "fr", full: bool = False
+) -> dict[str, Any]:
+    from synoesis.enrich.tasks import lead_of, store_document
+    from synoesis.processing.embeddings import embedder_from_settings
 
     ready = cached_translation(document, lang)
-    if ready is not None:
+    if ready is not None and not (full and ready["translated"]):
         return ready
-    provider = build_provider(settings, sql_recorder())
-    budget = Budget(max_tokens=1500, max_calls=2, max_seconds=25)
-    result = provider.generate(
-        "Translate the news title and summary into the requested language. "
-        "Do not add facts. Keep names of people and places. Return only the translation.",
-        f"Language: {_TARGETS.get(lang, lang)}\nTitle: {document.title}\nSummary: {document.summary or ''}",
-        Rendered,
-        "light",
-        budget,
-        purpose="translate",
-    )
-    store_translation(document, lang, result.output.title, result.output.summary, result.model)
-    return {"title": result.output.title, "summary": result.output.summary, "translated": True}
+    if route(document.language, lang) is None:
+        raise NotCovered(document.language or "?")
+    lead = lead_of(document, settings.translate_sentences)
+    body = paragraphs(document) if full else []
+    # The models are loaded for this request and given back: a gigabyte is not kept idle.
+    with _one_at_a_time:
+        service = TranslationService(settings, embedder=embedder_from_settings(settings))
+        try:
+            found = service.translate(
+                session, [t for t in (document.title, lead, *body) if t], document.language, lang
+            )
+        finally:
+            service.close()
+    if ready is None:
+        store_document(document, lang, found[document.title], found.get(lead))
+        ready = cached_translation(document, lang)
+    assert ready is not None
+    if full:
+        ready = {**ready, "paragraphs": [_paragraph(t, found.get(t)) for t in body]}
+    return ready
 
 
-__all__ = ["BudgetExceeded", "LLMError", "cached_translation", "ensure_translation"]
+def _paragraph(original: str, found: Rendering | None) -> dict[str, Any]:
+    return {
+        "original": original,
+        "text": found.text if found else None,
+        "status": found.status if found else "missing",
+        "missing": found.missing if found else [],
+    }

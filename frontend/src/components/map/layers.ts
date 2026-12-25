@@ -38,6 +38,7 @@ export type SignalTrack = {
   id: string;
   layer: string;
   path: [number, number][];
+  times: number[]; // when each position was observed, in seconds
   level: string;
   reason: string;
   label: string;
@@ -66,13 +67,12 @@ export function trackColor(_id: string, level: string, flightType = ""): [number
 }
 
 /** Last few positions, stopping at a jump that is no longer the same flight leg. */
-function recentTrail(path: [number, number][]): [number, number][] {
-  const trail: [number, number][] = [path[path.length - 1]];
-  for (let i = path.length - 1; i > 0 && trail.length < 4; i--) {
-    if (distanceKm(path[i], path[i - 1]) > 160) break;
-    trail.push(path[i - 1]);
-  }
-  return trail.reverse();
+function recentTrail<T extends { path: [number, number][]; times: number[] }>(track: T): T {
+  const { path, times } = track;
+  let start = path.length - 1;
+  // A line is drawn between two positions only when the craft could have flown or sailed it.
+  while (start > 0 && times[start] - times[start - 1] <= 1800 && distanceKm(path[start], path[start - 1]) <= 500) start--;
+  return { ...track, path: path.slice(start), times: times.slice(start) };
 }
 
 function distanceKm(a: [number, number], b: [number, number]): number {
@@ -324,7 +324,7 @@ export function buildLayers(opts: {
     const points = signals.filter((f) => f.properties.layer === layerName);
     const trails = tracks
       .filter((t) => t.layer === layerName && t.path.length >= 2)
-      .map((t) => ({ ...t, path: recentTrail(t.path) }))
+      .map(recentTrail)
       .filter((t) => t.path.length >= 2);
     if (trails.length) {
       layers.push(
@@ -332,8 +332,8 @@ export function buildLayers(opts: {
           id: `${id}-tracks`,
           data: trails,
           getPath: (d) => d.path,
-          // Order of the observed positions: the feed gives no speed between them.
-          getTimestamps: (d) => d.path.map((_, i) => i / (d.path.length - 1)),
+          // Observed times, on the scale of each trail (0 = first position, 1 = last).
+          getTimestamps: (d) => d.times.map((t) => (t - d.times[0]) / Math.max(1, d.times[d.times.length - 1] - d.times[0])),
           currentTime: pulse || 1,
           trailLength: pulse ? 0.9 : 2,
           fadeTrail: true,

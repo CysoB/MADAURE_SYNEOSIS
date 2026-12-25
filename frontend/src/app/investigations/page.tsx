@@ -14,6 +14,7 @@ import { useAnalystContext } from "@/lib/context";
 import { readSse } from "@/lib/sse";
 
 type Step = { kind: string; at?: string; data?: Record<string, unknown> };
+import { formatUtc } from "@/lib/format";
 type Sentence = { text: string; status: "supported" | "unverified"; claims: number[] };
 
 const AGENTS: Record<string, string> = {
@@ -27,7 +28,7 @@ const AGENTS: Record<string, string> = {
   reporter: "Rédacteur",
 };
 const VERDICT: Record<string, string> = { supported: "vérifiée", partial: "partielle", weak: "preuve partielle", contradicted: "contredite", unsupported: "non soutenue" };
-const STATUS: Record<string, string> = { running: "en cours", pending: "en attente", done: "terminée", failed: "en échec", abstained: "abstention" };
+const STATUS: Record<string, string> = { running: "en cours", pending: "en attente", queued: "en file", done: "terminée", failed: "en échec", abstained: "abstention" };
 /** Pause between two steps when a finished investigation is replayed. */
 const REPLAY_MS = 350;
 
@@ -46,6 +47,9 @@ type Investigation = {
   status: string;
   faithfulness: number | null;
   tokens: number;
+  not_before?: string | null;
+  queue_reason?: string | null;
+  confidence_version?: string | null;
   created_at: string;
   steps?: Step[];
   assessment?: Schemas["Assessment"] | null;
@@ -80,7 +84,7 @@ function InvestigationsView() {
     enabled: !!selected,
     queryFn: () =>
       unwrap(api.GET("/investigations/{investigation_id}" as never, { params: { path: { investigation_id: selected } } } as never)) as Promise<Investigation>,
-    refetchInterval: (query) => (query.state.data?.status === "running" ? 2_000 : false),
+    refetchInterval: (query) => (query.state.data?.status === "running" ? 2_000 : query.state.data?.status === "queued" ? 15_000 : false),
   });
   const start = useMutation({
     mutationFn: async () => {
@@ -222,8 +226,19 @@ function InvestigationsView() {
                   <Badge tone="cyan">fidélité {(detail.data.faithfulness * 100).toFixed(0)} %</Badge>
                 )}
                 <Badge tone="muted">{detail.data.tokens} jetons</Badge>
+                {detail.data.status === "done" && (
+                  <Badge title="Version du calcul de confiance appliqué à ces affirmations">
+                    {detail.data.confidence_version ? `confiance calculée avec ${detail.data.confidence_version}` : "confiance calculée avec v0.4"}
+                  </Badge>
+                )}
               </div>
-              {playing || detail.data.status === "running" ? (
+              {detail.data.status === "queued" ? (
+                <p className="text-sm" role="status">
+                  {detail.data.queue_reason ?? "En attente de quota."}{" "}
+                  {detail.data.not_before && <>Début estimé : <span className="font-mono">{formatUtc(detail.data.not_before)}</span>. </>}
+                  Elle démarre seule, vous pouvez fermer la page.
+                </p>
+              ) : playing || detail.data.status === "running" ? (
                 <Skeleton lines={3} label="Réponse en cours" />
               ) : result?.sentences?.length ? (
                 <p className="text-sm leading-relaxed" dir="auto" data-testid="answer">

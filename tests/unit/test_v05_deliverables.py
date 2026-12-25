@@ -109,7 +109,7 @@ def test_opposite_statements_are_conflicts_not_the_same_fact() -> None:
     clusters = align(atoms, Nli())
     assert [len(c.atoms) for c in clusters] == [2, 1, 1]
     assert [kind_of(c, 2, 3) for c in clusters] == ["common", "group_only", "group_only"]
-    assert [(i, j) for i, j, _ in conflicts_between(clusters, Nli())] == [(0, 1)]
+    assert [(i, j) for i, j, *_ in conflicts_between(clusters, Nli())] == [(0, 1)]
 
 
 def test_vocabulary_is_relative_to_a_prior() -> None:
