@@ -817,6 +817,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Local Models
+         * @description Local models in use, their licence and the memory they add.
+         */
+        get: operations["local_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/connectors/disabled": {
         parameters: {
             query?: never;
@@ -3913,6 +3933,22 @@ export interface components {
             /** Note */
             note?: string | null;
         };
+        /** LocalModelOut */
+        LocalModelOut: {
+            /** Name */
+            name: string;
+            /** Use */
+            use: string;
+            /** Licence */
+            licence: string;
+            /**
+             * Memory Mb
+             * @description Null when it was not measured alone
+             */
+            memory_mb: number | null;
+            /** Note */
+            note: string;
+        };
         /** LookupIn */
         LookupIn: {
             /** Texts */
@@ -6880,6 +6916,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClassifierOut"];
+                };
+            };
+        };
+    };
+    local_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalModelOut"][];
                 };
             };
         };

@@ -8,7 +8,7 @@ from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import Entity, EvalRun, WeakSignal
 from synoesis.eval.metrics import SuiteResult, by_language, labels, rate
-from synoesis.eval.schemas import EntityPairItem, load_items
+from synoesis.eval.schemas import EntityPairItem, LanguageItem, load_items
 
 
 def run_entities(settings: Settings) -> SuiteResult:
@@ -79,3 +79,47 @@ def run_signals(settings: Settings) -> SuiteResult:
              "sorted": decided, "waiting": len(rows) - decided},
             decided, "rules",
         )  # fmt: skip
+
+
+def run_languages(settings: Settings) -> SuiteResult:
+    """The chain on headlines in the new languages: detection, then the category read on the
+    original and on its English translation. Tells which of the two a step should read."""
+    from synoesis.analysis.classifier import active_classifier
+    from synoesis.processing.embeddings import embedder_from_settings
+    from synoesis.processing.language import detect_language
+    from synoesis.processing.translation import lookup
+
+    items = load_items("languages", LanguageItem)
+    embedder = embedder_from_settings(settings)
+    detected = {i.id: float(detect_language(i.text, None) == i.language) for i in items}
+    with session_scope(readonly=True) as session:
+        classifier = active_classifier(session, embedder.model_name)
+        if classifier is None:
+            raise RuntimeError("no local classifier trained")
+        english = lookup(session, [i.text for i in items], "en")
+        known = {i.id: english[i.text].text for i in items if i.text in english}
+        guesses = classifier.predict([i.text for i in items], embedder)
+        translated = [i for i in items if i.id in known]
+        second = classifier.predict([known[i.id] for i in translated], embedder)
+    original = {i.id: float(p.category in i.accepted) for i, p in zip(items, guesses, strict=True)}
+    pivot = {i.id: float(p.category in i.accepted) for i, p in zip(translated, second, strict=True)}
+    return SuiteResult(
+        {
+            "detection": rate(int(sum(detected.values())), len(items)),
+            "category_original": rate(int(sum(original.values())), len(items)),
+            "category_translated": rate(int(sum(pivot.values())), len(translated)),
+            # Same headlines on both sides: the two figures above do not have the same items.
+            "category_original_same_items": rate(
+                int(sum(original[i.id] for i in translated)), len(translated)
+            ),
+            "translated_items": len(translated),
+            "by_language": {
+                "detection": by_language(items, lambda i: detected[i.id]),
+                "original": by_language(items, lambda i: original[i.id]),
+                "translated": by_language(translated, lambda i: pivot[i.id]),
+            },
+            **labels(items, original),
+        },
+        len(items),
+        classifier.version,
+    )

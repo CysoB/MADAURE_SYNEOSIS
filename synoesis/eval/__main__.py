@@ -1,4 +1,4 @@
-"""python -m synoesis.eval seed | run --suite all --tag v0.4 [--compare TAG] | compare | calibrate"""
+"""python -m synoesis.eval seed | run --suite all --tag T [--compare T] | compare | calibrate"""
 
 from __future__ import annotations
 

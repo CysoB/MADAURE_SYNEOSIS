@@ -62,10 +62,16 @@ _GENERIC = frozenset(
 _LATIN = re.compile(r"[A-Za-zÀ-ÿ]")
 
 
+# "Un suspect", "two soldiers": someone, but nobody in particular.
+_SOMEONE = re.compile(
+    r"(?i:un|une|des|deux|trois|quatre|plusieurs|a|an|two|three|several|some)\s+[^\W\d_A-ZÀ-Þ]"
+)
+
+
 def is_actor_name(text: str) -> bool:
     """False for a dataset, a common noun or a text written without any capital."""
     key = norm_name(text)
-    if key in DATASETS or key in _GENERIC:
+    if key in DATASETS or key in _GENERIC or _SOMEONE.match(text):
         return False
     return not _LATIN.search(text) or text.lower() != text
 

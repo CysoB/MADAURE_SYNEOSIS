@@ -3365,6 +3365,32 @@
         }
       }
     },
+    "/admin/models": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Local Models",
+        "description": "Local models in use, their licence and the memory they add.",
+        "operationId": "local_models",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocalModelOut"
+                  },
+                  "type": "array",
+                  "title": "Response Local Models"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/connectors/disabled": {
       "get": {
         "tags": [
@@ -12926,6 +12952,47 @@
           "window_to"
         ],
         "title": "LivingBrief"
+      },
+      "LocalModelOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "use": {
+            "type": "string",
+            "title": "Use"
+          },
+          "licence": {
+            "type": "string",
+            "title": "Licence"
+          },
+          "memory_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Mb",
+            "description": "Null when it was not measured alone"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "use",
+          "licence",
+          "memory_mb",
+          "note"
+        ],
+        "title": "LocalModelOut"
       },
       "LookupIn": {
         "properties": {

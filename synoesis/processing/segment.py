@@ -34,7 +34,8 @@ def script_language(text: str) -> str | None:
     kana, han, hangul = (len(p.findall(text)) for p in (KANA, HAN, HANGUL))
     if hangul > max(kana, han):
         return "ko"
-    if kana and kana * 8 >= han:  # a Chinese text quoting one Japanese word stays Chinese
+    # A Chinese text quoting one Japanese word stays Chinese; a headline has few kana.
+    if kana and (kana * 8 >= han or (kana >= 2 and len(text) < 120)):
         return "ja"
     if han >= 4 and han * 3 >= len(re.findall(r"[A-Za-z]", text)):
         traditional = sum(c in _ONLY_T for c in text)

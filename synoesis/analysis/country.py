@@ -19,6 +19,7 @@ from synoesis.agents.schemas import ClaimRating
 from synoesis.alerts.severity import severity_of
 from synoesis.analysis.admiralty import effective_reliability
 from synoesis.analysis.estimative import enforce_terms, term
+from synoesis.core.geo import country_fr
 from synoesis.core.models import (
     Claim,
     Document,
@@ -51,7 +52,7 @@ NAMES = {p[:2]: p[3:] for line in _NAMES.splitlines() for p in line.split("|")}
 
 
 def country_name(code: str) -> str:
-    return NAMES.get(code.upper(), code.upper())
+    return NAMES.get(code.upper()) or country_fr(code)
 
 
 class ProfileEvent(BaseModel):

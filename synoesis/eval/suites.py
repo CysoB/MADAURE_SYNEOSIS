@@ -18,7 +18,12 @@ from synoesis.agents.schemas import Intent
 from synoesis.agents.t2.protocol import Evidence, T2Claim
 from synoesis.core.config import Settings
 from synoesis.eval.deliverables import run_ach, run_coverage, run_export
-from synoesis.eval.foresight_suites import run_entities, run_forecast, run_signals
+from synoesis.eval.foresight_suites import (
+    run_entities,
+    run_forecast,
+    run_languages,
+    run_signals,
+)
 from synoesis.eval.metrics import (
     LANGUAGES,
     SuiteResult,
@@ -508,4 +513,5 @@ RUNNERS: dict[str, Callable[[Settings], SuiteResult]] = {
     "entities": run_entities,
     "forecast": run_forecast,
     "signals": run_signals,
+    "languages": run_languages,
 }

@@ -11,7 +11,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 DATASETS = Path(__file__).resolve().parent / "datasets"
-Language = Literal["fr", "ar", "en", "zh", "ja", "ko", "vi", "ru", "uk", "de", "es", "it", "pl"]
+Language = Literal[
+    "fr", "ar", "en", "zh", "zh-hant", "ja", "ko", "vi", "ru", "uk", "de", "es", "it", "pl"
+]
 
 
 class Item(BaseModel):
@@ -97,6 +99,13 @@ class EntityPairItem(Item):
     a_type: str = "organization"
     b_type: str = "organization"
     same: bool
+
+
+class LanguageItem(Item):
+    """A headline in one of the languages added in v0.6, with every category it accepts."""
+
+    text: str
+    accepted: list[str] = Field(min_length=1)
 
 
 class AchItem(Item):

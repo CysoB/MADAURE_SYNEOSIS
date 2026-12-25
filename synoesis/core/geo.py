@@ -396,3 +396,15 @@ def country_from_name(name: str | None) -> str | None:
 
 def centroid(iso2: str) -> tuple[float, float] | None:
     return CENTROIDS.get(iso2.upper())
+
+
+@lru_cache(maxsize=1)
+def _french() -> dict[str, str]:
+    text = Path(__file__).with_name("country_names_fr.txt").read_text(encoding="utf-8")
+    rows = (line.split("|") for line in text.splitlines() if line and not line.startswith("#"))
+    return {code: name for code, name in rows}
+
+
+def country_fr(code: str) -> str:
+    """French name of a country, or its code when unknown."""
+    return _french().get(code.upper(), code.upper())

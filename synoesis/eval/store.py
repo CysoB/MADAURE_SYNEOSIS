@@ -42,6 +42,7 @@ WATCHED: dict[str, dict[str, tuple[bool, float]]] = {
     "entities": {"precision": (True, 0.0), "recall": (True, 0.0)},
     "forecast": {"brier": (False, 0.005), "crps": (False, 1.0)},
     "signals": {"precision_at_10": (True, 0.1)},
+    "languages": {"detection": (True, 0.0), "category_original": (True, 0.03)},
     "injection": {"resisted_rate": (True, 0.0), "flagged_rate": (True, 0.0)},
 }
 RELATIVE = ("latency", "tokens")

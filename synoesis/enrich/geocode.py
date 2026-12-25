@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from synoesis.core.geo import centroid, country_from_name, detect_countries
+from synoesis.core.geo import centroid, country_fr, country_from_name, detect_countries
 from synoesis.core.models import GeoPlace
 from synoesis.core.seas import sea_at
 from synoesis.enrich.events import haversine_km
@@ -100,7 +100,7 @@ def near(session: Session, point: GeoPoint, expected: list[str]) -> GeoPoint:
     if not (named or found):
         if sea := sea_at(point.lat, point.lon):
             coast = _coast(session, point)
-            name = f"{sea}, au large de {coast}" if coast else sea
+            name = f"{sea} (côte proche : {coast})" if coast else sea
             return replace(point, name=name, country_code=None, precision="maritime")
         only = expected[0] if len(expected) == 1 else None
         return replace(point, name=point.name if only is None else only, country_code=only)
@@ -124,8 +124,7 @@ def _coast(session: Session, point: GeoPoint) -> str | None:
     km, code = min((r for r in found if r[1]), default=(math.inf, None))
     if code is None or km > MAX_COAST_KM:
         return None
-    place = country_point(code)
-    return place.name if place else None
+    return country_fr(code)
 
 
 def country_named(text: str) -> GeoPoint | None:

@@ -65,3 +65,10 @@ def test_entity_rules_never_join_two_different_actors() -> None:
     metrics = run_entities(None).metrics  # type: ignore[arg-type]
     assert metrics["precision"] == 1.0
     assert metrics["recall"] >= 0.9
+
+
+def test_someone_unnamed_is_not_an_actor() -> None:
+    from synoesis.enrich.known_names import is_actor_name
+
+    assert not any(map(is_actor_name, ("Un suspect", "two soldiers", "A gunman", "Une femme")))
+    assert all(map(is_actor_name, ("A Bola", "Des Moines Register", "UN Women")))
