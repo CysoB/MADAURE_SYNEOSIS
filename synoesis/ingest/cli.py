@@ -265,5 +265,26 @@ def reembed(batch_size: int = 64) -> None:
     console.print(f"projected {drain_outbox(settings)} outbox event(s) to Weaviate")
 
 
+@app.command()
+def reindex(language: str = typer.Option("", help="Only this language")) -> None:
+    """Write every document again in the search index, in place and by batches: the search
+    keeps answering meanwhile. For a change of the indexed fields, not of the vectors."""
+    from sqlalchemy import select
+
+    from synoesis.core.db import session_scope
+    from synoesis.core.models import Document
+    from synoesis.core.outbox import DOCUMENT_INDEXED, enqueue
+    from synoesis.projections.weaviate_sync import drain_outbox
+
+    with session_scope() as session:
+        query = select(Document.id)
+        if language:
+            query = query.where(Document.language == language)
+        ids = list(session.scalars(query))
+        for document_id in ids:
+            enqueue(session, "document", str(document_id), DOCUMENT_INDEXED, {"reason": "reindex"})
+    console.print(f"{len(ids)} document(s) queued, {drain_outbox(get_settings())} written")
+
+
 if __name__ == "__main__":
     app()

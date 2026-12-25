@@ -19,7 +19,7 @@ from synoesis.core.config import Settings
 from synoesis.core.metrics import OUTBOX_PROCESSED
 from synoesis.core.models import Chunk, Document, Source
 from synoesis.core.outbox import DOCUMENT_INDEXED, OutboxEvent, enqueue
-from synoesis.processing.arabic import search_text
+from synoesis.processing.segment import index_terms
 
 log = logging.getLogger(__name__)
 
@@ -86,6 +86,7 @@ class SqlChunkReader:
             base["published_at"] = document.published_at
         if document.event_time:
             base["event_time"] = document.event_time
+        translated = translated_text(document.meta or {})
         return [
             ChunkObject(
                 str(c.id),
@@ -93,7 +94,8 @@ class SqlChunkReader:
                 {
                     **base,
                     "text": c.text,
-                    SEARCH_FIELD: search_text(f"{document.title}\n{c.text}"),
+                    SEARCH_FIELD: index_terms(f"{document.title}\n{c.text}"),
+                    TRANSLATED_FIELD: translated,
                     "ordinal": c.ordinal,
                     "injection_suspected": document.injection_suspected or c.injection_suspected,
                 },
@@ -111,12 +113,27 @@ def all_indexable_chunk_ids(session: Session) -> dict[str, str]:
 
 # --- Weaviate side ----------------------------------------------------------------------
 
-# Normalized Arabic (empty for the other languages): BM25 then ignores spelling variants.
+# Words of the languages BM25 cannot split or inflect (Arabic, Chinese, Japanese, Korean,
+# Cyrillic); empty for the others.
 SEARCH_FIELD = "search_ar"
+# Title and first sentences in French and English: a question finds a text it cannot read.
+TRANSLATED_FIELD = "translated"
+
+
+def translated_text(meta: dict[str, Any]) -> str:
+    found = (meta.get("translations") or {}).values()
+    return "\n".join(
+        f"{t.get('title') or ''}\n{t.get('summary') or ''}".strip()
+        for t in found
+        if isinstance(t, dict) and t.get("status", "ok") == "ok"
+    )
+
+
 _TEXT = [
     ("text", Tokenization.WORD),
     ("title", Tokenization.WORD),
     (SEARCH_FIELD, Tokenization.WORD),
+    (TRANSLATED_FIELD, Tokenization.WORD),
 ]
 _KEYWORDS = [
     "document_id",
@@ -141,10 +158,12 @@ def connect_weaviate(settings: Settings) -> weaviate.WeaviateClient:
 def ensure_collection(client: weaviate.WeaviateClient, name: str) -> None:
     if client.collections.exists(name):
         collection = client.collections.get(name)
-        if SEARCH_FIELD not in {p.name for p in collection.config.get().properties}:
-            collection.config.add_property(
-                Property(name=SEARCH_FIELD, data_type=DataType.TEXT, tokenization=Tokenization.WORD)
-            )
+        known = {p.name for p in collection.config.get().properties}
+        for field in (SEARCH_FIELD, TRANSLATED_FIELD):
+            if field not in known:
+                collection.config.add_property(
+                    Property(name=field, data_type=DataType.TEXT, tokenization=Tokenization.WORD)
+                )
         return
     properties = [Property(name=n, data_type=DataType.TEXT, tokenization=t) for n, t in _TEXT]
     properties += [

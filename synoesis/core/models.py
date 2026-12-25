@@ -402,6 +402,10 @@ class Contradiction(Base):
     claim_a_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"))
     claim_b_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"))
     score: Mapped[float] = mapped_column(Float)
+    # number | date | place | role | negation | statement (sentence level, NLI)
+    kind: Mapped[str] = mapped_column(String(16), default="statement")
+    detector: Mapped[str] = mapped_column(String(32), default="nli")
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)  # both versions
     detected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -650,6 +654,11 @@ class Investigation(Base):
     assessment: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     # Evidence x hypotheses matrix; the analyst may edit its cells.
     ach: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    # status "queued": waits for the model quota, with the reason shown to the analyst.
+    not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    queue_reason: Mapped[str | None] = mapped_column(Text)
+    checkpoint: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # finished steps
+    confidence_version: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
@@ -1113,3 +1122,103 @@ class EventCoverage(Base):
     computed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+# --- v0.6: local translation, entity merges, weak signals, narratives, annotation ----------
+
+
+class Translation(Base):
+    """Cache of the local translation, one row per text and target language. The original
+    stays the reference; `to_check` means a fact of the original is missing here."""
+
+    __tablename__ = "translations"
+
+    text_sha256: Mapped[str] = mapped_column(String(64), primary_key=True)
+    target: Mapped[str] = mapped_column(String(8), primary_key=True)
+    source_language: Mapped[str] = mapped_column(String(16))
+    text: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(128))
+    version: Mapped[str] = mapped_column(String(16))
+    status: Mapped[str] = mapped_column(String(16))  # ok | to_check
+    missing: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class EntityMerge(Base):
+    """One merge and what it moved, so that it can be undone."""
+
+    __tablename__ = "entity_merges"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    kept_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
+    merged_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
+    actor: Mapped[str] = mapped_column(String(128))
+    reason: Mapped[str] = mapped_column(Text)
+    snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class WeakSignal(Base):
+    """Something new, sorted by the analyst. Never a fact nor an attribution."""
+
+    __tablename__ = "weak_signals"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    kind: Mapped[str] = mapped_column(String(24), index=True)
+    key: Mapped[str] = mapped_column(String(300), unique=True)
+    title: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    country_code: Mapped[str | None] = mapped_column(String(2))
+    score: Mapped[float] = mapped_column(Float, default=0.0)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    document_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    event_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(String(16), default="new", index=True)
+    note: Mapped[str | None] = mapped_column(Text)
+    watchlist_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("watchlists.id", ondelete="SET NULL")
+    )
+    scenario_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("scenarios.id", ondelete="SET NULL")
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Narrative(Base):
+    """Close statements repeated by several sources over a few days."""
+
+    __tablename__ = "narratives"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    key: Mapped[str] = mapped_column(String(64), unique=True)
+    title: Mapped[str] = mapped_column(Text)
+    title_model: Mapped[str | None] = mapped_column(String(128))  # None: words of a source
+    claim_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    document_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    event_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(UUID(as_uuid=True)), default=list)
+    sources: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    coordination: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    first_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Annotation(Base):
+    """History of the answers written in the bench datasets by a person."""
+
+    __tablename__ = "annotations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    queue: Mapped[str] = mapped_column(String(24), index=True)
+    item_id: Mapped[str] = mapped_column(String(128))
+    answer: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    previous: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    annotator: Mapped[str] = mapped_column(String(128))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

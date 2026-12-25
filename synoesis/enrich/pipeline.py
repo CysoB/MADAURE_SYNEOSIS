@@ -29,7 +29,6 @@ from synoesis.analysis.admiralty import grade_claims
 from synoesis.core.config import Settings
 from synoesis.core.models import (
     Claim,
-    Contradiction,
     Document,
     Entity,
     EpistemicStatus,
@@ -47,6 +46,7 @@ from synoesis.enrich.claims import (
     ValidClaim,
     extractor_of,
 )
+from synoesis.enrich.contradictions import detect
 from synoesis.enrich.events import (
     ClaimFeatures,
     EventFeatures,
@@ -54,6 +54,7 @@ from synoesis.enrich.events import (
     confirmation_level,
     related_score,
 )
+from synoesis.enrich.extractive import METHOD, EntitySpan, extract
 from synoesis.enrich.geocode import (
     PRECISION_RANK,
     Geocoder,
@@ -65,8 +66,14 @@ from synoesis.enrich.geocode import (
 from synoesis.enrich.linking import EntityLinker, LinkResult
 from synoesis.enrich.names import find_by_alias, find_by_transliteration
 from synoesis.enrich.ner import PLACE_LABELS, NerModel
-from synoesis.enrich.nli import ClaimText, NliModel, find_contradictions
-from synoesis.enrich.records import CATEGORY, RECORD, already_recorded, record_category
+from synoesis.enrich.nli import NliModel
+from synoesis.enrich.records import (
+    CATEGORY,
+    RECORD,
+    already_recorded,
+    record_category,
+    remove_claims,
+)
 from synoesis.enrich.text import context_window, norm_name
 from synoesis.graph.writer import Provenance, upsert_edge
 from synoesis.ingest.core.sheet import NOT_EVIDENCE_KINDS, SOCIAL_KINDS
@@ -77,7 +84,6 @@ from synoesis.processing.embeddings import Embedder
 log = logging.getLogger(__name__)
 STEP_VERSION = {"entities": "e1", "claims": "c1"}
 MAX_CHUNKS_FOR_CLAIMS = 3
-MAX_CONTRADICTION_PAIRS = 8
 
 
 def fingerprint(step: str, document: Document) -> str:
@@ -89,6 +95,12 @@ def step_done(session: Session, document: Document, step: str) -> bool:
     if row is None or row.fingerprint != fingerprint(step, document):
         return False
     return not refused_by_provider(row.detail)
+
+
+def read_by_rules(session: Session, document: Document) -> bool:
+    """Claims taken by the extractive method: a priority document may still go to the model."""
+    row = session.get(ProcessingStep, (document.id, "claims"))
+    return bool(row and (row.detail or {}).get("method") == METHOD)
 
 
 def refused_by_provider(detail: dict[str, Any] | None) -> bool:
@@ -107,10 +119,6 @@ def mark_step(session: Session, document: Document, step: str, **detail: Any) ->
             detail=detail,
         )
     )
-
-
-def _claim_text(claim: Claim) -> ClaimText:
-    return ClaimText(str(claim.id), str(claim.document_id), claim.quote or claim.text)
 
 
 def eligible(query: Select[tuple[Document]]) -> Select[tuple[Document]]:
@@ -360,6 +368,12 @@ class Enricher:
     def claim_chunks(self, document: Document) -> list[ChunkInput]:
         return [ChunkInput(str(c.id), c.text) for c in document.chunks[:MAX_CHUNKS_FOR_CLAIMS]]
 
+    def rule_claims(self, session: Session, document: Document) -> ExtractionResult:
+        """Claims quoted from the text, without any model. Needs the entities of the document."""
+        rows = session.scalars(select(Mention).where(Mention.document_id == document.id))
+        spans = [EntitySpan(str(m.chunk_id), m.text, m.label, m.start, m.end) for m in rows]
+        return extract(document.title, document.language, self.claim_chunks(document), spans)
+
     def enrich_claims(
         self,
         session: Session,
@@ -370,7 +384,10 @@ class Enricher:
     ) -> list[Claim]:
         """`extracted` comes from a batched call; without it the document is read alone."""
         self._entities.clear()
-        if step_done(session, document, "claims"):
+        again = read_by_rules(session, document) and not (
+            extracted is not None and extracted.model == METHOD
+        )
+        if step_done(session, document, "claims") and not again:
             return []
         record = record_category(session, document)
         if record or document.channel == "api":
@@ -391,7 +408,7 @@ class Enricher:
             valid, model = result.claims, result.model
         claims = self._store_claims(session, document, valid, model)
         stats.claims += len(claims)
-        mark_step(session, document, "claims", claims=len(claims))
+        mark_step(session, document, "claims", claims=len(claims), method=model)
         return claims
 
     def _structured_claim(self, document: Document, record: str | None) -> ValidClaim:
@@ -417,7 +434,8 @@ class Enricher:
     ) -> list[Claim]:
         if not valid:
             return []
-        session.execute(delete(Claim).where(Claim.document_id == document.id))
+        old = session.scalars(select(Claim).where(Claim.document_id == document.id)).all()
+        remove_claims(session, old)
         geocoder = self.s.geocoder(session)
         default_place = self._document_place(session, document)
         mentions = session.scalars(
@@ -425,8 +443,11 @@ class Enricher:
                 Mention.document_id == document.id, Mention.entity_id.is_not(None)
             )
         ).all()
+        # Without a model nothing is reworded: the sentence of the source is the claim.
         texts = [
-            " ".join(p for p in (v.claim.subject, v.claim.predicate, v.claim.object) if p)
+            v.claim.quote
+            if model == METHOD
+            else " ".join(p for p in (v.claim.subject, v.claim.predicate, v.claim.object) if p)
             for v in valid
         ]
         vectors = self.s.embedder.embed(texts)
@@ -464,8 +485,8 @@ class Enricher:
                 or sorted({m.entity_id for m in mentions if m.entity_id}, key=str)[:12],
                 embedding=vector,
                 model=model,
-                extractor="structured" if model in ("structured", RECORD) else extractor_of(model),
-                prompt_version=None if model in ("structured", RECORD) else PROMPT_VERSION,
+                extractor=extractor_of(model),
+                prompt_version=PROMPT_VERSION if extractor_of(model) == "llm" else None,
             )
             session.add(claim)
             claims.append(claim)
@@ -623,43 +644,9 @@ class Enricher:
 
     def _contradictions(self, session: Session, event: Event, claim: Claim) -> int:
         # Two catalogues give one earthquake two magnitudes: a measure, not a contradiction.
-        if self.s.nli is None or claim.model == RECORD:
+        if claim.model == RECORD:
             return 0
-        others = session.scalars(
-            select(Claim)
-            .where(Claim.event_id == event.id, Claim.document_id != claim.document_id)
-            .order_by(Claim.extracted_at.desc())
-            .limit(MAX_CONTRADICTION_PAIRS)
-        ).all()
-        pairs = find_contradictions(
-            self.s.nli,
-            _claim_text(claim),
-            [_claim_text(o) for o in others],
-            self.cfg.contradiction_threshold,
-        )
-        found = 0
-        for a, b, score in pairs:
-            a_id, b_id = uuid.UUID(a), uuid.UUID(b)
-            exists = session.scalar(
-                select(func.count())
-                .select_from(Contradiction)
-                .where(Contradiction.claim_a_id == a_id, Contradiction.claim_b_id == b_id)
-            )
-            if exists:
-                continue
-            session.add(
-                Contradiction(event_id=event.id, claim_a_id=a_id, claim_b_id=b_id, score=score)
-            )
-            session.add(
-                EventUpdate(
-                    event_id=event.id,
-                    kind="contradiction",
-                    detail={"claims": [a, b], "score": score},
-                )
-            )
-            event.contradiction_count = (event.contradiction_count or 0) + 1
-            found += 1
-        return found
+        return detect(session, event, claim, self.s.nli, self.cfg)
 
     def _edges(
         self,
@@ -802,26 +789,25 @@ def pending_records(session: Session) -> list[Document]:
     )
 
 
-def pending_claims(session: Session, limit: int, lookback_days: int) -> list[Document]:
-    """Languages take turns, so that a scarce quota never leaves one of them unread. Within
-    a language: recent first, then most reliable source first (grade A before F)."""
-    done = select(ProcessingStep.document_id).where(ProcessingStep.step == "claims")
-    since = datetime.now(UTC) - timedelta(days=lookback_days)
-    day = func.date(func.coalesce(Document.published_at, Document.collected_at))
-    turn = func.row_number().over(
-        partition_by=func.lower(func.left(func.coalesce(Document.language, ""), 2)),
-        order_by=(day.desc(), Source.reliability.asc(), Document.id),
+def pending_rules(session: Session, limit: int) -> list[Document]:
+    """Documents whose entities are known and that have no claim yet, or whose reading was
+    refused by a provider; every language, no age limit: this costs no quota."""
+    entities = select(ProcessingStep.document_id).where(ProcessingStep.step == "entities")
+    closed = select(ProcessingStep.document_id).where(
+        ProcessingStep.step == "claims",
+        func.coalesce(ProcessingStep.detail["rejected"].astext, "").not_like("groq:%"),
     )
     return list(
         session.scalars(
             eligible(select(Document))
             .join(Source, Source.id == Document.source_id)
             .where(
-                Document.id.not_in(done),
-                Document.collected_at >= since,
+                Document.id.in_(entities),
+                Document.id.not_in(closed),
+                Document.channel.not_in(("api", "bulk")),
                 Source.kind.not_in(CATEGORY),
             )
-            .order_by(turn, day.desc())
+            .order_by(func.coalesce(Document.published_at, Document.collected_at).desc())
             .limit(limit)
         )
     )

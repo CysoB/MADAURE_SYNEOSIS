@@ -65,7 +65,7 @@ class Settings(BaseSettings):
 
     # --- Processing --------------------------------------------------------------
     embedding_backend: Literal["sentence_transformers", "hashing"] = "sentence_transformers"
-    embedding_model: str = "BAAI/bge-m3"
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_batch_size: int = 16
     prompt_guard_enabled: bool = True
     prompt_guard_model: str = "meta-llama/Llama-Prompt-Guard-2-86M"
@@ -76,12 +76,19 @@ class Settings(BaseSettings):
     dedup_lookback_days: int = 14
 
     # --- Retrieval / QA ----------------------------------------------------------
+    # light: small multilingual cross-encoder (ONNX int8, under 150 MB); heavy: `rerank_model`,
+    # also chosen by RERANK_ENABLED=true (2 GB of memory); none: order of the hybrid search.
+    reranker: Literal["light", "heavy", "none"] = "light"
+    rerank_light_model: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+    rerank_k: int = 20
+    freshness_bonus: float = 0.2  # added to the score of a passage of today, halved in 30 days
     rerank_enabled: bool = False
     rerank_model: str = "BAAI/bge-reranker-v2-m3"
     retrieval_k: int = 24
     context_k: int = 8
     max_chunks_per_origin: int = 2
-    hybrid_alpha: float = 0.75
+    hybrid_alpha: float = 0.85  # share of the vectors, the rest goes to BM25
+    hybrid_alpha_by_language: dict[str, float] = {"fr": 0.65}  # language of the question
 
     # --- LLM ---------------------------------------------------------------------
     llm_provider: Literal["groq", "openai_compatible", "fake"] = "groq"
@@ -96,6 +103,8 @@ class Settings(BaseSettings):
     # Second free model of Groq: every model has its own daily quota, so a route that ends on
     # another model doubles what the platform can do in a day.
     llm_model_alt: str = "qwen/qwen3.8-27b"
+    # Passed the entry test for short texts only: 2000 tokens a minute. Empty: not used.
+    llm_model_short: str = "openai/gpt-oss-safeguard-20b"
     # Task -> models to try in order ("claims", "translate", "t2"...). Empty: `routes()`.
     llm_routes: dict[str, list[str]] = {}
     # Share of a model's daily requests a priority must leave untouched: 1 analyst, 2 briefs,
@@ -134,6 +143,8 @@ class Settings(BaseSettings):
     ner_dtype: Literal["float32", "bfloat16"] = "float32"
     nli_backend: Literal["transformers", "none"] = "transformers"
     nli_model: str = "MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7"
+    # Stricter where the model is weaker (nli_pairs suite): a language absent uses the default.
+    contradiction_thresholds: dict[str, float] = {"ar": 0.9, "zh": 0.9, "ko": 0.9}
     contradiction_threshold: float = 0.8
     wikidata_enabled: bool = True
     wikidata_min_interval_s: float = 1.0
@@ -182,6 +193,9 @@ class Settings(BaseSettings):
     t2_max_seconds: float = 240.0
     t2_worker_max_tokens: int = 16_000
     t2_max_workers: int = 4
+    # Requests one investigation is expected to need; without them it waits in the queue.
+    t2_expected_heavy_calls: int = 2
+    t2_expected_light_calls: int = 8
     # The verifier uses another model than the writer (independent critic).
     verifier_model_tier: Literal["light", "heavy"] = "light"
     t1_light_verification: bool = True
@@ -244,6 +258,12 @@ class Settings(BaseSettings):
     unusual_min_events: int = 3
 
     # --- Newsletters (Kill the Newsletter Atom feeds; URLs are semi-private) --------------
+    rules_docs_per_run: int = 300  # documents read by rules in one run (no quota)
+    translate_seconds: float = 240.0  # local translation: longest batch
+    translate_interval_s: int = 600
+    translate_threads: int = 6
+    translate_min_similarity: float = 0.45  # under it the meaning is taken as lost
+    translate_sentences: int = 5  # sentences translated at ingestion, after the title
     translate_on_ingest: bool = True
     translate_max_per_run: int = 15
     classify_max_calls: int = 20
@@ -269,16 +289,20 @@ class Settings(BaseSettings):
     portwatch_interval_s: float = 86400.0
 
     def routes(self) -> dict[str, list[str]]:
-        """Models of each task. The heavy one is kept for investigations and narratives."""
+        """Models of each task: those that passed its entry test (`synoesis.eval gate`). The
+        heavy one comes last where it is not the first choice."""
         light, alt, heavy = self.llm_model_light, self.llm_model_alt, self.llm_model_heavy
+        short = [self.llm_model_short] if self.llm_model_short else []
         return {
             "qa": [light, alt, heavy],
-            "claims": [light, alt],
-            "classify": [alt, light],
+            "claims": [light, alt, heavy],
+            "classify": [alt, light, heavy],
             "translate": [alt, light],
-            "brief": [alt, light],
+            "brief": [*short, alt, light, heavy],
+            "narrative": [*short, alt, light],
             "foresight": [heavy, alt],
-            "t2": [light, alt],
+            "t2": [light, alt, heavy],
+            "t2.verifier": [light, alt, heavy],
             "t2.supervisor": [heavy, alt],
             "t2.reporter": [heavy, alt],
             **self.llm_routes,

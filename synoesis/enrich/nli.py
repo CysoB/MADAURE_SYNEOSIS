@@ -5,8 +5,6 @@ documents."""
 from __future__ import annotations
 
 import threading
-from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import Any, Protocol
 
 
@@ -53,26 +51,3 @@ class TransformersNli:
 
 def contradiction_score(model: NliModel, a: str, b: str) -> float:
     return max(model.contradiction(a, b), model.contradiction(b, a))
-
-
-@dataclass(frozen=True)
-class ClaimText:
-    id: str
-    document_id: str
-    text: str
-
-
-def find_contradictions(
-    model: NliModel, new: ClaimText, others: Sequence[ClaimText], threshold: float
-) -> list[tuple[str, str, float]]:
-    """Pairs (a_id, b_id, score) with a_id < b_id whose contradiction score reaches the
-    threshold; claims of the same document are never compared."""
-    found = []
-    for other in others:
-        if other.document_id == new.document_id or other.id == new.id:
-            continue
-        score = contradiction_score(model, new.text, other.text)
-        if score >= threshold:
-            a, b = sorted((new.id, other.id))
-            found.append((a, b, round(score, 3)))
-    return found

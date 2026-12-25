@@ -31,7 +31,11 @@ PROMPT_VERSION = "claims-v2"
 
 def extractor_of(model: str) -> str:
     """Provenance label of an extraction: the fake provider's output must stay purgeable."""
-    return "fake" if model == "fake" else "llm"
+    if model in ("structured", "record"):
+        return "structured"
+    if model == "fake" or model.startswith("extractive"):
+        return model.split("-")[0]
+    return "llm"
 
 
 SYSTEM = """You extract factual claims from news content for SYNOESIS, an OSINT platform.

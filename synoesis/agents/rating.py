@@ -90,3 +90,7 @@ def rate_claim(
     best = best_reliability(known.get(e.source_id or "", e.reliability or "") for e in cited)
     rating = rate(origins, sum(disputes.values()), best, claim.verdict)
     return claim.model_copy(update={"rating": rating})
+
+
+# Version of the rule that computed a confidence, stored and shown with it.
+CONFIDENCE_VERSION = "v0.6"

@@ -5,14 +5,14 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 
 from synoesis.agents.router import route
 from synoesis.agents.schemas import Tier
@@ -46,6 +46,9 @@ class InvestigationSummary(BaseModel):
     tokens: int
     created_at: datetime
     finished_at: datetime | None
+    not_before: datetime | None = None
+    queue_reason: str | None = None
+    confidence_version: str | None = None
 
 
 class InvestigationDetail(InvestigationSummary):
@@ -70,13 +73,10 @@ def _load(investigation_id: uuid.UUID) -> Investigation:
         if row is None:
             raise HTTPException(404, "investigation not found")
         if row.status == "running" and not service.is_active(investigation_id):
-            # The process that ran it stopped (API restart): it can never finish.
-            session.execute(
-                update(Investigation)
-                .where(Investigation.id == investigation_id)
-                .values(status="interrupted")
-            )
-            row.status = "interrupted"
+            # The process that ran it stopped: the dispatcher resumes it at the next step.
+            row.status, row.queue_reason = "queued", service.RESTART_REASON
+            row.not_before = datetime.now(UTC)
+            session.flush()
         session.expunge(row)
         return row
 
@@ -91,10 +91,7 @@ def create_investigation(request: InvestigationRequest) -> InvestigationCreated:
             409,
             f"routed to {decision.tier.value} ({decision.reason}): use /ask, or force=true",
         )
-    try:
-        investigation_id = service.start(request.question, decision)
-    except service.InvestigationBusyError as exc:
-        raise HTTPException(429, str(exc)) from exc
+    investigation_id = service.start(request.question, decision)
     return InvestigationCreated(
         id=investigation_id, route={"tier": decision.tier.value, "reason": decision.reason}
     )

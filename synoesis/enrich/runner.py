@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from synoesis.core.config import Settings
@@ -22,13 +23,13 @@ from synoesis.enrich.pipeline import (
     Enricher,
     EnrichServices,
     EnrichStats,
-    pending_claims,
     pending_entities,
     pending_records,
+    pending_rules,
 )
 from synoesis.enrich.tasks import attach_document, batch_sizes
 from synoesis.llm.provider import LLMProvider, build_provider
-from synoesis.llm.queue import NEW, Handler, enqueue_tasks, run_queue
+from synoesis.llm.queue import Handler, QueueStats, run_queue
 from synoesis.llm.usage import daily_tokens_left, sql_recorder
 from synoesis.processing.embeddings import embedder_from_settings
 
@@ -80,7 +81,6 @@ def queue_handlers(
 
     return {
         "claims": tasks.claims_handler(enricher, stats),
-        "translate": tasks.translate_handler(provider),
         "classify": tasks.classify_handler(provider),
         "label": tasks.label_handler(provider),
         "brief.watchlist": living_brief_handler(settings, provider),
@@ -120,11 +120,8 @@ def run_enrichment(
             if expired():
                 return stats
             attach_document(enricher, stats, doc_id, None)
+        _rules(enricher, stats, settings.rules_docs_per_run, expired)
         with session_scope() as session:
-            fresh = pending_claims(
-                session, settings.claims_docs_per_run, settings.claims_lookback_days
-            )
-            enqueue_tasks(session, "claims", [str(d.id) for d in fresh], NEW)
             left = daily_tokens_left(session, settings.llm_daily_token_budget)
         if left < MIN_TOKENS_PER_DOCUMENT:
             log.warning("daily LLM token budget reached: the queue waits")
@@ -142,6 +139,43 @@ def run_enrichment(
         for kind, until in done.paused_until.items():
             log.info("queue %s paused until %s", kind, until.isoformat(timespec="minutes"))
     return stats
+
+
+def _rules(enricher: Enricher, stats: EnrichStats, limit: int, expired: Callable[[], bool]) -> None:
+    """Claims taken by rules from every document whose entities are known. Only the priority
+    ones are then queued for a model."""
+    from synoesis.enrich.priority import watchlists
+    from synoesis.enrich.tasks import rules_step
+
+    with session_scope() as session:
+        ids = _ids(pending_rules(session, limit))
+        watched = watchlists(session)
+        for row in watched:
+            session.expunge(row)
+    for doc_id in ids:
+        if expired():
+            return
+        try:
+            rules_step(enricher, stats, doc_id, watched)
+        except Exception as exc:
+            log.exception("rule extraction failed for %s", doc_id)
+            stats.errors.append(f"{doc_id}: {type(exc).__name__}: {str(exc)[:160]}")
+
+
+def run_translations(settings: Settings, max_seconds: float | None = None) -> QueueStats:
+    """The local translation queue: its own models, no quota. Memory is given back at the end."""
+    from synoesis.enrich.tasks import translate_handler
+    from synoesis.processing.translation import TranslationService
+
+    service = TranslationService(settings, embedder=embedder_from_settings(settings))
+    try:
+        return run_queue(
+            {"translate": translate_handler(service, settings.translate_sentences)},
+            max_seconds or settings.translate_seconds,
+            {"translate": 24},
+        )
+    finally:
+        service.close()
 
 
 def _aliases(settings: Settings) -> None:

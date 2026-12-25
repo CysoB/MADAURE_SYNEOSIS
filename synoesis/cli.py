@@ -180,6 +180,17 @@ def fix_entities() -> None:
     console.print(f"{len(fixed)} chunk(s) decoded and re-indexed")
 
 
+@app.command("rescore")
+def rescore_command() -> None:
+    """Confidence of the old investigations, computed again with the current rule."""
+    from synoesis.agents.t2.rescore import rescore
+    from synoesis.api.deps import source_reliability
+    from synoesis.core.db import session_scope
+
+    with session_scope() as session:
+        console.print(rescore(session, source_reliability))
+
+
 @app.command("rebuild-records")
 def rebuild_records_command() -> None:
     """Dataset records read by the language model before v0.5: one event each, no model."""

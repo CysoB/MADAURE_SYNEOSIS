@@ -58,7 +58,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             except Exception:
                 return
 
+        from synoesis.agents.t2.service import dispatcher
+
         threading.Thread(target=warm, daemon=True, name="embedder-warm").start()
+        stop = threading.Event()
+        threading.Thread(target=dispatcher, args=(stop,), daemon=True, name="t2-queue").start()
+        yield
+        stop.set()
+        return
     yield
 
 
@@ -69,7 +76,7 @@ def _operation_id(route: APIRoute) -> str:
 
 app = FastAPI(
     title="MADAURE SYNOESIS",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
     generate_unique_id_function=_operation_id,
 )

@@ -80,7 +80,11 @@ class GlinerNer:
     def predict(self, text: str, threshold: float) -> list[Span]:
         import torch
 
+        from synoesis.processing.segment import spaced
+
         model = self._load()
+        original = text
+        text, offsets = spaced(original)  # Chinese, Japanese, Korean: words set apart
         prompts = [label.replace("_", " ") for label in LABELS]
         parts = list(windows(text))
         if not parts:
@@ -101,4 +105,11 @@ class GlinerNer:
                         score=float(ent["score"]),
                     )
                 )
+        if text is not original and text != original:
+            spans = [_in_original(s, original, offsets) for s in spans]
         return merge_spans(spans)
+
+
+def _in_original(span: Span, original: str, offsets: list[int]) -> Span:
+    start, end = offsets[span.start], offsets[span.end - 1] + 1
+    return Span(original[start:end], span.label, start, end, span.score)

@@ -69,7 +69,7 @@ class QuotaExhausted(ProviderUnavailable):
 
 
 class RequestRefused(LLMError):
-    """HTTP 400: most often this model failed to produce the schema. Another one may."""
+    """HTTP 400 or 413: this model cannot answer this request. Another one may."""
 
 
 @dataclass
@@ -201,7 +201,8 @@ class LangChainProvider:
             seconds = retry_after(exc)
             until = self.quota.pause(model, seconds, "HTTP 429") if self.quota else None
             return QuotaExhausted(f"{self.name} rate_limited: {model}", until)
-        refused = type(exc).__name__ == "BadRequestError"
+        # 400: this model cannot produce the schema; 413: the text is over its token window.
+        refused = getattr(exc, "status_code", None) in (400, 413)
         kind = RequestRefused if refused else LLMError
         return kind(f"{self.name} {status}: {type(exc).__name__}")
 

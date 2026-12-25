@@ -73,6 +73,24 @@ def compare_command(
         raise typer.Exit(1)
 
 
+@app.command("gate")
+def gate_command(
+    model: list[str] = typer.Option(..., help="Model name(s) served by the provider"),
+    tag: str = typer.Option("", help="Store the result under this tag"),
+) -> None:
+    """Entry test of a language model: extraction, labels, summary, judge (4 short calls)."""
+    from synoesis.eval.metrics import SuiteResult
+    from synoesis.eval.model_gate import gate
+    from synoesis.eval.store import save
+
+    rows = {name: gate(get_settings(), name) for name in model}
+    for name, result in rows.items():
+        console.print(name, result)
+    if tag:
+        with session_scope() as session:
+            save(session, tag, "model_gate", SuiteResult({"models": rows}, 4 * len(rows), None, None))
+
+
 @app.command("calibrate")
 def calibrate_command() -> None:
     """Propose NLI thresholds per language (NLI_THRESHOLDS); nothing is changed."""

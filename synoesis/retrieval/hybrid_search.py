@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
@@ -16,10 +16,11 @@ from weaviate.classes.query import Filter, MetadataQuery
 
 from synoesis.core.models import Source
 from synoesis.ingest.core.models import SourceStatus
-from synoesis.ingest.core.sheet import NOT_EVIDENCE_KINDS
-from synoesis.processing.arabic import search_text
+from synoesis.ingest.core.sheet import NOT_EVIDENCE_KINDS, SOCIAL_KINDS
 from synoesis.processing.embeddings import Embedder
-from synoesis.retrieval.diversity import limit_per_origin
+from synoesis.processing.language import detect_language
+from synoesis.processing.segment import index_terms, script_language
+from synoesis.retrieval.diversity import limit_per_origin, without_copies
 from synoesis.retrieval.rerank import Reranker
 
 
@@ -30,6 +31,8 @@ class SearchFilters(BaseModel):
     languages: list[str] = Field(default_factory=list)
     source_ids: list[str] = Field(default_factory=list)
     include_probation: bool = False
+    # Posts are never evidence: they only come back when the analyst asks for them.
+    include_social: bool = False
 
 
 @dataclass
@@ -49,6 +52,11 @@ class RetrievedChunk:
     event_time: datetime | None
     score: float = 0.0
     injection_suspected: bool = False
+    channel: str = ""
+
+    @property
+    def social(self) -> bool:
+        return self.channel in SOCIAL_KINDS
 
 
 class ChunkSearcher(Protocol):
@@ -70,15 +78,24 @@ def allowed_sources(session: Session, filters: SearchFilters) -> list[str]:
         Source.status.in_([s.value for s in statuses]),
         Source.kind.not_in(NOT_EVIDENCE_KINDS),  # a coverage signal is never evidence
     )
+    if not filters.include_social:
+        query = query.where(Source.kind.not_in(SOCIAL_KINDS))
     if filters.source_ids:
         query = query.where(Source.id.in_(filters.source_ids))
     return list(session.scalars(query))
 
 
 class WeaviateSearcher:
-    def __init__(self, collection: Any, alpha: float) -> None:
+    def __init__(
+        self, collection: Any, alpha: float, by_language: dict[str, float] | None = None
+    ) -> None:
         self.collection = collection
         self.alpha = alpha
+        self.by_language = by_language or {}
+
+    def _alpha(self, query: str) -> float:
+        language = script_language(query) or detect_language(query, None)
+        return self.by_language.get(language or "", self.alpha)
 
     @staticmethod
     def build_filter(filters: SearchFilters, sources: list[str]) -> Any:
@@ -109,9 +126,9 @@ class WeaviateSearcher:
         limit: int,
     ) -> list[RetrievedChunk]:
         response = self.collection.query.hybrid(
-            query=f"{query} {search_text(query)}".strip(),
+            query=f"{query} {index_terms(query)}".strip(),
             vector=vector,
-            alpha=self.alpha,
+            alpha=self._alpha(query),
             limit=limit,
             filters=self.build_filter(filters, allowed_sources),
             return_metadata=MetadataQuery(score=True),
@@ -136,6 +153,7 @@ class WeaviateSearcher:
                     event_time=p.get("event_time"),
                     score=float(obj.metadata.score or 0.0),
                     injection_suspected=bool(p.get("injection_suspected")),
+                    channel=p.get("channel") or "",
                 )
             )
         return out
@@ -151,6 +169,7 @@ class Retriever:
         k: int,
         context_k: int,
         max_per_origin: int,
+        freshness: float = 0.0,
     ) -> None:
         self.searcher = searcher
         self.embedder = embedder
@@ -159,6 +178,7 @@ class Retriever:
         self.k = k
         self.context_k = context_k
         self.max_per_origin = max_per_origin
+        self.freshness = freshness
 
     def retrieve(self, question: str, filters: SearchFilters) -> list[RetrievedChunk]:
         sources = self.source_policy(filters)
@@ -167,4 +187,21 @@ class Retriever:
         vector = self.embedder.embed([question])[0]
         candidates = self.searcher.search(question, vector, filters, sources, self.k)
         ranked = self.reranker.rerank(question, candidates)
-        return limit_per_origin(ranked, self.max_per_origin, self.context_k)
+        if self.freshness:
+            ranked = _fresh_first(ranked, self.freshness, filters.date_to)
+        return limit_per_origin(without_copies(ranked), self.max_per_origin, self.context_k)
+
+
+def _fresh_first(
+    chunks: list[RetrievedChunk], bonus: float, now: datetime | None
+) -> list[RetrievedChunk]:
+    """Between two passages of equal value, the recent one. Never enough to pass a better one."""
+    now = now or datetime.now(UTC)
+
+    def value(chunk: RetrievedChunk) -> float:
+        if chunk.ref_date is None:
+            return chunk.score
+        age = max(0.0, (now - chunk.ref_date).total_seconds() / 86_400)
+        return chunk.score + bonus * 0.5 ** (age / 30)
+
+    return sorted(chunks, key=value, reverse=True)

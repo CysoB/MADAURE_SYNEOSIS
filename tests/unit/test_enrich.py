@@ -17,7 +17,6 @@ from synoesis.enrich.events import ClaimFeatures, EventFeatures, best_event, con
 from synoesis.enrich.gazetteer import MemoryGazetteer, parse_dump
 from synoesis.enrich.geocode import Geocoder
 from synoesis.enrich.linking import EntityLinker, WikidataClient
-from synoesis.enrich.nli import ClaimText, find_contradictions
 from synoesis.llm.budgets import Budget
 from synoesis.llm.fake import ScriptedProvider
 from synoesis.processing.embeddings import HashingEmbedder
@@ -205,17 +204,6 @@ class FakeNli:
 
     def contradiction(self, premise: str, hypothesis: str) -> float:
         return self.scores.get((premise, hypothesis), 0.05)
-
-
-def test_contradiction_above_threshold_is_flagged() -> None:
-    nli = FakeNli({("12 morts", "aucune victime"): 0.93})
-    new = ClaimText("b", "doc-2", "aucune victime")
-    others = [
-        ClaimText("a", "doc-1", "12 morts"),
-        ClaimText("c", "doc-3", "bilan de 12 morts"),
-        ClaimText("d", "doc-2", "12 morts"),  # same document: never compared
-    ]
-    assert find_contradictions(nli, new, others, 0.8) == [("a", "b", 0.93)]
 
 
 def test_one_publisher_never_corroborates_itself() -> None:

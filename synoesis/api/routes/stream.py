@@ -57,7 +57,7 @@ def _cache() -> AnswerCache:
         return get_qa_service().agent.retriever.embedder.embed([question])[0]
 
     rerank = None
-    if settings.rerank_enabled:
+    if settings.rerank_enabled:  # the light model scores passages, not equal questions
 
         def rerank(left: str, right: str) -> bool:
             from synoesis.retrieval.rerank import CrossEncoderReranker

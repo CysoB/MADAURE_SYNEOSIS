@@ -12,6 +12,7 @@ import operator
 import threading
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.graph import END, StateGraph
@@ -25,6 +26,7 @@ from synoesis.agents.t2.ach import AchMatrix, Assessment, assess, build_matrix
 from synoesis.agents.t2.grounding import Sentence, ground
 from synoesis.agents.t2.plan import (
     FrozenPlan,
+    InvestigationPlan,
     PlanLimits,
     default_plan,
     make_plan,
@@ -52,8 +54,17 @@ from synoesis.retrieval.hybrid_search import SearchFilters
 
 log = logging.getLogger(__name__)
 Emit = Callable[[str, dict[str, Any]], None]
+Save = Callable[[dict[str, Any]], None]
 MAX_EVIDENCE_PER_TASK = 12
 MAX_EVIDENCE_TO_REPORTER = 30
+
+
+class QuotaPause(RuntimeError):
+    """The models are out of requests: the finished steps are saved, the rest waits."""
+
+    def __init__(self, until: datetime) -> None:
+        super().__init__(f"model quota spent, next try {until:%Y-%m-%d %H:%M} UTC")
+        self.until = until
 
 
 class WorkerClaim(BaseModel):
@@ -187,6 +198,8 @@ class InvestigationDeps:
     resolve_entities: Callable[[str], list[str]] = field(default=lambda q: [])
     scope: Callable[[str], str] = field(default=lambda q: "")
     reliability: ReliabilityLookup = field(default=lambda ids: {})
+    # When the models are out of quota: time of the next try. None: carry on as is.
+    quota_wait: Callable[[], datetime | None] = field(default=lambda: None)
 
 
 class InvestigationResult(BaseModel):
@@ -234,7 +247,16 @@ class T2State(TypedDict, total=False):
 
 
 class Investigator:
-    def __init__(self, deps: InvestigationDeps, emit: Emit) -> None:
+    def __init__(
+        self,
+        deps: InvestigationDeps,
+        emit: Emit,
+        checkpoint: dict[str, Any] | None = None,
+        save: Save | None = None,
+    ) -> None:
+        # Finished steps of an earlier run: they are read again, never asked again.
+        self.done: dict[str, Any] = dict(checkpoint or {})
+        self.save = save
         self.deps = deps
         self.emit = emit
         self.key = deps.hmac_key
@@ -243,6 +265,8 @@ class Investigator:
         self._count_lock = threading.Lock()
         self.gate = ToolGate(deps.toolbox, self._on_tool_event)
         self.budget = SharedBudget(Budget(deps.limits.max_tokens, deps.max_calls, deps.max_seconds))
+        self.budget.budget.tokens = int(self.done.get("tokens", 0))
+        self.budget.budget.calls = int(self.done.get("calls", 0))
 
     def _on_tool_event(self, kind: str, data: dict[str, Any]) -> None:
         with self._count_lock:
@@ -254,9 +278,34 @@ class Investigator:
             self.rejected += 1
         self.emit("envelope.rejected", {"error": str(exc)})
 
+    def _checkpoint(self, **values: Any) -> None:
+        budget = self.budget.budget
+        self.done.update(values, tokens=budget.tokens, calls=budget.calls)
+        if self.save:
+            self.save(self.done)
+
+    def _pause_if_spent(self) -> None:
+        """After a failed call: wait for the quota rather than answer without claims."""
+        if self.save and not self.budget.exhausted() and (until := self.deps.quota_wait()):
+            raise QuotaPause(until)
+
     # --- nodes ---------------------------------------------------------------------------
 
     def plan(self, state: T2State) -> T2State:
+        if saved := self.done.get("plan"):
+            frozen = FrozenPlan(
+                InvestigationPlan.model_validate(saved["plan"]), saved["sha256"], saved["revision"]
+            )
+            frozen.check()  # an altered plan is refused, resumed or not
+            self.emit("resume", {"finished": sorted(self.done.get("results", {}))})
+            out: T2State = {
+                "plan": frozen,
+                "plan_source": saved["source"],
+                "replanned": bool(saved["revision"]),
+            }
+            if saved["revision"]:
+                out["filters"] = self._widened(state["filters"])
+            return out
         local = Budget(8000, 1, 60)
         frozen, source = make_plan(
             self.deps.provider,
@@ -275,7 +324,23 @@ class Investigator:
                 "steps": [s.model_dump() for s in frozen.plan.steps],
             },
         )
+        self._save_plan(frozen, source)
         return {"plan": frozen, "plan_source": source, "replanned": False}
+
+    def _save_plan(self, frozen: FrozenPlan, source: str) -> None:
+        self._checkpoint(
+            plan={
+                "plan": frozen.plan.model_dump(mode="json"),
+                "sha256": frozen.sha256,
+                "revision": frozen.revision,
+                "source": source,
+            },
+            results={},
+        )
+
+    @staticmethod
+    def _widened(filters: SearchFilters) -> SearchFilters:
+        return filters.model_copy(update={"date_from": None, "include_probation": True})
 
     def dispatch(self, state: T2State) -> list[Send]:
         frozen = state["plan"]
@@ -301,7 +366,17 @@ class Investigator:
             self._rejected(exc)
             return {"results": []}
         assert isinstance(task, Task)
-        result = self._run_task(task, payload["question"], payload["filters"])
+        if saved := self.done.get("results", {}).get(task.id):
+            result = AgentResult.model_validate(saved)
+        else:
+            result = self._run_task(task, payload["question"], payload["filters"])
+            if not result.error:
+                with self._count_lock:
+                    results = {
+                        **self.done.get("results", {}),
+                        task.id: result.model_dump(mode="json"),
+                    }
+                    self._checkpoint(results=results)
         return {"results": [seal(self.key, task.agent, "reporter", result)]}
 
     def _run_task(self, task: Task, question: str, filters: SearchFilters) -> AgentResult:
@@ -416,6 +491,8 @@ class Investigator:
             for e in result.evidence:
                 evidence.setdefault(e.id, e)
             claims.extend(result.claims)
+            if result.error:
+                self._pause_if_spent()
             if result.gaps:
                 gaps.append(result.gaps)
             if not result.evidence:
@@ -439,8 +516,9 @@ class Investigator:
         plan = validate_plan(default_plan(state["question"], limits), limits)
         plan = with_critics(plan, limits)
         frozen = FrozenPlan.freeze(plan, revision=1)
-        filters = state["filters"].model_copy(update={"date_from": None, "include_probation": True})
+        filters = self._widened(state["filters"])
         self.emit("replan", {"signal": "insufficient_evidence", "sha256": frozen.sha256})
+        self._save_plan(frozen, state.get("plan_source", ""))
         return {"plan": frozen, "replanned": True, "filters": filters, "results": []}
 
     def report(self, state: T2State) -> T2State:
@@ -448,6 +526,8 @@ class Investigator:
         claims = state.get("worker_claims", [])
         if not evidence:
             return {"report": None, "partial_reason": "no evidence"}
+        if saved := self.done.get("report"):
+            return {"report": ReportOutput.model_validate(saved), "partial_reason": None}
         if self.budget.exhausted():
             return {"report": None, "partial_reason": "budget exhausted before the report"}
         nonce = new_nonce()
@@ -476,10 +556,12 @@ class Investigator:
             ).output
         except (LLMError, BudgetExceeded) as exc:
             self.budget.charge("reporter", local)
+            self._pause_if_spent()
             return {"report": None, "partial_reason": f"reporter failed: {type(exc).__name__}"}
         self.budget.charge("reporter", local)
         for claim in out.claims:
             claim.evidence_ids = resolve_ids(claim.evidence_ids, aliases)
+        self._checkpoint(report=out.model_dump(mode="json"))
         return {"report": out, "partial_reason": None}
 
     def verify(self, state: T2State) -> T2State:

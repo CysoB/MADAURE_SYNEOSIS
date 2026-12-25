@@ -22,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from synoesis.agents.verification import atomize
+from synoesis.analysis.disputes import Dispute, Statement, compare
 from synoesis.analysis.reading import tone_of
 from synoesis.core.models import (
     Chunk,
@@ -38,7 +39,7 @@ from synoesis.enrich.nli import EntailmentModel
 from synoesis.ingest.core.ownership import LABELS, group_for
 from synoesis.processing.arabic import normalize_arabic
 
-VERSION = "coverage-1"
+VERSION = "coverage-2"
 BASELINE_DAYS = 30
 MIN_DOCUMENTS = 8  # below that, a missing group proves nothing
 ALPHA = 0.05
@@ -193,6 +194,8 @@ class Conflict(BaseModel):
     left_source: str
     right_source: str
     score: float
+    kind: str = "statement"  # number, date, place, role, negation, opposite, statement
+    reason: str = ""
 
 
 class ActorTone(BaseModel):
@@ -326,6 +329,7 @@ class Atom:
     source_id: str
     group: str
     vector: np.ndarray
+    language: str | None = None
 
 
 @dataclass
@@ -356,7 +360,7 @@ def align(atoms: Sequence[Atom], nli: EntailmentModel | None) -> list[Cluster]:
             if similarity > score:
                 best, score = cluster, similarity
         # A close vector says "same subject": the opposite statement is just as close.
-        if best is not None and score >= MAYBE_SAME:
+        if best is not None and score >= MAYBE_SAME and not _dispute(atom, best.atoms[0], score):
             other = best.atoms[0].text
             if nli is None:
                 same = score >= SAME_FACT
@@ -373,24 +377,32 @@ def align(atoms: Sequence[Atom], nli: EntailmentModel | None) -> list[Cluster]:
     return clusters
 
 
+def _dispute(a: Atom, b: Atom, similarity: float) -> Dispute | None:
+    return compare(Statement(a.text, a.language), Statement(b.text, b.language), similarity)
+
+
 def conflicts_between(
     clusters: Sequence[Cluster], nli: EntailmentModel | None
-) -> list[tuple[int, int, float]]:
-    if nli is None:
-        return []
-    out = []
+) -> list[tuple[int, int, float, Dispute | None]]:
+    out: list[tuple[int, int, float, Dispute | None]] = []
     for i, left in enumerate(clusters):
         for j in range(i + 1, len(clusters)):
             right = clusters[j]
             a, b = left.atoms[0], right.atoms[0]
-            if left.documents == right.documents or float(np.dot(a.vector, b.vector)) < MAYBE_SAME:
+            similarity = float(np.dot(a.vector, b.vector))
+            if left.documents == right.documents:
+                continue
+            if found := _dispute(a, b, similarity):  # what code can compare comes first
+                out.append((i, j, 1.0, found))
+                continue
+            if nli is None or similarity < MAYBE_SAME:
                 continue
             score = min(
                 nli.scores(a.text, b.text).get("contradiction", 0.0),
                 nli.scores(b.text, a.text).get("contradiction", 0.0),
             )
             if score >= CONTRADICTS:
-                out.append((i, j, round(score, 3)))
+                out.append((i, j, round(score, 3), None))
     return out
 
 
@@ -623,7 +635,7 @@ def _atoms(
     vectors = np.asarray(embed([text for text, *_ in chosen]), dtype=np.float32)
     vectors /= np.maximum(np.linalg.norm(vectors, axis=1, keepdims=True), 1e-9)
     return [
-        Atom(text, str(d.id), s.id, group[s.id], vector)
+        Atom(text, str(d.id), s.id, group[s.id], vector, d.language)
         for (text, d, s), vector in zip(chosen, vectors, strict=True)
     ]
 
@@ -712,8 +724,10 @@ def _conflicts(
             left_source=sources[clusters[i].atoms[0].source_id].name,
             right_source=sources[clusters[j].atoms[0].source_id].name,
             score=score,
+            kind=found.kind if found else "statement",
+            reason=found.reason if found else "sens opposé",
         )
-        for i, j, score in conflicts_between(clusters, nli)
+        for i, j, score, found in conflicts_between(clusters, nli)
     ]
     known = {frozenset((c.left_text, c.right_text)) for c in out}
     for row in session.scalars(select(Contradiction).where(Contradiction.event_id == event.id)):
@@ -737,6 +751,8 @@ def _conflicts(
                     left_source=pair[0][1],
                     right_source=pair[1][1],
                     score=row.score,
+                    kind=row.kind,
+                    reason=str((row.detail or {}).get("reason") or ""),
                 )
             )
     return sorted(out, key=lambda c: -c.score)[:12]

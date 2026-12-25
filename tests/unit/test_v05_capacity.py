@@ -81,7 +81,7 @@ def test_429_pauses_the_model_until_reset_then_resumes() -> None:
 
 
 def test_a_model_that_cannot_produce_the_schema_leaves_its_place() -> None:
-    class BadRequestError(Exception):
+    class Unfit(Exception):
         status_code = 400
 
     p, log = provider(set(), QuotaBook("groq", MemoryStateStore(), {}))
@@ -92,7 +92,7 @@ def test_a_model_that_cannot_produce_the_schema_leaves_its_place() -> None:
         if model == "small":
 
             def refuse(_: Any) -> dict[str, Any]:
-                raise BadRequestError("json_validate_failed")
+                raise Unfit("json_validate_failed")
 
             chat.invoke = refuse  # type: ignore[method-assign]
         return chat

@@ -89,6 +89,13 @@ def enrich_once(settings: Settings) -> None:
     log.info("enrichment: %s", stats)
 
 
+def translate_once(settings: Settings) -> str:
+    from synoesis.enrich.runner import run_translations
+
+    done = run_translations(settings)
+    return f"{done.done} done, {done.failed} failed"
+
+
 def sync_graph(settings: Settings) -> None:
     from synoesis.graph.neo4j_sync import build_driver, drain_graph_outbox
 
@@ -167,6 +174,12 @@ def main(settings: Settings | None = None) -> None:
             "enrich",
             settings.enrich_interval_s,
             heavy("enrich", partial(enrich_once, settings)),
+            immediate=False,
+        )
+        scheduler.schedule_interval(
+            "translate",
+            settings.translate_interval_s,
+            heavy("translate", partial(translate_once, settings)),
             immediate=False,
         )
         scheduler.schedule_interval(

@@ -314,7 +314,11 @@ def event_text(event: Event) -> str:
 
 
 def classify_events(
-    session: Session, events: list[Event], settings: Settings, embedder: Embedder
+    session: Session,
+    events: list[Event],
+    settings: Settings,
+    embedder: Embedder,
+    ask_model: bool = True,
 ) -> dict[str, Any]:
     """Local model first. Under the threshold the model's own label is kept when there is
     one, otherwise the event waits for the language model in the queue."""
@@ -355,7 +359,8 @@ def classify_events(
             if event.llm_category is None and event.category_status != "validated":
                 waiting.append(str(event.id))
         stats["changed" if changed else "kept"] += 1
-    stats["queued"] = enqueue_tasks(session, "classify", waiting, BATCH)
+    if ask_model:
+        stats["queued"] = enqueue_tasks(session, "classify", waiting, BATCH)
     return {**stats, "version": classifier.version}
 
 

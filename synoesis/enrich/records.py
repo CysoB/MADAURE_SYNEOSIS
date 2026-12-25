@@ -3,12 +3,13 @@ the subject of the dataset, and no language model has anything to add to it."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
-from synoesis.core.models import Claim, Document, Event, ProcessingStep, Relation, Source
+from synoesis.core.models import Claim, Document, Event, Hyperedge, ProcessingStep, Relation, Source
 
 RECORD = "record"  # value of `claims.model` and `events.category_model`
 CATEGORY = {
@@ -43,16 +44,10 @@ def already_recorded(session: Session, claim: Claim, events: list[Event]) -> set
     )
 
 
-def rebuild_records(session: Session) -> dict[str, int]:
-    """Records once read by the language model, and merged: their claims are dropped and their
-    step reopened. An event is only deleted when it held nothing but such claims and no
-    analyst decided on it."""
-    kinds = select(Source.id).where(Source.kind.in_(CATEGORY))
-    read = select(Document.id).where(Document.source_id.in_(kinds))
-    wrong = session.scalars(
-        select(Claim).where(Claim.document_id.in_(read), Claim.extractor == "llm")
-    ).all()
-    claims, touched = [c.id for c in wrong], {c.event_id for c in wrong if c.event_id}
+def remove_claims(session: Session, rows: Sequence[Claim]) -> tuple[set[Any], set[Any]]:
+    """Delete claims, and the events that held nothing else and no analyst decided on.
+    Returns (events deleted, events kept)."""
+    claims, touched = [c.id for c in rows], {c.event_id for c in rows if c.event_id}
     kept = set(
         session.scalars(
             select(Event.id).where(
@@ -69,6 +64,7 @@ def rebuild_records(session: Session) -> dict[str, int]:
         )
     )
     gone = touched - kept
+    session.execute(delete(Hyperedge).where(Hyperedge.event_id.in_(gone)))
     session.execute(
         delete(Relation).where(
             or_(Relation.src_event_id.in_(gone), Relation.dst_event_id.in_(gone))
@@ -76,6 +72,20 @@ def rebuild_records(session: Session) -> dict[str, int]:
     )
     session.execute(delete(Claim).where(Claim.id.in_(claims)))
     session.execute(delete(Event).where(Event.id.in_(gone)))
+    return gone, kept
+
+
+def rebuild_records(session: Session) -> dict[str, int]:
+    """Records once read by the language model, and merged: their claims are dropped and their
+    step reopened. An event is only deleted when it held nothing but such claims and no
+    analyst decided on it."""
+    kinds = select(Source.id).where(Source.kind.in_(CATEGORY))
+    read = select(Document.id).where(Document.source_id.in_(kinds))
+    wrong = session.scalars(
+        select(Claim).where(Claim.document_id.in_(read), Claim.extractor == "llm")
+    ).all()
+    claims = [c.id for c in wrong]
+    gone, kept = remove_claims(session, wrong)
     without = select(Claim.document_id).where(Claim.document_id.in_(read))
     reopened = session.scalars(
         delete(ProcessingStep)

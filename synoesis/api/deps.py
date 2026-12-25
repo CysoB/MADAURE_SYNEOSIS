@@ -98,14 +98,17 @@ def build_qa_service(settings: Settings) -> QAService:
     ensure_collection(client, settings.weaviate_collection)
     retriever = Retriever(
         searcher=WeaviateSearcher(
-            client.collections.get(settings.weaviate_collection), settings.hybrid_alpha
+            client.collections.get(settings.weaviate_collection),
+            settings.hybrid_alpha,
+            settings.hybrid_alpha_by_language,
         ),
         embedder=embedder_from_settings(settings),
-        reranker=build_reranker(settings.rerank_enabled, settings.rerank_model),
+        reranker=build_reranker(settings),
         source_policy=_source_policy,
         k=settings.retrieval_k,
         context_k=settings.context_k,
         max_per_origin=settings.max_chunks_per_origin,
+        freshness=settings.freshness_bonus,
     )
     agent = ResearchAgent(retriever, build_provider(settings, sql_recorder()))
     return QAService(
