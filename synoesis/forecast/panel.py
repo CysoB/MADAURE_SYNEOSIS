@@ -30,12 +30,23 @@ PANEL_KEY = "reference/ucdp/panel_{release}.parquet"
 FIRST_YEAR = 1989
 COLUMNS = ("country", "month", "deaths", "events", "other_deaths")
 _RENAMED = {
-    "DR Congo (Zaire)": "CD", "Myanmar (Burma)": "MM", "Kingdom of eSwatini (Swaziland)": "SZ",
-    "Bosnia-Herzegovina": "BA", "Macedonia, FYR": "MK", "North Macedonia": "MK", "Ivory Coast": "CI",
-    "Congo": "CG", "Turkey": "TR", "Russia (Soviet Union)": "RU", "United States of America": "US",
-    "Serbia (Yugoslavia)": "RS", "Yemen (North Yemen)": "YE", "Cambodia (Kampuchea)": "KH",
-    "Madagascar (Malagasy)": "MG", "Zimbabwe (Rhodesia)": "ZW",
-}  # fmt: skip
+    "DR Congo (Zaire)": "CD",
+    "Myanmar (Burma)": "MM",
+    "Kingdom of eSwatini (Swaziland)": "SZ",
+    "Bosnia-Herzegovina": "BA",
+    "Macedonia, FYR": "MK",
+    "North Macedonia": "MK",
+    "Ivory Coast": "CI",
+    "Congo": "CG",
+    "Turkey": "TR",
+    "Russia (Soviet Union)": "RU",
+    "United States of America": "US",
+    "Serbia (Yugoslavia)": "RS",
+    "Yemen (North Yemen)": "YE",
+    "Cambodia (Kampuchea)": "KH",
+    "Madagascar (Malagasy)": "MG",
+    "Zimbabwe (Rhodesia)": "ZW",
+}
 
 
 def month_index(day: date) -> int:

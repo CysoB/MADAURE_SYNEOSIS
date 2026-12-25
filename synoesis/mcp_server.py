@@ -128,7 +128,9 @@ def build_server(reader: Reader) -> MCPServer:
 
 
 Scope = dict[str, Any]
-App = Callable[[Scope, Callable[..., Awaitable[Any]], Callable[..., Awaitable[Any]]], Awaitable[None]]  # fmt: skip
+App = Callable[
+    [Scope, Callable[..., Awaitable[Any]], Callable[..., Awaitable[Any]]], Awaitable[None]
+]
 
 
 def require_token(app: App, token: str, refused: Callable[[], None]) -> App:
@@ -160,8 +162,8 @@ def serve(settings: Settings | None = None) -> None:
     client = httpx.Client(base_url=settings.api_base_url, timeout=60)
     server = build_server(Reader(client, RateLimit(settings.mcp_calls_per_minute)))
     app = require_token(
-        server.streamable_http_app(stateless_http=True, json_response=True),  # type: ignore[arg-type]
+        server.streamable_http_app(stateless_http=True, json_response=True),
         token,
         lambda: audit("refused", {}, "401"),
     )
-    uvicorn.run(app, host="127.0.0.1", port=settings.mcp_port, log_level="warning")  # type: ignore[arg-type]
+    uvicorn.run(app, host="127.0.0.1", port=settings.mcp_port, log_level="warning")

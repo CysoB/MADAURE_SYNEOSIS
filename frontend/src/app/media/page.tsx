@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
 import { Badge, Empty, ExternalLink, Panel } from "@/components/ui/primitives";
+import { Translated } from "@/components/translation/Translated";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { useAnalystContext } from "@/lib/context";
 
@@ -67,7 +68,7 @@ function MediaView() {
                   void setCtx({ event: event.id });
                 }}
               >
-                {event.title}
+                <Translated text={event.title} />
               </button>
             </li>
           ))}
@@ -110,7 +111,7 @@ function MediaView() {
                       <div className="h-2 rounded bg-raised">
                         <div className={`h-2 rounded ${source.tone === "negative" ? "bg-rose-400" : source.tone === "positive" ? "bg-emerald-400" : "bg-cyan/70"}`} style={{ width: `${Math.max(8, width)}%` }} />
                       </div>
-                      {source.quotes[0] && <p className="mt-1 text-faint">« {source.quotes[0]} »</p>}
+                      {source.quotes[0] && <p className="mt-1 text-faint">« <Translated text={source.quotes[0]} /> »</p>}
                     </div>
                   );
                 })}
@@ -170,8 +171,8 @@ function MediaView() {
               <h2 className="mb-1 text-[11px] text-muted">Passages originaux</h2>
               {media.data.passages.map((passage) => (
                 <article key={passage.claim_id} className="mb-2 rounded-md border border-line p-2">
-                  <p className="text-faint">{passage.source_name} · {passage.title}</p>
-                  <p>{passage.text}</p>
+                  <p className="text-faint">{passage.source_name} · <Translated text={passage.title} /></p>
+                  <p><Translated text={passage.text} /></p>
                   <ExternalLink href={passage.url}>source</ExternalLink>
                 </article>
               ))}

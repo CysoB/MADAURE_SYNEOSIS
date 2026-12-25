@@ -49,7 +49,7 @@ def _from_logs(logs: np.ndarray, mean: float) -> Pmf:
     """Up to the count that leaves less than 0.05 % of the mass, and past the mean. Working
     with logarithms keeps a mean of several hundred from vanishing."""
     probs = np.exp(logs)
-    enough = np.flatnonzero((np.cumsum(probs) >= 0.9995) & (_K >= math.floor(mean)))
+    enough = np.flatnonzero((np.cumsum(probs) >= 0.9995) & (math.floor(mean) <= _K))
     return _truncate(probs[: int(enough[0]) + 1 if len(enough) else MAX_K].tolist())
 
 

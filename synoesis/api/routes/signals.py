@@ -192,13 +192,13 @@ def map_signals(
                         "summary": attrs.get("summary") or "",
                     }
                 )
-        latest: dict[tuple[str, str], Signal] = {}
+        newest: dict[tuple[str, str], Signal] = {}
         aggregates = session.scalars(
             select(Signal).where(Signal.raw.is_(False)).order_by(Signal.ts.desc()).limit(400)
         ).all()
         for row in aggregates:
-            latest.setdefault((row.source, row.zone), row)
-        for row in latest.values():
+            newest.setdefault((row.source, row.zone), row)
+        for row in newest.values():
             if row.source == "ioda" and len(row.zone) == 2:
                 point = centroid(row.zone)
                 if not point:

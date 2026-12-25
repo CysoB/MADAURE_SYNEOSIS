@@ -142,6 +142,15 @@ ignore = ["RUF001", "RUF002", "RUF003", "B008", "B027"]
 # Detection patterns read better on one line.
 "synoesis/processing/injection.py" = ["E501"]
 "synoesis/agents/router.py" = ["E501"]
+# Tables of words, one group per line.
+"synoesis/analysis/disputes.py" = ["E501"]
+"synoesis/enrich/extractive.py" = ["E501"]
+"synoesis/enrich/known_names.py" = ["E501"]
+"synoesis/core/geo_scripts.py" = ["E501"]
+"synoesis/core/model_registry.py" = ["E501"]
+"synoesis/ingest/core/ownership.py" = ["E501"]
+"synoesis/processing/language.py" = ["E501"]
+"synoesis/processing/mt.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Suspense, useEffect, useMemo, useState } from "react";
 
 import { AchPanel, AssessmentPanel } from "@/components/investigations/Assessment";
+import { Translated } from "@/components/translation/Translated";
 import { ExportButtons } from "@/components/ui/Export";
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { ConfidenceBadge, type Rating, RatingBadge } from "@/components/ui/rating";
@@ -308,7 +309,7 @@ function InvestigationsView() {
           {(detail.data?.result?.evidence ?? []).map((item) => (
             <li key={item.id} className="rounded-md border border-line px-2 py-1">
               <span className="font-mono text-[10px] text-faint">{item.kind ?? "evidence"}</span>
-              <p>{item.text}</p>
+              <p><Translated text={item.text} /></p>
             </li>
           ))}
           {steps.map((step, i) => (

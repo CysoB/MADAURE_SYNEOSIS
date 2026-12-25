@@ -95,12 +95,17 @@ def new_actors(docs: Sequence[Doc], names: dict[uuid.UUID, str], since: datetime
             continue
         out.append(
             Found(
-                "new_actor", f"new_actor:{actor}:{country}", f"{names[actor]} · {country}",
+                "new_actor",
+                f"new_actor:{actor}:{country}",
+                f"{names[actor]} · {country}",
                 f"{names[actor]} n'avait jamais été cité à propos de ce pays par les sources "
                 f"suivies avant la fenêtre ; {len(found)} documents le citent maintenant.",
-                float(len({d.source for d in found})), found, country, detail={"entity": str(actor)},
+                float(len({d.source for d in found})),
+                found,
+                country,
+                detail={"entity": str(actor)},
             )
-        )  # fmt: skip
+        )
     return out
 
 
@@ -170,13 +175,17 @@ def bursts(docs: Sequence[Doc], now: datetime) -> list[Found]:
             week = now.date().isocalendar()
             out.append(
                 Found(
-                    "burst", f"burst:{language}:{word}:{week.year}-{week.week}", f"« {word} » ({language})",
-                    f"Mot présent dans {len(where)} titres en deux jours, pour {expected:.1f} attendus "
-                    "d'après la fréquence passée des mêmes sources.",
-                    round(-math.log10(max(p, 1e-30)), 1), where, _main_country(where),
+                    "burst",
+                    f"burst:{language}:{word}:{week.year}-{week.week}",
+                    f"« {word} » ({language})",
+                    f"Mot présent dans {len(where)} titres en deux jours, pour {expected:.1f} "
+                    "attendus d'après la fréquence passée des mêmes sources.",
+                    round(-math.log10(max(p, 1e-30)), 1),
+                    where,
+                    _main_country(where),
                     detail={"word": word, "expected": round(expected, 2), "p": p},
                 )
-            )  # fmt: skip
+            )
     return out
 
 
@@ -202,12 +211,17 @@ def first_events(events: Sequence[tuple[Event, Sequence[Doc]]], since: datetime)
         label = LABELS.get(category, category)
         out.append(
             Found(
-                "first_event", f"first_event:{category}:{country}", f"{label} · {country}",
+                "first_event",
+                f"first_event:{category}:{country}",
+                f"{label} · {country}",
                 f"Premier événement de ce type enregistré dans ce pays : {found[0][0].title[:200]}",
-                float(len({d.source for d in documents})), documents, country,
-                [e.id for e, _ in found], {"category": category},
+                float(len({d.source for d in documents})),
+                documents,
+                country,
+                [e.id for e, _ in found],
+                {"category": category},
             )
-        )  # fmt: skip
+        )
     return out
 
 
@@ -291,10 +305,15 @@ def detect(session: Session, now: datetime | None = None) -> dict[str, int]:
 def store(session: Session, found: Found, now: datetime) -> None:
     documents = sorted({d.id for d in found.documents}, key=str)[:50]
     values = {
-        "title": found.title[:300], "description": found.description, "country_code": found.country,
-        "score": found.score, "detail": {**found.detail, "sources": sorted({d.source for d in found.documents})},
-        "document_ids": documents, "event_ids": found.events[:50], "last_seen": now,
-    }  # fmt: skip
+        "title": found.title[:300],
+        "description": found.description,
+        "country_code": found.country,
+        "score": found.score,
+        "detail": {**found.detail, "sources": sorted({d.source for d in found.documents})},
+        "document_ids": documents,
+        "event_ids": found.events[:50],
+        "last_seen": now,
+    }
     statement = insert(WeakSignal).values(
         id=uuid.uuid4(), kind=found.kind, key=found.key[:300], status="new",
         first_seen=min(d.at for d in found.documents), **values,

@@ -30,12 +30,22 @@ UNCERTAINTY = "uncertainty.json"
 FROZEN = "frozen.json"
 KEYS = "1234567890qwertzuiop"
 LABELS = {
-    "supported": "Appuyée", "contradicted": "Contredite", "unsupported": "Non appuyée",
-    "same": "Même fait", "conflict": "Se contredisent", "distinct": "Faits différents",
-    "exaggerated": "Exagéré", "none": "Pas de contradiction", "T0": "T0 · chiffre ou liste",
-    "T1": "T1 · question simple", "T2": "T2 · enquête", "rejected": "À refuser",
-    "correct": "Correcte", "wrong_category": "Mauvaise catégorie", "not_an_event": "Pas un événement",
-}  # fmt: skip
+    "supported": "Appuyée",
+    "contradicted": "Contredite",
+    "unsupported": "Non appuyée",
+    "same": "Même fait",
+    "conflict": "Se contredisent",
+    "distinct": "Faits différents",
+    "exaggerated": "Exagéré",
+    "none": "Pas de contradiction",
+    "T0": "T0 · chiffre ou liste",
+    "T1": "T1 · question simple",
+    "T2": "T2 · enquête",
+    "rejected": "À refuser",
+    "correct": "Correcte",
+    "wrong_category": "Mauvaise catégorie",
+    "not_an_event": "Pas un événement",
+}
 
 
 class Queue(BaseModel):
@@ -50,30 +60,60 @@ class Queue(BaseModel):
 QUEUES = {
     q.name: q
     for q in (
-        Queue(name="events", title="Catégories d'événement", field="category",
-              question="De quoi parle cet événement ?", options=list(CATEGORIES),
-              shown=[("text", "Texte")]),
-        Queue(name="nli_pairs", title="Affirmation et preuve", field="verdict",
-              question="La preuve appuie-t-elle l'affirmation ?",
-              options=["supported", "contradicted", "unsupported"],
-              shown=[("claim", "Affirmation"), ("evidence", "Preuve")]),
-        Queue(name="routing", title="Routage des questions", field="tier",
-              question="Quel traitement convient à cette question ?",
-              options=["T0", "T1", "T2", "rejected"],
-              shown=[("question", "Question"), ("countries", "Pays attendus"),
-                     ("window_days", "Période attendue (jours)")]),
-        Queue(name="coverage", title="Paires de couverture", field="expected",
-              question="Que disent ces deux textes l'un de l'autre ?", options=[],
-              shown=[("a", "Premier texte"), ("b", "Second texte")]),
-        Queue(name="contradictions", title="Contradictions", field="expected",
-              question="Ces deux affirmations se contredisent-elles ?", options=["conflict", "none"],
-              shown=[("a", "Première version"), ("b", "Seconde version")]),
-        Queue(name="extractive", title="Affirmations extraites", field="verdict",
-              question="Cette phrase décrit-elle un événement, avec la bonne catégorie ?",
-              options=["correct", "wrong_category", "not_an_event"],
-              shown=[("text", "Phrase"), ("category", "Catégorie"), ("subject", "Sujet")]),
+        Queue(
+            name="events",
+            title="Catégories d'événement",
+            field="category",
+            question="De quoi parle cet événement ?",
+            options=list(CATEGORIES),
+            shown=[("text", "Texte")],
+        ),
+        Queue(
+            name="nli_pairs",
+            title="Affirmation et preuve",
+            field="verdict",
+            question="La preuve appuie-t-elle l'affirmation ?",
+            options=["supported", "contradicted", "unsupported"],
+            shown=[("claim", "Affirmation"), ("evidence", "Preuve")],
+        ),
+        Queue(
+            name="routing",
+            title="Routage des questions",
+            field="tier",
+            question="Quel traitement convient à cette question ?",
+            options=["T0", "T1", "T2", "rejected"],
+            shown=[
+                ("question", "Question"),
+                ("countries", "Pays attendus"),
+                ("window_days", "Période attendue (jours)"),
+            ],
+        ),
+        Queue(
+            name="coverage",
+            title="Paires de couverture",
+            field="expected",
+            question="Que disent ces deux textes l'un de l'autre ?",
+            options=[],
+            shown=[("a", "Premier texte"), ("b", "Second texte")],
+        ),
+        Queue(
+            name="contradictions",
+            title="Contradictions",
+            field="expected",
+            question="Ces deux affirmations se contredisent-elles ?",
+            options=["conflict", "none"],
+            shown=[("a", "Première version"), ("b", "Seconde version")],
+        ),
+        Queue(
+            name="extractive",
+            title="Affirmations extraites",
+            field="verdict",
+            question="Cette phrase décrit-elle un événement, avec la bonne catégorie ?",
+            options=["correct", "wrong_category", "not_an_event"],
+            shown=[("text", "Phrase"), ("category", "Catégorie"), ("subject", "Sujet")],
+        ),
     )
-}  # fmt: skip
+}
 
 
 def options_of(queue: Queue, item: Item) -> list[str]:

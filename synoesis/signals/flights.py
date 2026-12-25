@@ -125,7 +125,7 @@ def describe_flight(
     parts = [f"{kind} {code}".strip()]
     direction = direction_label(heading)
     if direction and heading is not None:
-        parts.append(f"cap {int(round(heading)) % 360}°, vers {direction}")
+        parts.append(f"cap {round(heading) % 360}°, vers {direction}")
     else:
         parts.append("direction inconnue")
     if origin_country:

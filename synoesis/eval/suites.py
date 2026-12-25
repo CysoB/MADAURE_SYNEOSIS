@@ -474,7 +474,10 @@ def run_extractive(settings: Settings) -> SuiteResult:
         i.id: kept[i.id] if states_something(i.text, kept[i.id], i.headline) else "" for i in items
     }
     taken = [i for i in items if kept[i.id]]
-    good = {i.id: float(i.verdict != "not_an_event" and kept[i.id] == (i.gold or i.category)) for i in taken}
+    good = {
+        i.id: float(i.verdict != "not_an_event" and kept[i.id] == (i.gold or i.category))
+        for i in taken
+    }
     event = [i for i in taken if i.verdict != "not_an_event"]
     return SuiteResult(
         {

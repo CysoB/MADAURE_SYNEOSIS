@@ -182,14 +182,21 @@ def list_narratives(
     with session_scope(readonly=True) as session:
         return [
             NarrativeOut(
-                id=n.id, title=n.title, title_model=n.title_model, sources=n.sources,
-                first_at=n.first_at, last_at=n.last_at, claims=len(n.claim_ids),
-                coordination={**n.coordination, "warning": POSTS_WARNING} if n.coordination else None,
+                id=n.id,
+                title=n.title,
+                title_model=n.title_model,
+                sources=n.sources,
+                first_at=n.first_at,
+                last_at=n.last_at,
+                claims=len(n.claim_ids),
+                coordination={**n.coordination, "warning": POSTS_WARNING}
+                if n.coordination
+                else None,
                 documents=_documents(session, n.document_ids, 8),
                 events=_events(session, n.event_ids),
             )
             for n in session.scalars(query.limit(limit))
-        ]  # fmt: skip
+        ]
 
 
 class SourceTone(BaseModel):
@@ -255,10 +262,15 @@ def get_media_map() -> MediaMap:
         report = media_map.load(session) or {"computed_at": None, "documents": 0, "explained": None,
                                              "sources": [], "comparisons": []}  # fmt: skip
     return MediaMap(
-        **{k: report[k] for k in ("computed_at", "documents", "explained", "sources", "comparisons")},
-        note=media_map.NOTE, frames={k: label for k, (label, _) in media_map.FRAMES.items()},
-        minimum_documents=media_map.MIN_DOCUMENTS, minimum_sources=media_map.MIN_SOURCES,
-    )  # fmt: skip
+        **{
+            k: report[k]
+            for k in ("computed_at", "documents", "explained", "sources", "comparisons")
+        },
+        note=media_map.NOTE,
+        frames={k: label for k, (label, _) in media_map.FRAMES.items()},
+        minimum_documents=media_map.MIN_DOCUMENTS,
+        minimum_sources=media_map.MIN_SOURCES,
+    )
 
 
 @router.get("/media/framing/{event_id}")

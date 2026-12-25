@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo } from "react";
 
 import { ChartPanel } from "@/components/charts/Chart";
+import { Translated } from "@/components/translation/Translated";
 import { dailyOption } from "@/components/charts/options";
 import { CategoryBadge } from "@/components/ui/badges";
 import { ExportButtons } from "@/components/ui/Export";
@@ -34,7 +35,7 @@ function Situation({ data }: { data: Profile }) {
               {e.confirmation_level === "single_source" && <Badge tone="amber">source unique</Badge>}
               <span className="font-mono text-[11px] text-muted">{e.at ? formatUtc(e.at) : "date inconnue"}{e.place ? ` · ${e.place}` : ""}</span>
             </p>
-            <p dir="auto"><a href={`/events?event=${e.id}`} className="hover:text-cyan">{e.text}</a></p>
+            <p dir="auto"><a href={`/events?event=${e.id}`} className="hover:text-cyan"><Translated text={e.text} /></a></p>
             <p className="text-[11px] text-muted"><ExternalLink href={e.url}>{e.source_name}</ExternalLink> · {formatUtc(e.published_at)}</p>
           </li>
         ))}

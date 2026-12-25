@@ -56,21 +56,39 @@ NORTH_KOREA = ("dailynk-ko", "rfa-ko", "yonhap-nk-ko")
 
 Rule = Callable[[Source], bool]
 COMPARISONS: dict[str, tuple[str, dict[str, Rule]]] = {
-    "chinese": ("Chine, Hong Kong, Taïwan", {
-        "Chine": lambda s: s.country == "CN",
-        "Hong Kong": lambda s: s.country == "HK",
-        "Taïwan": lambda s: s.country == "TW"}),
-    "korea": ("Presse sud-coréenne et sources sur la Corée du Nord", {
-        "Presse sud-coréenne": lambda s: s.country == "KR" and s.id not in NORTH_KOREA,
-        "Sources sur la Corée du Nord": lambda s: s.id in NORTH_KOREA}),
-    "russia": ("Médias d'État russes et médias en exil", {
-        "Médias d'État": lambda s: s.country == "RU" and s.ownership == "state_controlled",
-        "Autres médias en Russie": lambda s: s.country == "RU" and s.ownership != "state_controlled",
-        "Médias en exil": lambda s: s.id in EXILE}),
-    "europe": ("Europe de l'Ouest et de l'Est", {
-        "Europe de l'Ouest": lambda s: s.country in WEST,
-        "Europe de l'Est": lambda s: s.country in EAST and s.id not in EXILE}),
-}  # fmt: skip
+    "chinese": (
+        "Chine, Hong Kong, Taïwan",
+        {
+            "Chine": lambda s: s.country == "CN",
+            "Hong Kong": lambda s: s.country == "HK",
+            "Taïwan": lambda s: s.country == "TW",
+        },
+    ),
+    "korea": (
+        "Presse sud-coréenne et sources sur la Corée du Nord",
+        {
+            "Presse sud-coréenne": lambda s: s.country == "KR" and s.id not in NORTH_KOREA,
+            "Sources sur la Corée du Nord": lambda s: s.id in NORTH_KOREA,
+        },
+    ),
+    "russia": (
+        "Médias d'État russes et médias en exil",
+        {
+            "Médias d'État": lambda s: s.country == "RU" and s.ownership == "state_controlled",
+            "Autres médias en Russie": lambda s: (
+                s.country == "RU" and s.ownership != "state_controlled"
+            ),
+            "Médias en exil": lambda s: s.id in EXILE,
+        },
+    ),
+    "europe": (
+        "Europe de l'Ouest et de l'Est",
+        {
+            "Europe de l'Ouest": lambda s: s.country in WEST,
+            "Europe de l'Est": lambda s: s.country in EAST and s.id not in EXILE,
+        },
+    ),
+}
 
 
 def unit(vectors: Any) -> np.ndarray:
@@ -185,6 +203,19 @@ def compare_groups(rows: Sequence[dict[str, Any]], sources: dict[str, Source]) -
     return out
 
 
+class _Known:
+    """Gives the classifier the vectors already computed: half of the time of a run."""
+
+    def __init__(self, embedder: Any, texts: list[str], vectors: np.ndarray) -> None:
+        self.model_name, self._inner = embedder.model_name, embedder
+        self._vectors = dict(zip(texts, vectors.tolist(), strict=True))
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        if missing := [t for t in texts if t not in self._vectors]:
+            self._vectors.update(zip(missing, self._inner.embed(missing), strict=True))
+        return [self._vectors[t] for t in texts]
+
+
 def compute(session: Session, embedder: Any, now: datetime | None = None) -> dict[str, Any]:
     from synoesis.analysis.classifier import active_classifier, label_text
 
@@ -202,14 +233,21 @@ def compute(session: Session, embedder: Any, now: datetime | None = None) -> dic
         return {"skipped": "no document or no local classifier"}
     texts = [label_text(d.title, d.summary) for d in rows]
     vectors = unit(embedder.embed(texts))
-    categories = [g.category for g in classifier.predict(texts, embedder)]
+    known = _Known(embedder, texts, vectors)
+    categories = [g.category for g in classifier.predict(texts, known)]
     english = lookup(session, [d.title for d in rows], "en")
     readable = [
-        (str(d.id), d.source_id,
-         text if (d.language or "") in ("fr", "en")
-         else english[d.title].text if d.title in english and english[d.title].status == "ok" else "")
+        (
+            str(d.id),
+            d.source_id,
+            text
+            if (d.language or "") in ("fr", "en")
+            else english[d.title].text
+            if d.title in english and english[d.title].status == "ok"
+            else "",
+        )
         for d, text in zip(rows, texts, strict=True)
-    ]  # fmt: skip
+    ]
     named: dict[str, set[str]] = defaultdict(set)
     volume: Counter[str] = Counter()
     for document, name in session.execute(

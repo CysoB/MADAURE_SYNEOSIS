@@ -19,7 +19,9 @@ class LocalModel:
 
 def _opus(pair: str, memory: int | None, licence: str = "Apache-2.0") -> LocalModel:
     source, target = pair.split("-")
-    return LocalModel(f"Helsinki-NLP/opus-mt-{pair}", f"traduction {source} → {target}", licence, memory)
+    return LocalModel(
+        f"Helsinki-NLP/opus-mt-{pair}", f"traduction {source} → {target}", licence, memory
+    )
 
 
 MODELS: tuple[LocalModel, ...] = (

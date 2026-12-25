@@ -75,7 +75,12 @@ def request_body(target: Target, start: datetime, end: datetime) -> dict[str, An
     return {
         "input": {
             "bounds": {
-                "bbox": [target.lon - dlon, target.lat - dlat, target.lon + dlon, target.lat + dlat],
+                "bbox": [
+                    target.lon - dlon,
+                    target.lat - dlat,
+                    target.lon + dlon,
+                    target.lat + dlat,
+                ],
                 "properties": {"crs": "http://www.opengis.net/def/crs/OGC/1.3/CRS84"},
             },
             "data": [{"type": "sentinel-2-l2a", "dataFilter": {"maxCloudCoverage": 60}}],
@@ -87,7 +92,7 @@ def request_body(target: Target, start: datetime, end: datetime) -> dict[str, An
             "width": 100,
             "height": 100,
         },
-    }  # fmt: skip
+    }
 
 
 def parse(payload: dict[str, Any]) -> list[tuple[datetime, float]]:
@@ -165,9 +170,11 @@ def measure(settings: Settings, client: httpx.Client, target: Target) -> dict[st
         raise RuntimeError(f"Copernicus refused the credentials: HTTP {answer.status_code}")
     response = client.post(
         STATISTICS_URL,
-        json=request_body(target, target.at - timedelta(days=BEFORE), target.at + timedelta(days=AFTER)),
+        json=request_body(
+            target, target.at - timedelta(days=BEFORE), target.at + timedelta(days=AFTER)
+        ),
         headers={"Authorization": f"Bearer {answer.json()['access_token']}"},
-    )  # fmt: skip
+    )
     if response.status_code != 200:
         raise RuntimeError(f"Copernicus statistics: HTTP {response.status_code}")
     return change(parse(response.json()), target.at)

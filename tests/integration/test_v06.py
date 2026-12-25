@@ -54,10 +54,20 @@ def document_id(integration_settings: Settings) -> uuid.UUID:
             session.flush()
         url = f"https://example.org/{uuid.uuid4()}"
         doc = Document(
-            id=uuid.uuid4(), source_id="v06-src", url=url, canonical_url=url, title="t", channel="rss",
-            raw_ref="bronze/x", raw_sha256="0" * 64, content_hash=uuid.uuid4().hex, collected_at=NOW,
-            updated_at=NOW, content_policy="excerpt", origin_cluster_id=uuid.uuid4(),
-        )  # fmt: skip
+            id=uuid.uuid4(),
+            source_id="v06-src",
+            url=url,
+            canonical_url=url,
+            title="t",
+            channel="rss",
+            raw_ref="bronze/x",
+            raw_sha256="0" * 64,
+            content_hash=uuid.uuid4().hex,
+            collected_at=NOW,
+            updated_at=NOW,
+            content_policy="excerpt",
+            origin_cluster_id=uuid.uuid4(),
+        )
         session.add(doc)
         session.flush()
         session.add(Chunk(id=uuid.uuid4(), document_id=doc.id, ordinal=0, text="t", char_count=1))
@@ -73,10 +83,17 @@ def test_merge_moves_everything_and_undo_puts_it_back(document_id: uuid.UUID) ->
         c = _entity(session, "FAMa", "organization", ["FAMa"], doc, chunk)
         for src in (a, b):
             session.add(
-                Relation(edge_key=f"co_mentioned:{src.id}:{c.id}", src_entity_id=src.id,
-                         dst_entity_id=c.id, relation_type="co_mentioned", recorded_from=NOW,
-                         weight=1, claim_ids=[], epistemic_status=EpistemicStatus.reported_claim)
-            )  # fmt: skip
+                Relation(
+                    edge_key=f"co_mentioned:{src.id}:{c.id}",
+                    src_entity_id=src.id,
+                    dst_entity_id=c.id,
+                    relation_type="co_mentioned",
+                    recorded_from=NOW,
+                    weight=1,
+                    claim_ids=[],
+                    epistemic_status=EpistemicStatus.reported_claim,
+                )
+            )
         session.flush()
 
         def state():

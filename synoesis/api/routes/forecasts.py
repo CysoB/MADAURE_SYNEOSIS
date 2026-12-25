@@ -360,7 +360,10 @@ def monthly_forecasts() -> MonthlyReport:
     store = MinioObjectStore(get_settings())
     with session_scope(readonly=True) as session:
         run = session.scalars(
-            select(EvalRun).where(EvalRun.suite == "monthly-forecast").order_by(EvalRun.at.desc()).limit(1)
+            select(EvalRun)
+            .where(EvalRun.suite == "monthly-forecast")
+            .order_by(EvalRun.at.desc())
+            .limit(1)
         ).first()
         metrics: dict[str, Any] = run.metrics if run else {}
         latest: dict[tuple[str, str, date], ExternalForecast] = {}

@@ -117,7 +117,9 @@ def test_pdf_writes_chinese_japanese_and_korean() -> None:
 
     from synoesis.export.document import Report, to_pdf
 
-    report = Report("习近平会见 · 日本の首相 · 한국 대통령", "Note", datetime(2026, 12, 25, tzinfo=UTC))
+    report = Report(
+        "习近平会见 · 日本の首相 · 한국 대통령", "Note", datetime(2026, 12, 25, tzinfo=UTC)
+    )
     report.add("text", "台灣總統府表示 et le texte français avec العربية")
     data = to_pdf(report)
     assert data.startswith(b"%PDF") and b"NotoSansSC" in data and b"NotoSansKR" in data

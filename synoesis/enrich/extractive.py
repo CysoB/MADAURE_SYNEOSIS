@@ -213,7 +213,8 @@ _NOT_A_STATEMENT = re.compile(
 )
 # The credit of a photo ends its caption, which describes a picture and not an event.
 _CAPTION = re.compile(
-    r"(?:Getty|AFP|Reuters|EPA|Anadolu|الأناضول|الاناضول|رويترز|فرانس برس)[^()]{0,20}\)\s*\.?$", re.I
+    r"(?:Getty|AFP|Reuters|EPA|Anadolu|الأناضول|الاناضول|رويترز|فرانس برس)[^()]{0,20}\)\s*\.?$",
+    re.I,
 )
 _SENTENCE = re.compile(r"[^\n。！？!?؟]+?(?:[。！？!?؟]+|(?<!\b\w)(?<!\d)\.(?=\s|$)|(?=\n)|$)")
 

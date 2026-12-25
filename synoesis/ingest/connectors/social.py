@@ -86,7 +86,7 @@ class BlueskyConnector(Connector):
         query = [("wantedCollections", "app.bsky.feed.post")]
         if not self.cfg.params.get("keywords"):  # accounts only: the server filters
             query += [("wantedDids", did) for did in self.cfg.params["accounts"][:100]]
-        if replay := min(900, int(self.cfg.params.get("replay_s", 0))):
+        if replay := min(21600, int(self.cfg.params.get("replay_s", 0))):
             # The server replays the last minutes faster than they happened.
             query.append(("cursor", str(int((time.time() - replay) * 1_000_000))))
         return f"{self.cfg.endpoint}?{urlencode(query)}"
@@ -94,7 +94,7 @@ class BlueskyConnector(Connector):
     def fetch(self, since: datetime | None) -> Iterator[RawItem]:
         if self.ctx.quota is not None:
             self.ctx.quota.take(1)
-        seconds = min(60.0, float(self.cfg.params.get("listen_s", 30)))
+        seconds = min(90.0, float(self.cfg.params.get("listen_s", 30)))
         kept = []
         for raw in self.stream(self.stream_url(), seconds):
             post = self.parse(raw)

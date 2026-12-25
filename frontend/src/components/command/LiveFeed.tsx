@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { Empty, Panel } from "@/components/ui/primitives";
+import { Translated } from "@/components/translation/Translated";
 import { ageLabel, formatUtc } from "@/lib/format";
 import type { LiveItem, LiveState } from "@/lib/queries";
 
@@ -80,7 +81,7 @@ export function LiveFeed({ items, state, lastAt }: { items: LiveItem[]; state: L
                     <FileText className="mt-0.5 size-3.5 shrink-0 text-faint" />
                   )}
                   <span className="min-w-0">
-                    <span className="line-clamp-2 text-xs" dir="auto">{item.title}</span>
+                    <span className="line-clamp-2 text-xs" dir="auto"><Translated text={item.title} /></span>
                     <span className="font-mono text-[10px] text-muted">{item.meta} · {ageLabel(item.at)}</span>
                   </span>
                 </Link>

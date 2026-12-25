@@ -24,6 +24,7 @@ from synoesis.enrich.text import norm_name
 
 AUTO = "auto"
 MERGED = "merged_into"
+HOLDERS: tuple[tuple[str, type[Claim] | type[Event]], ...] = (("claims", Claim), ("events", Event))
 ACTORS = ("person", "organization", "armed_group", "facility")
 
 
@@ -56,9 +57,9 @@ def merge(session: Session, kept: Entity, merged: Entity, actor: str, reason: st
         raise ValueError("places come from the gazetteer and are not merged")
     mentions = list(session.scalars(select(Mention.id).where(Mention.entity_id == merged.id)))
     held: dict[str, list[Any]] = {}
-    for name, model in (("claims", Claim), ("events", Event)):
+    for name, model in HOLDERS:
         rows = session.execute(
-            select(model.id, model.entity_ids).where(model.entity_ids.any(merged.id))
+            select(model.id, model.entity_ids).where(model.entity_ids.contains([merged.id]))
         ).all()
         held[name] = [str(r[0]) for r in rows]
         # Rows that already held both: an undo must leave the kept entity in them.
@@ -141,9 +142,10 @@ def undo(session: Session, row: EntityMerge) -> None:
     session.execute(
         update(Mention).where(Mention.id.in_(saved["mentions"])).values(entity_id=merged.id)
     )
-    for name, model in (("claims", Claim), ("events", Event)):
+    for name, model in HOLDERS:
         both = set(saved[f"{name}_both"])
-        for item in session.scalars(select(model).where(model.id.in_(saved[name]))):
+        items: Any = session.scalars(select(model).where(model.id.in_(saved[name])))
+        for item in items:
             ids = list(item.entity_ids or [])
             if str(item.id) in both:
                 ids.append(merged.id)
@@ -196,11 +198,16 @@ def split(session: Session, entity: Entity, surface: str) -> Entity:
         raise ValueError("this name covers none, or all, of the mentions")
     now = datetime.now(UTC)
     fresh = Entity(
-        id=uuid.uuid4(), norm_key=f"{entity.entity_type}:split:{uuid.uuid4().hex[:8]}:{wanted}"[:200],
-        name=mentions[0].text, entity_type=entity.entity_type, aliases=[],
-        mention_count=len(mentions), first_seen=now, last_seen=now,
+        id=uuid.uuid4(),
+        norm_key=f"{entity.entity_type}:split:{uuid.uuid4().hex[:8]}:{wanted}"[:200],
+        name=mentions[0].text,
+        entity_type=entity.entity_type,
+        aliases=[],
+        mention_count=len(mentions),
+        first_seen=now,
+        last_seen=now,
         meta={"split_from": str(entity.id)},
-    )  # fmt: skip
+    )
     session.add(fresh)
     session.flush()
     documents = {m.document_id for m in mentions}
@@ -219,7 +226,7 @@ def split(session: Session, entity: Entity, surface: str) -> Entity:
     )
     claims = session.scalars(
         select(Claim).where(
-            Claim.document_id.in_(documents - still), Claim.entity_ids.any(entity.id)
+            Claim.document_id.in_(documents - still), Claim.entity_ids.contains([entity.id])
         )
     ).all()
     _swap(session, Claim, [c.id for c in claims], entity.id, fresh.id)
@@ -231,7 +238,7 @@ def split(session: Session, entity: Entity, surface: str) -> Entity:
         kept = session.scalar(
             select(func.count())
             .select_from(Claim)
-            .where(Claim.event_id == event_id, Claim.entity_ids.any(entity.id))
+            .where(Claim.event_id == event_id, Claim.entity_ids.contains([entity.id]))
         )
         ids = [i for i in event.entity_ids or [] if kept or i != entity.id]
         event.entity_ids = [*ids, fresh.id]
@@ -249,9 +256,9 @@ def split(session: Session, entity: Entity, surface: str) -> Entity:
 
 def identity(entity: Entity) -> str | None:
     """Two entities with the same identity are one. None: too little to say so."""
-    if entity.wikidata_qid is None or entity.entity_type in ("organization", "armed_group"):
-        if known := shared_identity(entity.name, entity.entity_type):
-            return f"known:{known[1]}"
+    open_name = entity.wikidata_qid is None or entity.entity_type in ("organization", "armed_group")
+    if open_name and (known := shared_identity(entity.name, entity.entity_type)):
+        return f"known:{known[1]}"
     key = norm_name(entity.name)
     if entity.entity_type in ("organization", "armed_group") and entity.wikidata_qid is None:
         return f"group:{key}" if len(key) >= 3 else None
@@ -303,7 +310,9 @@ def _drop_false_actors(session: Session, entities: Iterable[Entity]) -> int:
     """Datasets and common nouns leave the graph; their mentions stay in the documents."""
     now, count = datetime.now(UTC), 0
     for entity in entities:
-        if is_actor_name(entity.name) or entity.wikidata_qid and entity.name != entity.name.lower():
+        if is_actor_name(entity.name) or (
+            entity.wikidata_qid and entity.name != entity.name.lower()
+        ):
             continue
         session.execute(
             update(Mention).where(Mention.entity_id == entity.id).values(entity_id=None)
@@ -316,8 +325,9 @@ def _drop_false_actors(session: Session, entities: Iterable[Entity]) -> int:
             )
             .values(recorded_to=now)
         )
-        for model in (Claim, Event):
-            for row in session.scalars(select(model).where(model.entity_ids.any(entity.id))):
+        for _, model in HOLDERS:
+            rows: Any = session.scalars(select(model).where(model.entity_ids.contains([entity.id])))
+            for row in rows:
                 row.entity_ids = [i for i in row.entity_ids if i != entity.id]
         entity.mention_count = 0
         count += 1

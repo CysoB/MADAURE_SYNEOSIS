@@ -104,7 +104,8 @@ def shape_means(
     panel: Panel, rows: Sequence[int], origins: Sequence[int], window: int = 10, keep: int = 30
 ) -> np.ndarray:
     """Shape Finder: the past windows of any country whose curve looks most like the recent one
-    (dynamic time warping), and what followed them. [country, origin, horizon], NaN where it was not asked"""
+    (dynamic time warping), and what followed them. [country,
+    origin, horizon], NaN where it was not asked"""
     dead = panel.deaths
     n, months = dead.shape
     views = np.lib.stride_tricks.sliding_window_view(dead, window, axis=1)  # [c, start, window]
@@ -270,9 +271,11 @@ def ensemble_name(names: Sequence[str]) -> str:
 
 def _score(rows: Sequence[tuple[Member, int]]) -> dict[str, float]:
     return {
-        "brier": round(float(np.mean([brier(m.probability, int(y >= THRESHOLD)) for m, y in rows])), 4),
+        "brier": round(
+            float(np.mean([brier(m.probability, int(y >= THRESHOLD)) for m, y in rows])), 4
+        ),
         "crps": round(float(np.mean([crps(m.pmf, int(min(y, CAP))) for m, y in rows])), 3),
-    }  # fmt: skip
+    }
 
 
 def backtest(
@@ -317,7 +320,9 @@ def backtest(
             state[(country, h)] = {"history": history, "errors": errors}
             countries.setdefault(country, {})[str(h)] = {
                 "n": len(kept["climatology"]),
-                "base_rate": round(float(np.mean([y >= THRESHOLD for _, y in kept["climatology"]])), 3),
+                "base_rate": round(
+                    float(np.mean([y >= THRESHOLD for _, y in kept["climatology"]])), 3
+                ),
                 "scores": scores,
                 "coverage_90": round(float(np.mean(covered)), 3) if covered else None,
                 **{
@@ -325,7 +330,7 @@ def backtest(
                     and scores[v]["crps"] < clim["crps"]
                     for v in variants
                 },
-            }  # fmt: skip
+            }
     names = list(countries[watched[0]]["1"]["scores"])
     overall = {
         n: {
@@ -447,8 +452,13 @@ def run_monthly(store: Any, user_agent: str, force: bool = False) -> dict[str, A
     with session_scope() as session:
         session.execute(insert(ExternalForecast).values(rows).on_conflict_do_nothing())
         session.add(
-            EvalRun(tag=run_id, suite="monthly-forecast", metrics=metrics, model=ensemble_name([*MODELS, ML]),
-                    items=sum(h["n"] for c in report["countries"].values() for h in c.values()))
-        )  # fmt: skip
+            EvalRun(
+                tag=run_id,
+                suite="monthly-forecast",
+                metrics=metrics,
+                model=ensemble_name([*MODELS, ML]),
+                items=sum(h["n"] for c in report["countries"].values() for h in c.values()),
+            )
+        )
     return {"run": run_id, "issued": len(rows), "shape_finder": metrics["shape_finder"],
             "machine_learning": sum(f["model"] != "climatology" for f in issued)}  # fmt: skip
