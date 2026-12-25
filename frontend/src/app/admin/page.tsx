@@ -28,6 +28,29 @@ function TokensChart({ days }: { days: UsageDay[] }) {
   return <ChartPanel title="Jetons LLM par jour" option={option} table={table} height={240} />;
 }
 
+function LocalModels() {
+  const models = useQuery({ queryKey: ["local-models"], queryFn: () => unwrap(api.GET("/admin/models")), staleTime: Infinity });
+  return (
+    <Panel title="Modèles locaux">
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead><tr className="border-b border-line text-left text-muted"><th className="px-3 py-2 font-medium">Modèle</th><th className="px-3 py-2 font-medium">Usage</th><th className="px-3 py-2 font-medium">Licence</th><th className="px-3 py-2 font-medium">Mémoire ajoutée</th></tr></thead>
+          <tbody>
+            {(models.data ?? []).map((m) => (
+              <tr key={m.name} className="border-b border-line/60">
+                <td className="px-3 py-1.5 font-mono">{m.name}</td>
+                <td className="px-3 py-1.5">{m.use}</td>
+                <td className="px-3 py-1.5">{m.licence}{m.note && <span className="text-muted"> · {m.note}</span>}</td>
+                <td className="px-3 py-1.5 font-mono">{m.memory_mb === null ? "non mesurée seule" : `${m.memory_mb} Mo`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
 export default function Page() {
   const usage = useQuery({ queryKey: ["llm-usage"], queryFn: () => unwrap(api.GET("/admin/llm-usage")), refetchInterval: 30_000 });
   const traces = useQuery({
@@ -138,6 +161,7 @@ export default function Page() {
           )}
         </div>
       </Panel>
+      <LocalModels />
       <Panel title="Traces récentes (exportateur JSONL)">
         {traces.data?.length ? (
           <table className="w-full text-xs">

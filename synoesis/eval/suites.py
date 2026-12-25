@@ -18,6 +18,7 @@ from synoesis.agents.schemas import Intent
 from synoesis.agents.t2.protocol import Evidence, T2Claim
 from synoesis.core.config import Settings
 from synoesis.eval.deliverables import run_ach, run_coverage, run_export
+from synoesis.eval.foresight_suites import run_entities, run_forecast, run_signals
 from synoesis.eval.metrics import (
     LANGUAGES,
     SuiteResult,
@@ -250,6 +251,7 @@ def run_events(settings: Settings) -> SuiteResult:
         classifier = active_classifier(session, embedder.model_name)
     lexical = {i.id: guess_category(i.text) for i in items}
     confident: dict[str, bool] = {}
+    doubt: dict[str, float] = {}
     if classifier is None:
         guesses, model = lexical, "lexical taxonomy"
     else:
@@ -262,6 +264,7 @@ def run_events(settings: Settings) -> SuiteResult:
             i.id: p.confidence >= settings.classifier_threshold
             for i, p in zip(items, found, strict=True)
         }
+        doubt = {i.id: round(1 - p.confidence, 3) for i, p in zip(items, found, strict=True)}
         model = classifier.version
     hit = {i.id: guesses[i.id] == i.category for i in items}
     sure = [i for i in items if confident.get(i.id)]
@@ -281,6 +284,7 @@ def run_events(settings: Settings) -> SuiteResult:
         },
         len(items),
         model,
+        doubt=doubt,
     )
 
 
@@ -498,4 +502,7 @@ RUNNERS: dict[str, Callable[[Settings], SuiteResult]] = {
     "ach": run_ach,
     "contradictions": run_contradictions,
     "extractive": run_extractive,
+    "entities": run_entities,
+    "forecast": run_forecast,
+    "signals": run_signals,
 }

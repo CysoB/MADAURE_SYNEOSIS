@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import typer
 from rich.console import Console
 from rich.table import Table
@@ -18,6 +20,22 @@ def main() -> None:
     from synoesis.core.logging import setup_logging
 
     setup_logging(get_settings().log_level)
+
+
+def _show_labels(name: str, metrics: dict[str, Any]) -> None:
+    """Dev and test, validated and proposed labels: never one figure for all of them."""
+    from synoesis.eval.annotation import SUITES, frozen_state
+    from synoesis.eval.schemas import load_items
+
+    parts = [
+        f"{label} {row['score']} (n={row['items']})"
+        for label, row in (metrics.get("by_label") or {}).items()
+        if row["items"]
+    ]
+    if name in SUITES:
+        parts.append(f"jeu de test figé : {frozen_state(name, load_items(name, SUITES[name]))}")
+    if parts:
+        console.print("   " + " · ".join(parts))
 
 
 def _show(tag: str, reference: str) -> bool:
@@ -42,6 +60,7 @@ def run(
     tag: str = typer.Option(..., help="Version measured"),
     compare: str = typer.Option("", help="Reference tag: exit code 1 on any regression"),
 ) -> None:
+    from synoesis.eval.annotation import save_uncertainty
     from synoesis.eval.store import save
     from synoesis.eval.suites import RUNNERS
 
@@ -57,8 +76,11 @@ def run(
             continue
         with session_scope() as session:
             save(session, tag, name, result)
+        if result.doubt:
+            save_uncertainty(result.doubt)
         shown = {k: v for k, v in result.metrics.items() if isinstance(v, int | float | None)}
         console.print(f"[green]{name}[/green] ({result.items}): {shown}")
+        _show_labels(name, result.metrics)
     regressed = _show(tag, compare) if compare else False
     if failed or regressed:
         raise typer.Exit(1)

@@ -1,4 +1,343 @@
-# APP_NEWS — Agent RAG d’actualités
+# Madaure Syneosis — architecture du système d’IA
+
+Ce document décrit Madaure Syneosis : le système d’intelligence artificielle, puis l’application que l’analyste utilise (pages, composants, visualisations). Les contrôles empêchent une sortie de modèle d’être présentée comme un fait. La section finale conserve la description du prototype Streamlit initial, qui n’est plus le chemin d’exécution.
+
+---
+
+## Niveau haut
+
+Le système d’IA sert l’analyse OSINT. Il lit un corpus déjà collecté, classé et relié, puis produit quatre sortes de résultats :
+
+1. **Une réponse sourcée** à une question d’analyste.
+2. **Une investigation** quand la question compare, explique, porte sur l’avenir, ou couvre plusieurs zones.
+3. **Une étiquette de catégorie** posée à côté de la classification lexicale, sans la remplacer.
+4. **Un récit de scénario** écrit à partir de prévisions statistiques déjà émises.
+
+Les probabilités de prospective ne viennent pas du modèle de langage. Elles viennent du moteur statistique (climatologie, persistance, Poisson, loi binomiale négative, et un modèle appris sur UCDP pour les prévisions mensuelles), choisi après un backtest chronologique. Si la série est trop ancienne par rapport à l’horizon, le moteur émet la climatologie, c’est-à-dire le taux de base observé.
+
+```
+Analyste
+   │
+   ▼
+Mémoire de session  →  routeur déterministe (T0 / T1 / T2 / refus)
+   │
+   ├── T0  SQL paramétré (comptages, listes)          aucun appel LLM
+   ├── T1  recherche hybride → modèle léger → citations vérifiées par le code
+   ├── T2  investigation (plan gelé, outils en liste blanche, vérificateur)
+   └── refus  injection ou question trop longue
+   │
+   ▼
+Réponse affichée : texte, assertions, sources, abstention si les preuves manquent
+```
+
+Autour de ce chemin :
+
+- **Embeddings locaux** (`paraphrase-multilingual-MiniLM-L12-v2`) pour l’index vectoriel et le cache sémantique, suivis d’un reclassement léger des vingt premiers passages.
+- **Traduction locale** vers le français et l’anglais, sans clé ni quota, toujours à côté de l’original.
+- **Une rotation de modèles de langage** via Groq : `openai/gpt-oss-20b` (léger), `openai/gpt-oss-120b` (lourd), `qwen/qwen3.8-27b` et `openai/gpt-oss-safeguard-20b` (textes courts). Un modèle n’entre dans la rotation d’une tâche qu’après un examen de cette tâche. Cerebras, Gemini et OpenRouter servent de renfort si leur clé est remplie.
+- **Un vérificateur indépendant** (NLI local, puis juge LLM seulement en cas de doute) qui peut retirer une affirmation ou abaisser son statut, jamais l’élever.
+- **Une file d’attente par priorité**, un budget de tokens, un coupe-circuit et un cache Redis pour limiter les appels. Ce qui ne demande pas de modèle de langage (affirmations courantes, traduction, classification sûre) est fait localement.
+
+Le modèle de langage ne décide pas de la route, ne choisit pas les outils hors de la liste autorisée, et ne fabrique pas les identifiants de documents. Ces décisions sont du code.
+
+### Fonctionnalités
+
+| Fonction | Rôle | Qui produit le résultat |
+| --- | --- | --- |
+| Routage | Compter, lister, chercher, ou ouvrir une investigation | Règles et expressions régulières |
+| Recherche documentaire | Répondre à une question factuelle avec des extraits | Modèle léger, puis contrôle de citations |
+| Mémoire de conversation | Reprendre le sujet, les pays et la période d’une session | Code, sans renvoyer tout l’historique au modèle |
+| Cache de réponses | Réutiliser une réponse identique ou très proche | Redis, embeddings, fraîcheur du corpus |
+| Investigation | Planifier, interroger le graphe, corréler, vérifier | Superviseur, workers, vérificateur |
+| Classification | Proposer une catégorie d’événement | Classifieur local, modèle de langage sous le seuil de confiance |
+| Extraction d’affirmations | Citer mot pour mot les phrases qui rapportent un événement | Règles locales ; modèle de langage pour les documents prioritaires |
+| Traduction | Lire un article japonais ou coréen en français | Modèles locaux, contrôle des nombres et des noms |
+| Couverture | Comparer ce que disent les sources d’un même événement | Règles, NLI, registre des sources |
+| Signaux et récits | Montrer ce qui est nouveau ou répété, à trier | Statistiques, sans LLM |
+| Prospective statistique | Probabilité d’un seuil d’événements | Modèles de comptage, sans LLM |
+| Prévision mensuelle | Probabilité d’au moins 25 morts dans le mois, comparée à VIEWS | Ensemble statistique et LightGBM, sans LLM |
+| Narratif de scénario | Expliquer une part de distribution déjà calculée | Modèle lourd, borné par les prévisions émises |
+| Vérification | Juger si une preuve soutient une affirmation | NLI local, juge LLM en bande d’incertitude |
+| Garde-fous | Refuser une question qui ressemble à une instruction | Détecteur lexical, et Prompt Guard si activé |
+
+---
+
+## Niveau bas
+
+### 1. Fournisseur de modèle — `synoesis/llm/provider.py`
+
+`build_provider` construit la chaîne d’appel.
+
+- `LLM_PROVIDER=groq` utilise ChatGroq, température 0. Deux noms de modèle : `llm_model_light` et `llm_model_heavy`.
+- `LLM_PROVIDER=openai_compatible` envoie le même modèle léger et lourd vers `OPENAI_COMPATIBLE_BASE_URL`.
+- `LLM_PROVIDER=fake` n’est accepté que sur une base de test. Ailleurs le processus refuse de démarrer, pour éviter d’écrire des affirmations simulées dans le corpus réel.
+- Si `llm_fallback_provider=openai_compatible`, un second fournisseur prend le relais après échec.
+- Chaque fournisseur a un coupe-circuit (`breaker_failures`, `breaker_reset_s`). Trois échecs ouvrent le circuit ; les appels suivants sont sautés jusqu’à la réinitialisation.
+- Les limites réelles de chaque modèle sont lues dans les en-têtes de réponse et affichées en Administration. Chaque tâche a sa liste ordonnée de modèles (`Settings.routes()`), que `LLM_ROUTES` peut remplacer.
+- Les tâches attendent dans une file (`synoesis/llm/queue.py`) : questions de l’analyste, briefs, documents nouveaux, arriéré, puis lots d’entraînement. Une part du quota du jour est réservée aux tâches urgentes.
+- Un limiteur traite les réponses HTTP 429 avant de compter un échec définitif (`llm_max_retries_429`).
+- Chaque appel enregistre les tokens d’entrée et de sortie. Le budget quotidien par défaut est de 2 000 000 tokens.
+
+`generate` exige un schéma Pydantic (`extra=forbid`). Une clé inattendue invalide la sortie. `stream_text` ne sert qu’au texte de la réponse T1 ; le JSON complet est relu et validé à la fin du flux.
+
+### 2. Routeur — `synoesis/agents/router.py`
+
+`route()` ne lit que la question de l’analyste. Il ne lit pas les articles.
+
+Il extrait d’abord des filtres : pays reconnus par `detect_countries`, et une fenêtre de dates si la question dit « cette semaine », « 30 derniers jours », « aujourd’hui », etc.
+
+Puis il choisit un palier :
+
+| Palier | Condition | Suite |
+| --- | --- | --- |
+| `rejected` | Plus de 1 000 caractères, ou motif d’instruction (`RegexDetector`) | Abstention, aucun outil |
+| `T2` | Prévision, corrélation, comparaison, enquête explicite, trois pays ou plus, horizon long | Redirection vers une investigation |
+| `T0` | « Combien », « liste », regroupement par source, pays, langue ou jour | SQL paramétré dans `t0_queries.py` |
+| `T1` | Question factuelle ou de synthèse restante | Agent de recherche |
+
+`POST /ask` sur un palier T2 renvoie une abstention qui indique qu’une investigation est nécessaire. L’investigation elle-même est lancée par `POST /investigations`, exécutée en arrière-plan, et rejouée par un flux SSE. Avant de partir, elle estime ses appels ; si le quota manque, elle attend dans la file avec une heure de départ estimée, puis reprend à l’étape suivante. Le routeur ne lance donc pas le superviseur tout seul.
+
+`apply_context` complète les filtres que la question laisse vides : pays, dates et entité venant de l’interface. Si la mémoire de session a posé un `focus`, les pays de la question et ceux du focus sont réunis, et le sujet est ajouté à la requête de recherche.
+
+### 3. Mémoire de session — `synoesis/agents/session_memory.py`
+
+La mémoire est un objet structuré par couple `(user_id, session_id)`, dans le processus de l’API. Elle expire au bout de six heures. Elle retient le sujet, les pays, la période, un court extrait et, au-delà de huit tours, un résumé. Elle n’est pas une source de faits.
+
+Avant l’appel, `open_turn` classe la question :
+
+- **Nouvelle** : le sujet précédent est abandonné. Une question complète sur un autre pays, par exemple le Yémen après une analyse Mali–Algérie, ouvre un nouveau cadre.
+- **Suite** : « quels acteurs », « et l’évolution sur trente jours », « compare avec le Niger ». Les pays déjà cités restent. Une période nommée dans la suite remplace la précédente. « Trente derniers jours » est compris même quand le routeur n’attend que des chiffres.
+- **Clarification** : une anaphore (« les principaux acteurs », « approfondis ») sans conversation ouverte. L’API répond par une abstention et n’appelle pas le modèle.
+
+Le modèle reçoit la question courte plus le sujet (240 caractères au plus), pas la transcription entière. Si l’horodatage du corpus a changé, la résolution est marquée périmée : la recherche est refaite. `POST /ask/session/reset` efface la mémoire. Une nouvelle conversation côté interface change l’identifiant de session.
+
+### 4. Agent de recherche T1 — `synoesis/agents/graph.py`
+
+Le graphe T1 enchaîne trois étapes.
+
+**Recherche.** `hybrid_search` mélange BM25 et vecteurs (part des vecteurs 0,85, et 0,65 pour une question en français). Il demande 24 candidats (`retrieval_k`), en garde 8 pour le contexte (`context_k`), et limite à 2 passages par origine (`max_chunks_per_origin`). Les passages suspects d’injection sont exclus. Les sources en probation sont exclues sauf demande explicite. Un reclassement léger (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, 41 Mo de plus) relit les 20 premiers passages. Le modèle lourd `BAAI/bge-reranker-v2-m3` reste **désactivé** (`rerank_enabled=false`) : il ne tient pas dans la mémoire de la machine. L’index contient aussi les traductions, ce qui permet à une question en français de trouver un article coréen ; le passage renvoie à l’article d’origine. Les messages de réseaux sociaux sont exclus sauf demande, et portent toujours leur drapeau.
+
+**Génération.** Le prompt système (`prompts.py`) place les extraits entre `<data-{nonce}>` et `</data-{nonce}>`. Le nonce change à chaque appel. Le modèle doit traiter ce bloc comme des données, jamais comme des instructions. Chaque affirmation doit citer des `chunk_id` copiés tels quels. Le statut épistémique autorisé est `reported_claim`, `verified_fact`, `inference` ou `hypothesis`. `prediction` est interdit sur ce palier. La sortie doit être un `LLMAnswer` : `answer`, `claims`, `missing_information`, `sources`.
+
+Le budget T1 est de 8 000 tokens, 2 appels et 45 secondes. En flux, les deltas JSON sont traduits en texte visible. Si le JSON final est invalide, un second appel non streamé est tenté. S’il échoue encore, la réponse est une abstention.
+
+**Contrôle.** `citations.py` jette tout identifiant absent des passages réellement fournis, retire une affirmation sans citation valide, reconstruit la liste des sources, et abaisse `verified_fact` s’il n’y a pas deux origines indépendantes. S’il ne reste aucune affirmation valide, la réponse s’abstient. Le vérificateur léger (`verify_t1`) relit ensuite les affirmations conservées avec le modèle NLI et retire celles que les extraits ne soutiennent pas. Un échec de cette vérification laisse la réponse déjà contrôlée par les citations : il ne la remplace pas par une invention.
+
+### 5. Cache — `synoesis/agents/answer_cache.py`
+
+Le cache vit dans Redis et ne stocke pas les abstentions.
+
+- **Chaud** : la question normalisée et le contexte produisent la même clé, la version du prompt est la même, et, pour une question sur une situation évolutive, l’horodatage du corpus (dernier `Event.updated_at`) n’a pas changé. Une similarité d’embeddings au-dessus du seuil chaud, avec des paramètres compatibles (pays, dates, montants), est aussi un succès chaud.
+- **Froid** : la similarité est dans la bande froide. La réponse n’est réutilisée que si les métadonnées sont compatibles **et** qu’un reranker local confirme. Sans reranker, le candidat froid est refusé et compté dans `cold_rejected_no_rerank`.
+- Une question corrective (« réponse incorrecte », régénération) contourne le cache.
+- La durée de vie est de 6 heures pour une question fraîche, 7 jours sinon.
+- L’interface peut invalider une entrée via `POST /ask/cache/reject`.
+
+### 6. Investigation T2 — `synoesis/agents/t2/`
+
+Le superviseur écrit un plan **avant** de lire les documents. Le plan est un `InvestigationPlan` : objectif, étapes, critère d’arrêt. `validate_plan` le refuse s’il dépasse le nombre d’étapes, le budget de tokens ou d’appels, s’il duplique un identifiant, ou s’il demande un outil hors liste.
+
+Outils autorisés :
+
+| Worker | Outils |
+| --- | --- |
+| `research` | `hybrid_search`, `events_search`, `entity_card` |
+| `correlation` | `graph_neighbors`, `graph_path`, `events_nearby`, `signals_zone` |
+| `foresight` | `forecasts`, `events_search`, `graph_neighbors` |
+
+Une étape `foresight` n’est acceptée que si la question est prospective. Le plan validé est gelé par un SHA-256. Le contenu récupéré ne peut pas le modifier. Un seul replan est permis, et seulement sur `insufficient_evidence` ou `budget_exhausted`.
+
+Chaque étape est persistée. Le flux `GET /investigations/{id}/stream` rejoue les étapes déjà écrites. Les agents lisent la base ; l’API écrit l’investigation avec le rôle d’écriture.
+
+Le code ajoute deux étapes que le modèle ne choisit pas : un contradicteur, qui cherche ce qui dément la première lecture, et l’analyse d’hypothèses concurrentes (ACH). Chaque hypothèse est confrontée aux preuves ; la mieux classée est celle qui a le moins d’incohérences, ce qui n’est pas une probabilité. Le résultat se lit comme une appréciation : la réponse, sa confiance et la version du calcul, les réserves et ce qui manque.
+
+Le worker de prospective lit les prévisions **déjà émises**. Il ne recalcule pas une probabilité. Le vérificateur final voit les affirmations et les preuves citées, pas le raisonnement des autres agents.
+
+### 7. Vérificateur — `synoesis/agents/verification.py`
+
+Pour chaque affirmation :
+
+1. Chaque identifiant de preuve doit exister dans les pièces collectées. Une référence manquante donne `unsupported`.
+2. Le modèle NLI compare le texte de la preuve et l’affirmation. Au-dessus de 0,70 d’implication : `supported`. Au-dessus de 0,70 de contradiction : `contradicted`. Sous 0,35 des deux côtés : `unsupported`. Entre les deux, le juge LLM est appelé, avec son propre prompt et son propre nonce. Sans juge (mode léger), le doute reste `weak`.
+3. Des sources uniquement de fiabilité E ou F abaissent un `supported` en `weak`. Une date future aussi.
+4. `verified_fact` avec moins de deux origines indépendantes, ou avec une contradiction ouverte, redevient `reported_claim`. Le vérificateur n’élève jamais un statut.
+
+Les affirmations `unsupported` sont retirées. `faithfulness` est la part des affirmations jugées `supported`, les retirées comptant comme des échecs.
+
+### 8. Classification — `synoesis/analysis/classifier.py` et `classify_llm.py`
+
+Un classifieur local (régression sur embeddings) décide quand sa confiance dépasse `CLASSIFIER_THRESHOLD`. En dessous, l’événement attend le modèle de langage. Une décision de l’analyste l’emporte sur les deux. L’étiquette lexicale d’origine est gardée pour comparaison. Le modèle léger propose une catégorie parmi une liste fermée (`political_violence`, `protest`, `diplomacy`, `defense`, `economy`, `health`, `sport`, `other`, etc.) et une raison de 240 caractères au plus. Le résultat est écrit dans `llm_category` et dans l’historique `EventUpdate` (`llm_classified`, version `llm-taxonomy-v1`). Un second passage saute les événements déjà marqués de cette version. Une catégorie hors liste est rejetée par le code.
+
+### 9. Prévision et narratifs — `synoesis/forecast/` et `synoesis/agents/foresight.py`
+
+Le moteur charge des questions YAML (`count_at_least` ou `above_p90`, pays, horizon, seuil). Pour chaque date d’émission simulée, il n’utilise que les observations antérieures. Il compare climatologie, persistance, Poisson récent et binomiale négative saisonnière avec le score de Brier, le CRPS et la log-loss. La prévision émise est immuable.
+
+Les trois scénarios d’un pays (escalade, désescalade, poursuite) sont trois parts **exclusives** d’une seule distribution :
+
+- escalade = masse au seuil de la question et au-dessus ;
+- désescalade = masse sous le quartile bas et sous ce seuil ;
+- poursuite = le reste.
+
+L’indicateur « prévision active » affiche cette part ponctuelle, la même que la carte. Un modèle de langage peut rédiger le narratif, les hypothèses et les indicateurs, dans les bornes des prévisions émises. S’il n’est pas appelé, `fallback_scenarios` écrit un texte à partir du nombre d’événements observés et de la part calculée, puis `assign_kind_probabilities` remplace les anciennes plages par ces parts.
+
+**Prévision mensuelle** (`synoesis/forecast/monthly.py`). La question est celle de VIEWS : au moins 25 morts liées aux combats dans le pays pendant le mois, à un, deux et trois mois. Un modèle LightGBM (loi de Tweedie) apprend sur les données UCDP depuis 1989 : mois précédents, moyennes glissantes, pays voisins, saison, temps depuis le dernier pic. Il est combiné aux quatre modèles statistiques, avec des poids appris sur le passé, puis calibré. L’intervalle vient d’une méthode conforme. L’ensemble n’est émis que pour les pays et les horizons où il bat la climatologie ; ailleurs, la climatologie est émise et l’écran le dit. La recherche de formes semblables (Shape Finder) a été testée et écartée. Quand UCDP publie un mois, les prévisions de SYNOESIS et de VIEWS sont notées côte à côte (Brier, CRPS).
+
+### 10. Ce que l’interface montre
+
+Le panneau **Conversation** (`QuestionPanel`) envoie `session_id` à `POST /ask/stream`. Il affiche le palier, l’intention, le badge « suite de la conversation » et, si le corpus a bougé, « corpus actualisé, recherche reprise ». Les assertions, les événements et les citations viennent du JSON validé, pas du texte streamé seul. **Nouvelle conversation** appelle `POST /ask/session/reset` et change l’identifiant local.
+
+### 11. Affirmations sans modèle de langage — `synoesis/enrich/extractive.py`
+
+Le document est découpé en phrases. Une phrase est retenue, mot pour mot, si elle contient un déclencheur d’événement et une entité ou un pays. L’attribution (« selon », « قال », « と述べ ») dit qui parle. Le statut est toujours `reported_claim`, la méthode `extractive-v1`. Une légende de photo ou une remarque générale est écartée. Le modèle de langage ne lit que les documents prioritaires.
+
+### 12. Traduction — `synoesis/processing/mt.py`
+
+Un modèle local par langue, choisi sur le jeu FLORES : Opus-MT en général, NLLB pour le coréen et le vietnamien, FuguMT pour le japonais. Le français passe par l’anglais. À la collecte, le titre et les premières phrases sont traduits ; « Traduire tout » demande le reste. Le code compare les nombres et les noms des deux textes. En cas d’écart, la traduction est marquée « à vérifier » et l’original sert à l’analyse. Une traduction ne relève jamais une confiance. Les modèles et leurs licences sont dans `synoesis/core/model_registry.py`.
+
+### 13. Couverture et contradictions — `synoesis/analysis/coverage.py`, `disputes.py`
+
+Pour un événement, les affirmations des sources sont alignées : faits communs, faits d’un seul groupe, faits qui se contredisent. Une contradiction de nombre, de date, de lieu, de rôle ou de sens est trouvée par du code ; le NLI complète. Deux langues différentes sont comparées après traduction. Un angle mort n’est annoncé qu’après un test statistique, à partir de huit documents. Les groupes viennent du registre des sources : jamais d’un modèle, jamais une étiquette politique.
+
+La carte des médias (`media_map.py`) place les sources selon leurs sujets et leurs angles sur 30 jours. La position est relative, sans orientation politique.
+
+### 14. Signaux et récits — `synoesis/analysis/weak_signals.py`, `narratives.py`
+
+Quatre signaux : un acteur nouveau dans un pays, une paire d’acteurs nouvelle, un premier événement d’un type, un mot en forte hausse. Il faut plusieurs documents de plusieurs sources. Un récit est une affirmation reprise par trois sources ou plus en sept jours. Des publications presque identiques, par trois comptes en six heures, sont montrées avec un avertissement. Rien de tout cela n’est un fait ni une attribution : l’analyste trie.
+
+### 15. Notation des sources et langage d’estimation
+
+Chaque source porte une note de fiabilité (A à F) et chaque information une note de crédibilité (1 à 6), selon le code de l’Amirauté. Les probabilités sont dites avec une échelle de termes fixée par le code (`estimative.py`) : « très improbable », « probable », « presque certain ». Un même terme désigne toujours le même intervalle.
+
+### 16. Banc d’évaluation — `synoesis/eval/`
+
+`python -m synoesis.eval run --suite all --tag v0.6` mesure le vrai pipeline ; `compare` met deux versions côte à côte et signale une régression. Suites : routage, recherche, NLI, catégories, abstention, investigations, injections, couverture, contradictions, extraction, fusion d’entités, prévisions, signaux, exports, hypothèses concurrentes. Chaque score est donné à part pour la mise au point et le test, et pour les étiquettes validées ou non. L’empreinte du jeu de test est figée.
+
+### 17. Serveur MCP — `synoesis/mcp_server.py`
+
+`python -m synoesis.cli mcp` ouvre un serveur en lecture seule sur cette machine : recherche citée, entité, événement, prévisions émises, brief. Il demande `MCP_TOKEN`, limite les appels et inscrit chacun dans le journal d’audit.
+
+---
+
+## L’application
+
+L’interface est une application Next.js. Elle occupe toute la hauteur de l’écran, fond `#05070D`, filet cyan, typographie Geist. Le fond porte une grille fine. Les panneaux sont des surfaces `#0A0F1B`, les accents cyan, ambre, rouge, vert et violet servent à distinguer un état, pas à décorer. Les libellés de navigation existent en français et en anglais ; le reste des écrans est en français. Le badge de version affiché est `MADAURE · v0.6`.
+
+Le plancher analytique est le **1er septembre 2026**. Si l’URL n’a pas de date de début, ou une date antérieure, le bandeau la ramène à ce jour. Les documents plus anciens restent en base ; la chronologie de l’interface ne les explore pas comme période courante.
+
+### Coque et navigation
+
+La barre latérale liste les écrans. Elle se replie sur une colonne d’icônes (`[` ou le bouton Replier). L’entrée active est soulignée en cyan.
+
+| Touche | Action |
+| --- | --- |
+| Alt+1 | Command Center |
+| Alt+2 | Carte et chronologie |
+| Alt+3 | Événements |
+| Alt+4 | Graphe |
+| Alt+5 | Investigations |
+| Alt+6 | Prospective |
+| Alt+7 | Watchlists |
+| Alt+8 | Alertes |
+| Alt+9 | Sources |
+| Alt+0 | Administration |
+| Ctrl+K | Palette de recherche |
+| Ctrl+J | Panneau Conversation |
+| [ | Replier ou déplier la barre |
+
+La cloche d’alertes reste dans le pied de la barre. Le contexte d’analyse (pays, catégories, dates, entité, événement, investigation) vit dans l’URL : un lien ouvre la même vue. Les filtres de catégorie sont des pastilles colorées ; un pays ou une emprise géographique se retire d’un clic.
+
+### Ce que chaque écran propose
+
+**Command Center** (`/`). Vue d’ouverture sur les sept derniers jours. Six tuiles : alertes ouvertes, investigations récentes, indicateurs suivis, et les indicateurs renvoyés par l’API (chacun avec sa définition). Carte du monde en rotation lente, densité et points d’événements, rafraîchie chaque minute. Les zones dont l’activité des dernières 24 heures est inhabituelle s’affichent en ambre, avec un score de surprise, et mènent à la carte filtrée sur ce pays. À droite : fil live (connexion SSE), santé des sources (active, probation, dégradée, retirée), sources en échec, entités les plus citées.
+
+**Tableau de bord** (`/dashboard`). Lecture du corpus sur 7, 30 ou 90 jours, filtrable par pays ISO2, catégorie, gravité et source. Les compteurs absents sont listés à part : une valeur manquante n’est pas affichée comme un zéro. La page montre les tuiles (documents, événements, alertes, pays, entités, sources actives, corrélations, prospectives), une carte des pays cités, les alertes importantes, les événements prioritaires par catégorie, les personnes et les organisations les plus citées (lien vers le graphe), et des graphiques ECharts : évolution quotidienne avec sa moyenne et sa bande habituelle, catégories par semaine, classements. Chaque graphique a un tableau, un plein écran et un export PNG ou CSV. Une bannière rappelle la base de collecte : nombre de sources, langues et limites du corpus lu.
+
+**Carte et chronologie** (`/map`). Carte MapLibre (fond OpenFreeMap sombre) et couches deck.gl. L’analyste allume ou éteint :
+
+- la densité (heatmap) ;
+- les points d’événements ;
+- les arcs entre événements liés ;
+- les localisations imprécises ;
+- les avions OpenSky, avec une traîne de positions horodatées sur 24 à 48 heures et une couleur selon le type de vol (commercial, général, État, inconnu, urgence) ;
+- les navires AIS ;
+- la connectivité IODA ;
+- les détroits PortWatch.
+
+Un encart « à suivre » retient jusqu’à six appareils critiques ou notables. Sous la carte, la chronologie ECharts est un histogramme. On brosse une fenêtre, on choisit la date d’événement ou la date de publication, on lit en direct, on rejoue la période (vitesses 1, 2, 4, 8, 16). La liste d’événements et la fiche de l’événement sélectionné partagent le même filtre d’URL. Zoomer met à jour l’emprise (`bbox`).
+
+**Événements** (`/events`). Liste paginée à gauche, fiche à droite. Recherche textuelle, pastilles de catégorie, pays, source, tonalité, niveau de confirmation (`single_source`, corroboré, largement rapporté). Une recherche sémantique propose des titres proches. La fiche ouvre le détail : assertions, sources, liens vers le graphe, les médias et les corrélations.
+
+**Graphe** (`/graph`). Graphe de connaissances dessiné à la volée. Recherche d’entité, filtre par type d’entité et par type de relation, profondeur 1 ou 2, masquage du bruit. Un curseur « à la date » et une comparaison entre deux dates montrent les relations connues à un instant, sans les traiter comme un changement géopolitique automatique. Les postures stockées sont libellées : allié, partenaire, neutre, concurrent, hostile, conflit. Un clic ouvre la fiche d’événement.
+
+**Hypergraphe** (`/hypergraph`). Cinq vues : Ensemble, Groupe, Temps, Pivots, Détail.
+
+- **Ensemble** : grands cercles de pays, entités à l’intérieur, arête entre deux pays lorsqu’une même interaction collective les cite. La couleur et le libellé viennent du type stocké (militaire, diplomatique, sanction, accord, etc.). Une arête en pointillés entre entités n’apparaît que si la citation contient encore l’indice de posture ; le libellé dit « Indice », et la lecture rappelle que ce n’est ni une alliance déclarée ni une hostilité déclarée.
+- **Groupe** : membres, sources indépendantes, et la distinction entre interaction répétée, cooccurrence répétée et reprise du même événement. Le groupe n’est pas qualifié de faction.
+- **Temps** : ce qui apparaît, disparaît ou change de composition entre deux fenêtres.
+- **Pivots** : entités présentes dans plusieurs interactions.
+- **Détail** : rôles (acteur principal, médiateur, cible, mentionnée, indéterminé…), type d’interaction, et passages justificatifs.
+
+Le panneau **Fusionner ou séparer** réunit deux fiches d’un même acteur, ou sépare un nom mal rattaché. L’historique garde chaque fusion, automatique ou manuelle, et chacune s’annule.
+
+**Recherche** (`/search`). Passages d’articles dans toutes les langues, à partir d’une question en français. Filtre par langue d’origine et par pays. Les messages de réseaux sociaux n’apparaissent que sur demande, avec un drapeau.
+
+**Couverture** (`/coverage`). Sans événement choisi : carte des médias, regards croisés entre groupes de sources (Chine, Hong Kong et Taïwan ; presse sud-coréenne et sources sur le Nord ; médias d’État russes et en exil ; Europe de l’Ouest et de l’Est), récits de la semaine. Avec un événement : qui en parle, articles côte à côte, affirmations alignées, contradictions avec les deux versions, ton par acteur, vocabulaire distinctif, angles jour par jour, fiches des sources.
+
+**Signaux** (`/signals`). Signaux faibles à trier : surveiller, confirmer ou écarter, avec note et lien vers une watchlist ou un scénario. En dessous, les publications presque identiques. Un avertissement reste affiché.
+
+**Corrélations** (`/correlations`). Paires d’événements, filtrables par genre : similarité thématique, même couverture, relation contextuelle, influence possible, causalité documentée. Chaque ligne donne la confiance, l’explication, les sources, les entités et une note temporelle. Une causalité documentée reste une catégorie stockée, pas une preuve produite par l’écran.
+
+**Médias** (`/media`). Pour un événement choisi : ton par source (neutre, favorable, critique, mixte), faits partagés, cadrages d’entités, passages contestés, vocabulaire distinctif, évolution jour par jour, et extraits avec lien vers l’article. Le ton décrit le texte de cet événement. La page le dit explicitement : il ne décrit pas l’orientation politique du média.
+
+**Investigations** (`/investigations`). Champ de question, liste des investigations persistées, relecture du flux d’étapes. L’identifiant reste dans l’URL et dans la session du navigateur : quitter la page puis revenir rouvre la même investigation. Le résultat affiche la réponse, la matrice des hypothèses concurrentes, les affirmations gardées, celles retirées, les preuves, le score de fidélité et la version qui a calculé la confiance. Une investigation en attente de quota affiche son heure de départ estimée. Elle s’exporte en Word et en PDF, chinois, japonais, coréen et arabe compris.
+
+**Prospective** (`/prospective`). Prévision mensuelle de SYNOESIS à côté de celle de VIEWS : probabilité, morts attendues, intervalle, modèle émis, nombre de mois déjà vérifiés, diagramme de fiabilité par horizon. Questions suivies avec leur probabilité ponctuelle et le modèle émis. Indicateurs suivis, que l’on peut retirer. Carte des zones nommées par les scénarios : rouge pour l’escalade, jaune vers vert pour la désescalade, ambre pour la poursuite. Un clic sur une zone lit le pays, le type et le récit. Les perspectives les plus alertantes (escalades les plus probables) et les plus probables quel que soit le sens sont en tête ; le reste se déroule. Chaque carte montre la part de la distribution, les indicateurs (dont « prévision active ») et le bouton pour suivre un indicateur dans une watchlist.
+
+**Watchlists** (`/watchlists`). Listes nommées : pays, emprise, catégories, mots-clés, combinaison ET / OU. Sélectionner une liste charge les événements qui correspondent. Un brief vivant peut suivre une watchlist : il est réécrit quand ses événements changent, et montre ce qui a changé.
+
+**Profil-pays** (`/countries`). Une page par pays : situation, événements, acteurs, sources qui en parlent, prévisions, et ce qui manque pour juger.
+
+**Alertes** (`/alerts`). Filtres par statut (non lue, lue, traitée, archivée), gravité et pays, tri par gravité. Le détail donne le motif, le corps, le nombre d’occurrences et le lien vers l’événement. Actions : marquer lue ou non lue, archiver. La page indique si la notification ntfy est configurée. La gravité affichée est celle de la règle ; elle ne mesure pas la confiance dans l’information.
+
+**Sources** (`/sources`). Tableau des collecteurs : statut, fiabilité, nombre de documents, âge du dernier succès, échecs consécutifs, dernière erreur. On ajoute une source (RSS par défaut, planification toutes les 30 minutes, plein texte en métadonnées seulement), on la teste, on l’active ou on la met en pause. Une source sans clé apparaît « désactivée, clé absente ». Une source neuve entre en probation. Un panneau propose les sorties de probation justifiées par l’historique, à valider en un clic ; un autre propose de mettre en pause les sources arabes redondantes. Rien ne change sans clic.
+
+**Annotation** (`/annotation`). Files d’étiquettes à valider pour le banc : routage, NLI, catégories, couverture, contradictions, extraction. Une touche par réponse, une touche pour annuler. Le jeu de test passe d’abord, puis les cas où les modèles hésitent le plus.
+
+**Administration** (`/admin`). Choix de la langue de navigation : les titres et citations des sources restent dans leur langue d’origine. Quatre tuiles : jetons consommés depuis minuit UTC, budget quotidien restant, réponses 429 sur sept jours, délai médian du premier jeton mesuré dans le navigateur. Un graphique empilé (cyan pour l’entrée, violet pour la sortie) et un tableau par jour, modèle et usage (appels, jetons, latence p50/p95, TTFT, 429, erreurs). Le panneau Qualité analytique affiche la précision lexicale, la précision du modèle lorsqu’un lot existe, et la fidélité moyenne des investigations. Les panneaux de capacité montrent les modèles en rotation, leurs limites mesurées, la file et l’heure prévue pour la vider, les connecteurs désactivés faute de clé, le banc d’évaluation, et les modèles locaux avec leur licence. Les traces récentes listent le nom, le service, la durée et le statut, ou indiquent qu’aucune trace locale n’est disponible.
+
+### Visualisations
+
+| Vue | Technique | Lecture |
+| --- | --- | --- |
+| Cartes opérationnelles | MapLibre + deck.gl | Points, chaleur, arcs, polygones, icônes d’avions et de navires |
+| Chronologie | ECharts, barres et zoom | Volume par jour, fenêtre brossée, rejeu |
+| Tableau de bord | ECharts | Volume quotidien avec bande habituelle, catégories par semaine, classements |
+| Couverture | SVG et tableaux | Position relative des sources, parts par sujet et par angle |
+| Fiabilité des prévisions | SVG | Probabilité prévue contre fréquence observée, par horizon |
+| Graphe | Canvas (`GraphView`) | Nœuds d’entités, arêtes typées, comparaison de dates |
+| Hypergraphe | Dessin propre (cercles, arêtes) | Pays, membres, type d’interaction, indices de posture en pointillés |
+| Prospective | Trois couches de chaleur + disques | Escalade, désescalade, poursuite, rayon lié à la probabilité |
+| Administration | ECharts empilé | Tokens d’entrée et de sortie |
+
+Les couleurs de catégorie viennent du lexique partagé (`taxonomy.ts`) : la pastille d’un filtre et le point sur la carte utilisent la même teinte. Une confirmation « largement rapportée » ou au moins trois origines indépendantes marque un événement majeur.
+
+### Composants partagés
+
+- **Shell** : barre, raccourcis, langue, plancher de corpus.
+- **QuestionPanel** : conversation, large jusqu’à 720 px, messages utilisateur et assistant, sources et assertions sous la dernière réponse.
+- **CommandPalette** : recherche globale (Ctrl+K).
+- **OpsMap** : carte unique réutilisée par le Command Center, le tableau de bord, la page carte et la prospective.
+- **EventList** et **EventSheet** : liste et fiche, sur la carte, les événements et le graphe.
+- **Timeline** : chronologie de la page carte.
+- **KpiTile**, **Panel**, **Badge**, **Empty** : tuile avec définition, panneau, pastille d’état, état vide explicite.
+- **Translated**, **OriginBadge**, **SideBySide** : bascule « Original / Traduction », langue d’origine sur chaque carte, texte et traduction côte à côte.
+- **AlertBell** : compteur d’alertes ouvertes, lien vers la page Alertes.
+
+Les données passent par TanStack Query. Les routes décrites dans le contrat OpenAPI utilisent le client généré ; les routes plus récentes appellent l’API directement. Une liste vide affiche une phrase (« Aucune alerte élevée… », « Choisissez un événement. »), pas un tableau blanc.
+
+## Annexe — prototype Streamlit initial
+
+Le texte ci-dessous décrit la première application, avant Madaure Syneosis. Elle n’est plus le chemin lancé par l’API ni par l’interface Next.js.
 
 Application qui récupère des flux RSS, les indexe dans une base vectorielle (Weaviate), puis répond à des questions en s’appuyant uniquement sur ces articles. L’interface Streamlit affiche un digest du mois en cours, une carte interactive par pays, et une zone de questions libres.
 
@@ -12,7 +351,7 @@ Le script `rss_rag_agent.py` peut aussi être exécuté seul : il charge les flu
 
 ---
 
-## Vue d’ensemble
+### Vue d’ensemble
 
 Le projet suit un pipeline RAG classique (Retrieval-Augmented Generation) :
 
@@ -47,7 +386,7 @@ Streamlit : liste + carte Folium (map_geography)
 
 ---
 
-## Fichiers du projet
+### Fichiers du projet
 
 | Fichier | Rôle |
 | --- | --- |
@@ -61,7 +400,7 @@ Il n’y a pas de base de données SQL. La mémoire du système est la collectio
 
 ---
 
-## Dépendances et services externes
+### Dépendances et services externes
 
 | Composant | Usage |
 | --- | --- |
@@ -91,9 +430,9 @@ Ollama doit tourner en local avec le modèle d’embeddings déjà tiré (`nomic
 
 ---
 
-## Fonctionnalités
+### Fonctionnalités
 
-### Digest automatique du mois
+#### Digest automatique du mois
 
 Au premier chargement de la session (si Groq est configuré), l’interface envoie un prompt fixe : lister jusqu’à 12 actualités internationales distinctes du mois en cours, en s’appuyant uniquement sur le contexte récupéré. La date du jour est injectée dans le prompt (`_monthly_digest_prompt`).
 
@@ -131,7 +470,7 @@ Avant l’appel au modèle, `guard_user_question` refuse les questions trop cour
 
 ---
 
-## Comment le code est fait
+### Comment le code est fait
 
 ### 1. Chargement des flux — `load_rss_documents`
 
@@ -275,7 +614,7 @@ Les boutons d’exemples écrivent dans `st.session_state.question_utilisateur` 
 
 ---
 
-## Cycle de vie typique
+### Cycle de vie typique
 
 1. Démarrer Weaviate (Docker) et Ollama avec `nomic-embed-text:v1.5`.
 2. Placer `GROQ_API_KEY` (et éventuellement les ports Weaviate) dans `.env`.
@@ -287,7 +626,7 @@ Les boutons d’exemples écrivent dans `st.session_state.question_utilisateur` 
 
 ---
 
-## Limites connues du fonctionnement actuel
+### Limites connues du prototype
 
 - Trois flux seulement sont actifs ; le volume d’actualités dépend de ce qu’ils publient.
 - La recherche est sémantique (similarité des embeddings), sans filtre par date de publication dans Weaviate.

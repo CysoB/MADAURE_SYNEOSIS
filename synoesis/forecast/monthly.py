@@ -447,7 +447,7 @@ def run_monthly(store: Any, user_agent: str, force: bool = False) -> dict[str, A
     with session_scope() as session:
         session.execute(insert(ExternalForecast).values(rows).on_conflict_do_nothing())
         session.add(
-            EvalRun(tag=run_id, suite="forecast", metrics=metrics, model=ensemble_name([*MODELS, ML]),
+            EvalRun(tag=run_id, suite="monthly-forecast", metrics=metrics, model=ensemble_name([*MODELS, ML]),
                     items=sum(h["n"] for c in report["countries"].values() for h in c.values()))
         )  # fmt: skip
     return {"run": run_id, "issued": len(rows), "shape_finder": metrics["shape_finder"],

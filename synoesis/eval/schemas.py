@@ -89,6 +89,16 @@ class ExtractiveItem(Item):
     headline: bool = False
 
 
+class EntityPairItem(Item):
+    """Two names, and whether they are the same actor."""
+
+    a: str
+    b: str
+    a_type: str = "organization"
+    b_type: str = "organization"
+    same: bool
+
+
 class AchItem(Item):
     """Evidence written for the test: it points to `favoured`, against `rejected`."""
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from synoesis.eval.schemas import Item
@@ -18,6 +18,7 @@ class SuiteResult:
     items: int
     model: str | None = None
     prompt_version: str | None = None
+    doubt: dict[str, float] = field(default_factory=dict)  # how unsure, by item
 
 
 def rate(hits: int, total: int) -> float | None:

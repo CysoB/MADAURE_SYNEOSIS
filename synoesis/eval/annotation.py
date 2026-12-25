@@ -104,6 +104,13 @@ def _json(name: str, directory: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 
 
+def save_uncertainty(doubt: dict[str, float], directory: Path = DATASETS) -> None:
+    """Keep how unsure the models were: the queues start with the items they doubt most."""
+    known = _json(UNCERTAINTY, directory)
+    known.update(doubt)
+    _write(directory / UNCERTAINTY, json.dumps(known, indent=1, sort_keys=True) + "\n")
+
+
 def freeze(directory: Path = DATASETS) -> dict[str, str]:
     """Record the fingerprint of each test set. A set already frozen is never replaced."""
     known = _json(FROZEN, directory)

@@ -259,6 +259,24 @@ class DisabledConnector(BaseModel):
     keyless_mode: str | None = Field(description="What still works without the key")
 
 
+class LocalModelOut(BaseModel):
+    name: str
+    use: str
+    licence: str
+    memory_mb: int | None = Field(description="Null when it was not measured alone")
+    note: str
+
+
+@router.get("/models")
+def local_models() -> list[LocalModelOut]:
+    """Local models in use, their licence and the memory they add."""
+    from dataclasses import asdict
+
+    from synoesis.core.model_registry import MODELS
+
+    return [LocalModelOut(**asdict(m)) for m in MODELS]
+
+
 @router.get("/connectors/disabled")
 def disabled_connectors() -> list[DisabledConnector]:
     """Sources waiting for a key: the name of the variable, never its value."""
@@ -338,7 +356,7 @@ def recent_traces(
 
 
 # Measures of the product kept in the same table, not runs of the bench.
-NOT_BENCH = ("forecast", "media-map")
+NOT_BENCH = ("monthly-forecast", "media-map")
 
 
 class EvalRunOut(BaseModel):

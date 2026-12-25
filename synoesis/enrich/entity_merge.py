@@ -247,7 +247,7 @@ def split(session: Session, entity: Entity, surface: str) -> Entity:
     return fresh
 
 
-def _identity(entity: Entity) -> str | None:
+def identity(entity: Entity) -> str | None:
     """Two entities with the same identity are one. None: too little to say so."""
     if entity.wikidata_qid is None or entity.entity_type in ("organization", "armed_group"):
         if known := shared_identity(entity.name, entity.entity_type):
@@ -278,10 +278,10 @@ def merge_duplicates(session: Session, limit: int = 500) -> dict[str, int]:
     detached = _drop_false_actors(session, entities)
     groups: dict[str, list[Entity]] = defaultdict(list)
     for entity in entities:
-        if entity.mention_count and (identity := _identity(entity)):
-            groups[identity].append(entity)
+        if entity.mention_count and (key := identity(entity)):
+            groups[key].append(entity)
     done = 0
-    for identity, rows in groups.items():
+    for key, rows in groups.items():
         if len(rows) < 2 or done >= limit:
             continue
         rows.sort(key=lambda e: (e.wikidata_qid is None, -(e.mention_count or 0)))
@@ -290,9 +290,9 @@ def merge_duplicates(session: Session, limit: int = 500) -> dict[str, int]:
             # A person undid this merge: the machine does not do it again.
             if other.id == kept.id or frozenset((kept.id, other.id)) in undone:
                 continue
-            merge(session, kept, other, AUTO, f"même identité ({identity})")
+            merge(session, kept, other, AUTO, f"même identité ({key})")
             done += 1
-        if identity.startswith("known:"):
+        if key.startswith("known:"):
             known = shared_identity(kept.name, kept.entity_type)
             if known:
                 kept.entity_type = known[0]

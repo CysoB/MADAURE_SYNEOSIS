@@ -331,3 +331,78 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : une comparaison Mali / Burkina Faso ne lisait aucun document, car les sources locales sont en probation. Les événements étaient notés F, faute de source, et les deux étapes lisaient les mêmes événements.
 - Choix : une étape documentaire sans résultat relit avec les sources en probation, chacune gardant sa note. Un événement prend la note de la plus fiable de ses sources. Une étape qui nomme un seul pays du filtre ne lit que ce pays. Une matrice d'hypothèses mal formée garde ses cases valides, les autres restent « non lues ». Plusieurs relevés d'un même éditeur comptent pour une seule origine dans la confiance d'une affirmation. Une hypothèse dont toutes les lectures sont neutres n'a pas de rang.
 - Conséquence : une investigation peut citer une source en probation, avec une confiance réduite par sa note. Le modèle ne peut que restreindre les pays choisis par le routeur.
+
+## D67 — Traduction locale : un modèle par langue, choisi sur FLORES
+- Contexte : 417 traductions attendaient le modèle de langue, donc son quota. Les nouvelles sources écrivent dans douze langues.
+- Choix : traduction sur le processeur (CTranslate2, int8), un modèle en mémoire à la fois. Opus-MT par défaut, NLLB pour le coréen (+7 chrF++) et le vietnamien (+7,5), FuguMT pour le japonais car Opus-MT inventait des phrases sur les titres. Le français passe par l'anglais : le pivot dépasse les modèles directs mesurés. Le code compare les nombres et les noms des deux textes ; en cas d'écart, la traduction est « à vérifier » et l'original est utilisé.
+- Conséquence : la file de traduction ne dépend plus de Groq. NLLB est réservé à un usage non commercial : une exploitation commerciale demanderait de le remplacer par Opus-MT. Une traduction ne relève jamais une confiance.
+
+## D68 — Recherche : MiniLM gardé, reclassement léger ajouté
+- Contexte : la recherche avait perdu en v0.5 (nDCG de 0,848 à 0,788), surtout en arabe.
+- Choix : `multilingual-e5-small` et une racinisation légère de l'arabe ont été mesurés puis écartés, sans gain. Un petit modèle de reclassement (41 Mo de plus) relit les 20 premiers passages. La part des vecteurs dépend de la langue de la question.
+- Conséquence : une question lit aussi les traductions des articles, et la fiche renvoie toujours au texte d'origine.
+
+## D69 — Affirmations extraites par règles
+- Contexte : 1 588 documents attendaient le modèle de langue et n'avaient aucune affirmation.
+- Choix : une phrase est retenue mot pour mot si elle contient un déclencheur d'événement et une entité ou un pays. Statut `reported_claim` seulement, méthode `extractive-v1`. Une légende de photo est écartée ; une remarque générale (économie, énergie, santé, défense) n'est retenue que si elle est le titre, porte un chiffre ou cite quelqu'un. Le modèle de langue ne lit plus que les documents prioritaires.
+- Conséquence : la catégorie vient d'un mot et se trompe plus souvent que le modèle. L'écart est mesuré par la suite `extractive`.
+
+## D70 — Modèles de langue : examen d'entrée et investigation en file
+- Contexte : le quota d'un seul modèle arrêtait tout.
+- Choix : un modèle n'entre dans la rotation d'une tâche qu'après un petit examen de cette tâche (`synoesis.eval gate`). Une investigation estime ses appels avant de partir ; si le quota manque, elle attend, l'écran affiche une heure de départ estimée, et elle reprend à l'étape suivante.
+- Conséquence : gpt-oss-20b est écarté de l'extraction (réponses refusées), allam-2-7b de tout.
+
+## D71 — Une entité par acteur
+- Contexte : JNIM existait sous plusieurs noms, et UCDP, un jeu de données, était relié à un parti politique.
+- Choix : liste d'identités vérifiées à la main, puis même nom complet et même type. Les jeux de données et les noms communs ne sont plus des acteurs. Chaque fusion garde ce qu'elle a déplacé et s'annule. Une fusion annulée par une personne n'est pas refaite par la machine.
+- Conséquence : deux personnes homonymes seraient réunies ; la séparation manuelle existe pour ce cas.
+
+## D72 — Événements en mer
+- Contexte : un événement au large n'avait pas de pays, ou recevait celui de la ville la plus proche.
+- Choix : les zones marines de Natural Earth donnent le nom de la mer, avec « au large de » le pays le plus proche à 370 km au plus. Le champ pays reste vide.
+- Conséquence : ces événements ne comptent dans aucun pays, et l'écran le dit.
+
+## D73 — Annotation : jeu de test figé
+- Contexte : les étiquettes du banc étaient proposées par une machine, et la mise au point se faisait sur les mêmes exemples.
+- Choix : écran d'annotation, une touche par réponse. Chaque suite sépare mise au point et test ; l'empreinte du jeu de test est enregistrée, et le banc dit s'il a changé. Les chiffres sont donnés à part pour les étiquettes validées. Une nouvelle réponse humaine change l'étiquette, pas la composition du jeu.
+- Conséquence : tant que personne n'a validé, un score mesure l'accord avec des étiquettes proposées.
+
+## D74 — Diversification des sources
+- Contexte : l'anglais, le français et l'arabe faisaient 96 % du registre. L'arabe ne devait plus grandir.
+- Choix : 64 sources d'Asie, d'Europe et de Russie, douze documents par collecte, en probation. Un éditeur sans fait publié sur son contrôle reste « non renseigné ». Les sources arabes redondantes (même pays, même type d'éditeur, moins d'apport que trois autres, ou canal Telegram d'un média déjà suivi) sont proposées à la pause, jamais arrêtées sans clic.
+- Conséquence : aucune langue ne dépasse un tiers des sources. Les sites qui refusent (robots.txt, 403, 429) sont listés dans le rapport et remplacés.
+
+## D75 — Prévision mensuelle apprise
+- Contexte : VIEWS publie une probabilité d'au moins 25 morts par mois ; nos questions portaient sur autre chose, donc rien n'était comparable.
+- Choix : même question que VIEWS. LightGBM (Tweedie) sur les données UCDP depuis 1989, combiné aux quatre modèles existants, poids appris sur le passé, calibration isotonique et intervalles conformes. Chaque mois testé n'est vu par aucun modèle. L'ensemble n'est émis pour un pays et un horizon que s'il bat la climatologie sur le Brier et le CRPS ; sinon la climatologie est émise, et l'écran le dit. Shape Finder a été testé et écarté : il n'améliore pas l'ensemble.
+- Conséquence : les prévisions émises ne changent plus. Le score contre VIEWS se remplira quand UCDP publiera les mois concernés.
+
+## D76 — Signaux faibles
+- Contexte : une nouveauté dans la collecte n'est pas une nouveauté dans le monde.
+- Choix : il faut au moins trois documents de deux sources, et 21 jours d'historique. Une source ajoutée pendant la fenêtre est ignorée, sinon chacun de ses sujets paraîtrait nouveau. Seul l'analyste confirme ou écarte. La précision se calcule sur ce qu'il a trié.
+- Conséquence : les 64 nouvelles sources ne donnent de signal qu'après une semaine.
+
+## D77 — Récits et publications presque identiques
+- Contexte : des textes proches s'expliquent d'abord par une dépêche commune.
+- Choix : un récit demande trois sources et deux origines. Les publications presque identiques demandent trois comptes en six heures. L'avertissement accompagne chaque affichage et la réponse de l'API. Le titre neutre écrit par le modèle est refusé s'il contient un nombre absent des affirmations.
+- Conséquence : aucun compte n'est désigné comme responsable.
+
+## D78 — Carte des médias
+- Contexte : une carte de médias se lit vite comme une carte politique.
+- Choix : la position vient des sujets et des angles (six cadres, d'après Semetko et Valkenburg), sur 30 jours, à partir de 20 sources de 15 documents. Le ton par acteur est affiché à côté et n'entre pas dans la position : il manque pour beaucoup de sources, et une valeur manquante ne doit pas devenir une position. Les groupes comparés viennent du registre.
+- Conséquence : les axes n'ont pas de nom. Les angles sont mesurés par proximité de sens, sans jeu validé : ils sont indicatifs.
+
+## D79 — Serveur MCP : lecture seule, par l'API locale
+- Contexte : un autre assistant doit pouvoir interroger la base sans pouvoir la modifier.
+- Choix : six outils qui ne font que des requêtes GET vers l'API locale. Écoute sur 127.0.0.1, jeton obligatoire de 24 caractères ou plus, 30 appels par minute, chaque appel dans le journal d'audit, refus compris. Sans `MCP_TOKEN`, le serveur ne démarre pas.
+- Conséquence : le serveur ne charge aucun modèle, mais l'API doit tourner.
+
+## D80 — Sentinel : une mesure, pas une confirmation
+- Contexte : une image satellite est vite prise pour une preuve.
+- Choix : le connecteur demande un indice de brûlure sur un carré de 2 km, avant et après, seulement pour un événement grave, situé à un point précis et rapporté par deux origines. Le résultat entre dans les signaux à trier. Un nuage donne une valeur absente, jamais zéro. Chaque demande est comptée avant d'être envoyée, 200 par mois.
+- Conséquence : désactivé tant que les identifiants Copernicus manquent ; testé sur réponses enregistrées.
+
+## D81 — Polices du PDF
+- Contexte : les textes chinois, japonais et coréens manquaient dans les PDF (D59).
+- Choix : Noto Sans SC et KR (licence OFL), réduites aux caractères courants, 8 Mo à elles deux. Elles ne sont chargées que si le document en a besoin.
+- Conséquence : un caractère chinois très rare est signalé par […].

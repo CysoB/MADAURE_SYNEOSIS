@@ -31,7 +31,7 @@ NLLB_CODES = {
     "ru": "rus_Cyrl", "uk": "ukr_Cyrl", "vi": "vie_Latn", "zh": "zho_Hans", "zh-hant": "zho_Hant",
     "tr": "tur_Latn", "fa": "pes_Arab", "nl": "nld_Latn",
 }  # fmt: skip
-NLLB_FIRST = {"ko"}
+NLLB_FIRST = {"ko", "vi"}
 OPUS_PAIRS = {
     "ar-en", "de-en", "en-fr", "es-en", "fr-en", "it-en", "pl-en",
     "ru-en", "uk-en", "vi-en", "zh-en",
@@ -109,7 +109,7 @@ def route(source: str | None, target: str) -> list[tuple[str, str, str]] | None:
 
     Chosen on FLORES-200 devtest (docs/DECISIONS.md, D67): the Opus-MT pair of each language,
     through English to reach French, since the pivot beat the direct models. Two exceptions:
-    NLLB for Korean (+7 chrF++; licensed for non-commercial use only) and FuguMT for Japanese,
+    NLLB for Korean and Vietnamese (+7 chrF++; non-commercial licence only) and FuguMT for Japanese,
     because Opus-MT invents sentences on Japanese headlines."""
     code = base(source)
     if not code or code == target or target not in ("en", "fr"):
