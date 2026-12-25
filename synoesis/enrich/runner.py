@@ -107,8 +107,10 @@ def run_enrichment(
     with get_tracer().start_as_current_span("enrich.run"):
         with session_scope() as session:
             entity_ids = _ids(pending_entities(session, limit))
+        # Half of the time at most: on a slow machine the later steps must have their turn.
+        half = time.monotonic() + max_seconds / 2 if max_seconds and claims else None
         for doc_id in entity_ids:
-            if expired():
+            if expired() or (half is not None and time.monotonic() >= half):
                 break
             _entities_of(enricher, stats, doc_id)
         if settings.wikidata_enabled and entity_ids:

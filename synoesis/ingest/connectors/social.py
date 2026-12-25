@@ -11,7 +11,7 @@ import asyncio
 import json
 import re
 import time
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlencode
@@ -50,21 +50,31 @@ def keyword_pattern(keywords: list[str]) -> re.Pattern[str] | None:
 async def _listen(url: str, seconds: float) -> AsyncIterator[str]:
     import websockets
 
-    async with websockets.connect(url, open_timeout=15, max_size=1_000_000) as ws:
+    # No keepalive ping: the run is short, and a busy machine would answer it too late.
+    async with websockets.connect(
+        url, open_timeout=30, max_size=1_000_000, ping_interval=None
+    ) as ws:
         deadline = time.monotonic() + seconds
         while (left := deadline - time.monotonic()) > 0:
             try:
                 raw = await asyncio.wait_for(ws.recv(), timeout=left)
-            except TimeoutError:
-                return
+            except (TimeoutError, websockets.ConnectionClosed):
+                return  # what was received before a cut is kept
             yield raw if isinstance(raw, str) else raw.decode("utf-8")
 
 
-def listen(url: str, seconds: float) -> list[str]:
-    async def run() -> list[str]:
-        return [raw async for raw in _listen(url, seconds)]
-
-    return asyncio.run(run())
+def listen(url: str, seconds: float) -> Iterator[str]:
+    """Messages one by one: a replayed hour is 270 000 messages, never held in memory."""
+    with asyncio.Runner() as runner:
+        messages = _listen(url, seconds)
+        try:
+            while True:
+                try:
+                    yield runner.run(anext(messages))  # type: ignore[arg-type]
+                except StopAsyncIteration:
+                    return
+        finally:
+            runner.run(messages.aclose())  # type: ignore[attr-defined]
 
 
 class BlueskyConnector(Connector):
@@ -72,7 +82,8 @@ class BlueskyConnector(Connector):
 
     kind = "bluesky"
     channel = "bluesky"
-    stream: Callable[[str, float], list[str]] = staticmethod(listen)
+    stream: Callable[[str, float], Iterable[str]] = staticmethod(listen)
+    pattern: re.Pattern[str] | None = None
 
     @classmethod
     def validate_config(cls, cfg: SourceConfig) -> None:
@@ -82,11 +93,14 @@ class BlueskyConnector(Connector):
         if bad := [a for a in accounts if not _DID.fullmatch(a)]:
             raise ValueError(f"source {cfg.id!r}: accounts are DIDs, not {bad[0]!r}")
 
-    def stream_url(self) -> str:
+    def stream_url(self, since: datetime | None = None) -> str:
         query = [("wantedCollections", "app.bsky.feed.post")]
         if not self.cfg.params.get("keywords"):  # accounts only: the server filters
             query += [("wantedDids", did) for did in self.cfg.params["accounts"][:100]]
-        if replay := min(21600, int(self.cfg.params.get("replay_s", 0))):
+        replay = min(21600, int(self.cfg.params.get("replay_s", 0)))
+        if since is not None:  # what the last run already heard is not asked again
+            replay = min(replay, max(60, int(time.time() - since.timestamp())))
+        if replay:
             # The server replays the last minutes faster than they happened.
             query.append(("cursor", str(int((time.time() - replay) * 1_000_000))))
         return f"{self.cfg.endpoint}?{urlencode(query)}"
@@ -95,8 +109,9 @@ class BlueskyConnector(Connector):
         if self.ctx.quota is not None:
             self.ctx.quota.take(1)
         seconds = min(90.0, float(self.cfg.params.get("listen_s", 30)))
-        kept = []
-        for raw in self.stream(self.stream_url(), seconds):
+        kept: list[tuple[str, dict[str, Any]]] = []
+        self.pattern = keyword_pattern(self.cfg.params.get("keywords") or [])
+        for raw in self.stream(self.stream_url(since), seconds):
             post = self.parse(raw)
             if post is not None:
                 kept.append((raw, post))
@@ -125,12 +140,12 @@ class BlueskyConnector(Connector):
         wanted = self.cfg.params.get("languages") or []
         followed = did in (self.cfg.params.get("accounts") or [])
         if not followed:
-            pattern = keyword_pattern(self.cfg.params.get("keywords") or [])
-            if pattern is None or not pattern.search(_fold(text)):
-                return None
             if wanted and languages and not set(languages) & set(wanted):
                 return None
             if record.get("reply") or len(text) < 60:  # conversations say little out of context
+                return None
+            pattern = self.pattern or keyword_pattern(self.cfg.params.get("keywords") or [])
+            if pattern is None or not pattern.search(_fold(text)):
                 return None
         moment = datetime.fromtimestamp(message["time_us"] / 1e6, UTC)
         return {

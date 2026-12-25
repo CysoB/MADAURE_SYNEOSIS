@@ -12,7 +12,7 @@
   license: "Publications publiques - usage interne, texte et métadonnées"
   params:
     listen_s: 75
-    replay_s: 21600
+    replay_s: 7200
     languages: [fr, en, ar]
     accounts: []   # identifiants DID des comptes suivis
     keywords: [algérie, algeria, alger, maroc, morocco, tunisie, tunisia, libye, libya, mauritanie,
