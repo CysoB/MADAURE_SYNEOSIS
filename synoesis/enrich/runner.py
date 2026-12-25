@@ -112,6 +112,8 @@ def run_enrichment(
             _entities_of(enricher, stats, doc_id)
         if settings.wikidata_enabled and entity_ids:
             _aliases(settings)
+        if entity_ids:
+            _merge(stats)
         if not claims or expired():
             return stats
         with session_scope() as session:
@@ -189,6 +191,17 @@ def _aliases(settings: Settings) -> None:
             sync_wikidata_aliases(session, SparqlClient(settings.user_agent + contact))
     except Exception as exc:
         log.warning("Wikidata aliases not refreshed: %s", type(exc).__name__)
+
+
+def _merge(stats: EnrichStats) -> None:
+    from synoesis.enrich.entity_merge import merge_duplicates
+
+    try:
+        with session_scope() as session:
+            log.info("entities: %s", merge_duplicates(session))
+    except Exception as exc:
+        log.exception("duplicate entities not merged")
+        stats.errors.append(f"merge: {type(exc).__name__}")
 
 
 def _entities_of(enricher: Enricher, stats: EnrichStats, doc_id: uuid.UUID) -> None:

@@ -71,7 +71,8 @@ def f1(precision: float | None, recall: float | None) -> float:
 
 
 def by_language[T: Item](items: list[T], value: Callable[[T], float]) -> dict[str, Any]:
-    return {lang: mean(value(i) for i in items if i.language == lang) for lang in LANGUAGES}
+    known = [*LANGUAGES, *sorted({i.language for i in items} - set(LANGUAGES))]
+    return {lang: mean(value(i) for i in items if i.language == lang) for lang in known}
 
 
 def labels(items: Sequence[Item], scores: Mapping[str, float] | None = None) -> dict[str, Any]:
@@ -84,6 +85,8 @@ def labels(items: Sequence[Item], scores: Mapping[str, float] | None = None) -> 
     if scores is not None:
         split = {"validated": [i for i in items if i.validated]}
         split["seed_auto"] = [i for i in items if not i.validated]
+        split["dev"] = [i for i in items if i.split == "dev"]
+        split["test"] = [i for i in items if i.split == "test"]
         out["by_label"] = {
             name: {
                 "items": len(rows),

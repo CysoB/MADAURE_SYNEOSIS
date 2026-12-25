@@ -9,8 +9,9 @@ threshold the entity stays local (no QID).
 from __future__ import annotations
 
 import logging
+import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -18,6 +19,7 @@ import httpx
 import numpy as np
 from sqlalchemy.orm import Session
 
+from synoesis.core.geo import detect_countries
 from synoesis.core.models import WikidataCache
 from synoesis.enrich.text import norm_name
 from synoesis.processing.embeddings import Embedder
@@ -25,6 +27,24 @@ from synoesis.processing.embeddings import Embedder
 log = logging.getLogger(__name__)
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 NAME_WEIGHT = 0.35
+COUNTRY_WEIGHT = 0.08
+_NEVER = re.compile(r"(?!)")
+_WORKS = (
+    r"\b(?:album|song|single|film|movie|novel|book|painting|tv series|episode|video game|chanson|roman|"
+    r"série|jeu vidéo|genus|species|genre de|espèce|asteroid|astéroïde|disambiguation|homonymie|"
+    r"given name|family name|surname|prénom|patronyme|scientific article|article scientifique|gene|protein)\b|"
+    r"أغنية|فيلم|رواية|صفحة توضيح|اسم عائلة|اسم شخصي"
+)
+# Descriptions that cannot belong to an entity of this type.
+_WRONG_KIND = {
+    "person": re.compile(
+        _WORKS + r"|\b(?:city|town|village|commune|river|company|organi[sz]ation|ville|rivière|entreprise|"
+        r"organisation|district|political party|parti politique)\b", re.I
+    ),
+    "organization": re.compile(_WORKS + r"|\b(?:river|mountain|rivière|montagne|born \d{4}|né en)\b", re.I),
+    "armed_group": re.compile(_WORKS + r"|\b(?:river|company|entreprise|city|ville|born \d{4}|né en)\b", re.I),
+    "facility": re.compile(_WORKS, re.I),
+}  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -140,8 +160,20 @@ class EntityLinker:
         self._vectors.update(zip(missing, fresh[1:], strict=True))
         return [fresh[0], *(self._vectors[d] for d in descriptions)]
 
-    def link(self, mention: str, context: str, language: str) -> LinkResult:
-        candidates = [c for c in self.search.search(mention, language) if c.description]
+    def link(
+        self,
+        mention: str,
+        context: str,
+        language: str,
+        label: str | None = None,
+        countries: Sequence[str] = (),
+    ) -> LinkResult:
+        """`label` is the type given by the entity model, `countries` those of the document."""
+        candidates = [
+            c
+            for c in self.search.search(mention, language)
+            if c.description and not _WRONG_KIND.get(label or "", _NEVER).search(c.description)
+        ]
         if not candidates:
             return LinkResult(None, mention, None, 0.0)
         vectors = self._embed(context, [f"{c.label}: {c.description}" for c in candidates])
@@ -152,6 +184,10 @@ class EntityLinker:
             name_score = 1.0 if target in names else 0.5 if any(target in n for n in names) else 0
             context_score = max(0.0, _cosine(vectors[0], vector))
             score = NAME_WEIGHT * name_score + (1 - NAME_WEIGHT) * context_score
+            if countries:
+                named = detect_countries(candidate.description)
+                if named:  # "politician from Ghana" in a document about Algeria: unlikely
+                    score += COUNTRY_WEIGHT if set(named) & set(countries) else -COUNTRY_WEIGHT
             scored.append((score, candidate))
         score, best = max(scored, key=lambda item: item[0])
         if score < self.threshold:

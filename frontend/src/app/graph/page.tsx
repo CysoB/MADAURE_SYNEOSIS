@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { Suspense, useDeferredValue, useState } from "react";
 
 import { EventSheet } from "@/components/events/EventSheet";
+import { MergePanel } from "@/components/graph/MergePanel";
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { CORPUS_START } from "@/lib/corpus";
@@ -204,6 +205,7 @@ function GraphExplorer() {
             </ul>
           </Panel>
         )}
+        {entity.data && <MergePanel key={entity.data.id} entity={entity.data} onOpen={(id) => void setCtx({ entity: id })} />}
         {entity.data && (
           <Panel title="Chronologie de l'entité" className="hidden max-h-[38%] min-h-0 lg:flex">
             <ol className="h-full space-y-1 overflow-y-auto p-2 text-xs">

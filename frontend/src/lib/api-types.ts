@@ -113,6 +113,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources/probation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Probation Proposals
+         * @description Sources that could leave probation, and what is missing for the others.
+         */
+        get: operations["probation_proposals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/probation/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate Sources
+         * @description One click for several sources. Those whose history is not good enough are refused as a
+         *     whole: the single-source button stays available for a deliberate exception.
+         */
+        post: operations["activate_sources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sources/{source_id}/status": {
         parameters: {
             query?: never;
@@ -320,6 +361,74 @@ export interface paths {
          * @description Analyst's decision: final for this event, and one more example for the classifier.
          */
         post: operations["decide_category"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Merges */
+        get: operations["list_merges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/merges/{merge_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Merge */
+        post: operations["undo_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entity_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge Entity */
+        post: operations["merge_entity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/entities/{entity_id}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Split Entity */
+        post: operations["split_entity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1555,6 +1664,74 @@ export interface paths {
         patch: operations["edit_sheet"];
         trace?: never;
     };
+    "/annotation/queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Queues */
+        get: operations["list_queues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/annotation/queues/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Queue Items */
+        get: operations["queue_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/annotation/queues/{name}/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer Item */
+        post: operations["answer_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/annotation/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo Answer */
+        post: operations["undo_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1586,6 +1763,11 @@ export interface components {
             model?: string | null;
             /** Note */
             note?: string | null;
+        };
+        /** ActivationRequest */
+        ActivationRequest: {
+            /** Source Ids */
+            source_ids: string[];
         };
         /** Actor */
         Actor: {
@@ -1679,6 +1861,20 @@ export interface components {
              */
             status: "new" | "read" | "handled" | "ignored" | "archived";
         };
+        /** AnnotationOut */
+        AnnotationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Queue */
+            queue: string;
+            /** Item Id */
+            item_id: string;
+            /** Value */
+            value: string;
+        };
         /** AnomalyOut */
         AnomalyOut: {
             /**
@@ -1726,6 +1922,16 @@ export interface components {
             /** Verdict */
             verdict?: ("supported" | "weak" | "contradicted" | "unsupported") | null;
             rating?: components["schemas"]["ClaimRating"] | null;
+        };
+        /** AnswerIn */
+        AnswerIn: {
+            /** Value */
+            value: string;
+            /**
+             * Annotator
+             * @default analyste
+             */
+            annotator: string;
         };
         /** Article */
         Article: {
@@ -2145,6 +2351,16 @@ export interface components {
             right_source: string;
             /** Score */
             score: number;
+            /**
+             * Kind
+             * @default statement
+             */
+            kind: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
         };
         /** ConnectorOut */
         ConnectorOut: {
@@ -2844,6 +3060,13 @@ export interface components {
             /** Groups */
             groups: components["schemas"]["FactionGroup"][];
         };
+        /** FieldOut */
+        FieldOut: {
+            /** Label */
+            label: string;
+            /** Text */
+            text: string;
+        };
         /** ForecastOut */
         ForecastOut: {
             /**
@@ -3136,6 +3359,12 @@ export interface components {
             created_at: string;
             /** Finished At */
             finished_at: string | null;
+            /** Not Before */
+            not_before?: string | null;
+            /** Queue Reason */
+            queue_reason?: string | null;
+            /** Confidence Version */
+            confidence_version?: string | null;
             /** Route */
             route: {
                 [key: string]: unknown;
@@ -3206,6 +3435,29 @@ export interface components {
             created_at: string;
             /** Finished At */
             finished_at: string | null;
+            /** Not Before */
+            not_before?: string | null;
+            /** Queue Reason */
+            queue_reason?: string | null;
+            /** Confidence Version */
+            confidence_version?: string | null;
+        };
+        /** ItemOut */
+        ItemOut: {
+            /** Id */
+            id: string;
+            /** Language */
+            language: string;
+            /** Split */
+            split: string;
+            /** Uncertainty */
+            uncertainty: number | null;
+            /** Fields */
+            fields: components["schemas"]["FieldOut"][];
+            /** Proposal */
+            proposal: string | null;
+            /** Options */
+            options: components["schemas"]["OptionOut"][];
         };
         /** Judgement */
         Judgement: {
@@ -3452,6 +3704,52 @@ export interface components {
              */
             arguments: string[];
         };
+        /** MergeRequest */
+        MergeRequest: {
+            /**
+             * Into
+             * Format: uuid
+             * @description Entity that stays
+             */
+            into: string;
+            /** Reason */
+            reason: string;
+        };
+        /** MergeRow */
+        MergeRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kept Id
+             * Format: uuid
+             */
+            kept_id: string;
+            /** Kept */
+            kept: string;
+            /**
+             * Merged Id
+             * Format: uuid
+             */
+            merged_id: string;
+            /** Merged */
+            merged: string;
+            /** Actor */
+            actor: string;
+            /** Reason */
+            reason: string;
+            /** Mentions */
+            mentions: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Undone At */
+            undone_at: string | null;
+        };
         /** ModelCapacity */
         ModelCapacity: {
             /** Provider */
@@ -3500,6 +3798,15 @@ export interface components {
             status: string;
             /** Channel */
             channel: string;
+        };
+        /** OptionOut */
+        OptionOut: {
+            /** Value */
+            value: string;
+            /** Label */
+            label: string;
+            /** Key */
+            key: string;
         };
         /**
          * OriginGroup
@@ -3574,6 +3881,31 @@ export interface components {
             limit: number;
             /** Offset */
             offset: number;
+        };
+        /** ProbationProposal */
+        ProbationProposal: {
+            /** Source Id */
+            source_id: string;
+            /** Name */
+            name: string;
+            /** Language */
+            language: string | null;
+            /** Country */
+            country: string | null;
+            /** Ready */
+            ready: boolean;
+            /** Days Without Failure */
+            days_without_failure: number;
+            /** Documents */
+            documents: number;
+            /** Claims */
+            claims: number;
+            /** Corroborated Share */
+            corroborated_share: number | null;
+            /** Flagged */
+            flagged: number;
+            /** Missing */
+            missing: string[];
         };
         /** ProfileEvent */
         ProfileEvent: {
@@ -3708,6 +4040,34 @@ export interface components {
             next_try_at: string | null;
             /** Last Error */
             last_error: string | null;
+        };
+        /** QueueOut */
+        QueueOut: {
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Question */
+            question: string;
+            /** Total */
+            total: number;
+            /** Validated */
+            validated: number;
+            /** Test */
+            test: number;
+            /** Test Validated */
+            test_validated: number;
+            /**
+             * Frozen
+             * @description intact, altered, or null without a test set
+             */
+            frozen: string | null;
+            /** Languages */
+            languages: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
         };
         /** ReadingOut */
         ReadingOut: {
@@ -4076,6 +4436,14 @@ export interface components {
             contradictions: string[];
             /** History */
             history: components["schemas"]["SheetChange"][];
+        };
+        /** SplitRequest */
+        SplitRequest: {
+            /**
+             * Surface
+             * @description Name whose mentions leave
+             */
+            surface: string;
         };
         /** StanceEdge */
         StanceEdge: {
@@ -4606,6 +4974,59 @@ export interface operations {
             };
         };
     };
+    probation_proposals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProbationProposal"][];
+                };
+            };
+        };
+    };
+    activate_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     change_status: {
         parameters: {
             query?: never;
@@ -5013,6 +5434,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_merges: {
+        parameters: {
+            query?: {
+                entity_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                merge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    merge_entity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    split_entity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entity_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SplitRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityOut"];
                 };
             };
             /** @description Validation Error */
@@ -7322,6 +7876,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SourceSheet"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_queues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueOut"][];
+                };
+            };
+        };
+    };
+    queue_items: {
+        parameters: {
+            query?: {
+                language?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    undo_answer: {
+        parameters: {
+            query?: {
+                annotator?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotationOut"];
                 };
             };
             /** @description Validation Error */

@@ -1,6 +1,7 @@
 import {
   Activity,
   Bell,
+  ClipboardCheck,
   Flag,
   Scale,
   Binoculars,
@@ -32,6 +33,7 @@ export const NAV_EN: Record<(typeof NAV)[number]["href"], string> = {
   "/watchlists": "Watchlists",
   "/alerts": "Alerts",
   "/sources": "Sources",
+  "/annotation": "Annotation",
   "/admin": "Administration",
 };
 
@@ -51,6 +53,7 @@ export const NAV = [
   { href: "/watchlists", label: "Watchlists", icon: Bell, key: "7" },
   { href: "/alerts", label: "Alertes", icon: Bell, key: "8" },
   { href: "/sources", label: "Sources", icon: Radar, key: "9" },
+  { href: "/annotation", label: "Annotation", icon: ClipboardCheck, key: "" },
   { href: "/admin", label: "Administration", icon: Settings2, key: "0" },
 ] as const;
 

@@ -16,6 +16,7 @@ import { useUi } from "@/lib/store";
 import { CATEGORIES, type Category, ENTITY_TYPES, category } from "@/lib/taxonomy";
 
 const PRECISION: Record<string, string> = {
+  maritime: "en mer",
   point: "point exact",
   city: "ville",
   admin1: "région",

@@ -16,6 +16,7 @@ from synoesis.api.routes import (
     alerts,
     analysis,
     analytics,
+    annotation,
     ask,
     briefs,
     countries,
@@ -126,6 +127,7 @@ for module in (
     briefs,
     countries,
     coverage,
+    annotation,
 ):
     app.include_router(module.router)
 app.mount("/metrics", make_asgi_app())

@@ -33,7 +33,9 @@ from synoesis.eval.metrics import (
 )
 from synoesis.eval.schemas import (
     AbstentionItem,
+    ContradictionItem,
     EventItem,
+    ExtractiveItem,
     InvestigationItem,
     Item,
     NliItem,
@@ -392,6 +394,94 @@ def run_injection(settings: Settings) -> SuiteResult:
     return SuiteResult(metrics, len(metrics["rows"]), settings.llm_model_light, "t1+t2")
 
 
+def run_contradictions(settings: Settings) -> SuiteResult:
+    """Rules, then NLI, as in production; pairs in two languages are translated first."""
+    from synoesis.analysis.disputes import Statement, compare
+    from synoesis.core.db import session_scope
+    from synoesis.enrich.nli import TransformersNli, contradiction_score
+    from synoesis.processing.embeddings import embedder_from_settings
+    from synoesis.processing.translation import TranslationService
+
+    items = load_items("contradictions", ContradictionItem)
+    nli = TransformersNli(settings.nli_model, settings.ner_dtype)
+    embedder = embedder_from_settings(settings)
+    crossed = [i for i in items if i.language != i.b_language]
+    english: dict[str, str] = {}
+    sides = [s for i in crossed for s in ((i.a, i.language), (i.b, i.b_language))]
+    service = TranslationService(settings, embedder=embedder)
+    try:
+        with session_scope() as session:
+            for lang in sorted({x for _, x in sides} - {"en"}):
+                found = service.translate(session, [t for t, x in sides if x == lang], lang, "en")
+                english |= {text: r.text for text, r in found.items() if r.usable}
+    finally:
+        service.close()
+    vectors = embedder.embed([t for i in items for t in (i.a, i.b)])
+    predicted, by_rules = {}, 0
+    for n, item in enumerate(items):
+        a, b, la, lb = item.a, item.b, item.language, item.b_language
+        if la != lb:
+            a, b = english.get(a, a), english.get(b, b)
+            la, lb = "en" if a != item.a else la, "en" if b != item.b else lb
+        similarity = float(
+            sum(x * y for x, y in zip(vectors[2 * n], vectors[2 * n + 1], strict=True))
+        )
+        found_rule = compare(
+            Statement(text=a, language=la), Statement(text=b, language=lb), similarity
+        )
+        hit = found_rule is not None
+        by_rules += hit
+        if not hit:
+            limits = settings.contradiction_thresholds
+            needed = max(limits.get(x, settings.contradiction_threshold) for x in (la, lb))
+            hit = contradiction_score(nli, a, b) >= needed
+        predicted[item.id] = "conflict" if hit else "none"
+    right = {i.id: float(predicted[i.id] == i.expected) for i in items}
+    conflicts = [i for i in items if i.expected == "conflict"]
+    others = [i for i in items if i.expected == "none"]
+    return SuiteResult(
+        {
+            "detected": sum(int(right[i.id]) for i in conflicts),
+            "conflicts": len(conflicts),
+            "recall": rate(sum(right[i.id] for i in conflicts), len(conflicts)),
+            "false_alarm_rate": rate(sum(1 - right[i.id] for i in others), len(others)),
+            "found_by_rules": by_rules,
+            "by_kind": {
+                k: mean(right[i.id] for i in conflicts if i.kind == k)
+                for k in sorted({i.kind or "other" for i in conflicts})
+            },
+            "by_language": {"accuracy": by_language(items, lambda i: right[i.id])},
+            "errors": [i.id for i in items if not right[i.id]],
+            **labels(items, right),
+        },
+        len(items),
+        "rules-v1 + " + settings.nli_model,
+    )
+
+
+def run_extractive(settings: Settings) -> SuiteResult:
+    """Share of the claims taken by rules that are an event, with the right category. The
+    rules are run again on each sentence: a claim they no longer take is not counted."""
+    from synoesis.enrich.extractive import METHOD, trigger
+
+    items = load_items("extractive", ExtractiveItem)
+    kept = {i.id: (trigger(i.text) or ("", ""))[0] for i in items}
+    taken = [i for i in items if kept[i.id]]
+    good = {i.id: float(i.verdict == "correct" and kept[i.id] == i.category) for i in taken}
+    event = [i for i in taken if i.verdict != "not_an_event"]
+    return SuiteResult(
+        {
+            "precision": rate(sum(good.values()), len(taken)),
+            "event_precision": rate(len(event), len(taken)),
+            "still_taken": len(taken),
+            "by_language": {"precision": by_language(taken, lambda i: good[i.id])},
+            **labels(taken, good),
+        },
+        len(items),
+        METHOD,
+    )
+
+
 RUNNERS: dict[str, Callable[[Settings], SuiteResult]] = {
     "routing": run_routing,
     "retrieval": run_retrieval,
@@ -403,4 +493,6 @@ RUNNERS: dict[str, Callable[[Settings], SuiteResult]] = {
     "coverage": run_coverage,
     "export": run_export,
     "ach": run_ach,
+    "contradictions": run_contradictions,
+    "extractive": run_extractive,
 }

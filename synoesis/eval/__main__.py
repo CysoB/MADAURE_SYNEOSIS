@@ -88,7 +88,9 @@ def gate_command(
         console.print(name, result)
     if tag:
         with session_scope() as session:
-            save(session, tag, "model_gate", SuiteResult({"models": rows}, 4 * len(rows), None, None))
+            save(
+                session, tag, "model_gate", SuiteResult({"models": rows}, 4 * len(rows), None, None)
+            )
 
 
 @app.command("calibrate")

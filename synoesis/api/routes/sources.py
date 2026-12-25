@@ -5,7 +5,7 @@ from itertools import islice
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,7 @@ from synoesis.enrich.reliability import reliability
 from synoesis.ingest.connectors.base import build_context, quota_for
 from synoesis.ingest.core.admin import SourceExistsError, add_sources
 from synoesis.ingest.core.health import upsert_source
+from synoesis.ingest.core.probation import proposals
 from synoesis.ingest.core.quota import QuotaState, quota_states
 from synoesis.ingest.core.registry import RegistryError, build_connector
 from synoesis.ingest.core.runner import config_from_row
@@ -147,6 +148,50 @@ def list_sources() -> list[SourceOut]:
             _source_out(r, docs.get(r.id, 0), counts.get(r.id, (0, 0)), quotas.get(r.id))
             for r in rows
         ]
+
+
+class ProbationProposal(BaseModel):
+    source_id: str
+    name: str
+    language: str | None
+    country: str | None
+    ready: bool
+    days_without_failure: int
+    documents: int
+    claims: int
+    corroborated_share: float | None
+    flagged: int
+    missing: list[str]
+
+
+@router.get("/sources/probation")
+def probation_proposals() -> list[ProbationProposal]:
+    """Sources that could leave probation, and what is missing for the others."""
+    with session_scope(readonly=True) as session:
+        return [ProbationProposal(**asdict(p)) for p in proposals(session)]
+
+
+class ActivationRequest(BaseModel):
+    source_ids: list[str] = Field(min_length=1, max_length=100)
+
+
+@router.post("/sources/probation/activate")
+def activate_sources(request: ActivationRequest) -> list[str]:
+    """One click for several sources. Those whose history is not good enough are refused as a
+    whole: the single-source button stays available for a deliberate exception."""
+    with session_scope() as session:
+        ready = {p.source_id for p in proposals(session) if p.ready}
+        if refused := sorted(set(request.source_ids) - ready):
+            raise HTTPException(409, f"not ready to leave probation: {', '.join(refused)}")
+        for source_id in request.source_ids:
+            row = session.get(Source, source_id)
+            assert row is not None
+            row.status = "active"
+            details = {"from": "probation", "to": "active", "batch": len(request.source_ids)}
+            session.add(
+                AuditLog(actor="analyst", action="source.status", target=source_id, details=details)
+            )
+        return request.source_ids
 
 
 class StatusChange(BaseModel):

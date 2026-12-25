@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MADAURE SYNOESIS",
-    "version": "0.5.0"
+    "version": "0.6.0"
   },
   "paths": {
     "/health": {
@@ -341,6 +341,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AddedSource"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/probation": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Probation Proposals",
+        "description": "Sources that could leave probation, and what is missing for the others.",
+        "operationId": "probation_proposals",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProbationProposal"
+                  },
+                  "type": "array",
+                  "title": "Response Probation Proposals"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/probation/activate": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Activate Sources",
+        "description": "One click for several sources. Those whose history is not good enough are refused as a\nwhole: the single-source button stays available for a deliberate exception.",
+        "operationId": "activate_sources",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Activate Sources"
                 }
               }
             }
@@ -1197,6 +1269,225 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EventOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entities/merges": {
+      "get": {
+        "tags": [
+          "entities",
+          "graph"
+        ],
+        "summary": "List Merges",
+        "operationId": "list_merges",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Entity Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MergeRow"
+                  },
+                  "title": "Response List Merges"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entities/merges/{merge_id}/undo": {
+      "post": {
+        "tags": [
+          "entities",
+          "graph"
+        ],
+        "summary": "Undo Merge",
+        "operationId": "undo_merge",
+        "parameters": [
+          {
+            "name": "merge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Merge Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entities/{entity_id}/merge": {
+      "post": {
+        "tags": [
+          "entities",
+          "graph"
+        ],
+        "summary": "Merge Entity",
+        "operationId": "merge_entity",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entity Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/entities/{entity_id}/split": {
+      "post": {
+        "tags": [
+          "entities",
+          "graph"
+        ],
+        "summary": "Split Entity",
+        "operationId": "split_entity",
+        "parameters": [
+          {
+            "name": "entity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Entity Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EntityOut"
                 }
               }
             }
@@ -5866,6 +6157,211 @@
           }
         }
       }
+    },
+    "/annotation/queues": {
+      "get": {
+        "tags": [
+          "annotation"
+        ],
+        "summary": "List Queues",
+        "operationId": "list_queues",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/QueueOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Queues"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/annotation/queues/{name}": {
+      "get": {
+        "tags": [
+          "annotation"
+        ],
+        "summary": "Queue Items",
+        "operationId": "queue_items",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 8
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemOut"
+                  },
+                  "title": "Response Queue Items"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/annotation/queues/{name}/{item_id}": {
+      "post": {
+        "tags": [
+          "annotation"
+        ],
+        "summary": "Answer Item",
+        "operationId": "answer_item",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Name"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/annotation/undo": {
+      "post": {
+        "tags": [
+          "annotation"
+        ],
+        "summary": "Undo Answer",
+        "operationId": "undo_answer",
+        "parameters": [
+          {
+            "name": "annotator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "default": "analyste",
+              "title": "Annotator"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5974,6 +6470,24 @@
         },
         "type": "object",
         "title": "AchMatrix"
+      },
+      "ActivationRequest": {
+        "properties": {
+          "source_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Source Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_ids"
+        ],
+        "title": "ActivationRequest"
       },
       "Actor": {
         "properties": {
@@ -6210,6 +6724,35 @@
         ],
         "title": "AlertStatusIn"
       },
+      "AnnotationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "queue": {
+            "type": "string",
+            "title": "Queue"
+          },
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "queue",
+          "item_id",
+          "value"
+        ],
+        "title": "AnnotationOut"
+      },
       "AnomalyOut": {
         "properties": {
           "id": {
@@ -6360,6 +6903,28 @@
           "citations"
         ],
         "title": "AnswerClaim"
+      },
+      "AnswerIn": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Value"
+          },
+          "annotator": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Annotator",
+            "default": "analyste"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "AnswerIn"
       },
       "Article": {
         "properties": {
@@ -7590,6 +8155,16 @@
           "score": {
             "type": "number",
             "title": "Score"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "default": "statement"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
           }
         },
         "type": "object",
@@ -9903,6 +10478,24 @@
         ],
         "title": "FactionsOut"
       },
+      "FieldOut": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "text"
+        ],
+        "title": "FieldOut"
+      },
       "ForecastOut": {
         "properties": {
           "id": {
@@ -10666,6 +11259,40 @@
             ],
             "title": "Finished At"
           },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Before"
+          },
+          "queue_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Reason"
+          },
+          "confidence_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Version"
+          },
           "route": {
             "additionalProperties": true,
             "type": "object",
@@ -10862,6 +11489,40 @@
               }
             ],
             "title": "Finished At"
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Before"
+          },
+          "queue_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Reason"
+          },
+          "confidence_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence Version"
           }
         },
         "type": "object",
@@ -10876,6 +11537,69 @@
           "finished_at"
         ],
         "title": "InvestigationSummary"
+      },
+      "ItemOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "language": {
+            "type": "string",
+            "title": "Language"
+          },
+          "split": {
+            "type": "string",
+            "title": "Split"
+          },
+          "uncertainty": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uncertainty"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/FieldOut"
+            },
+            "type": "array",
+            "title": "Fields"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/OptionOut"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "language",
+          "split",
+          "uncertainty",
+          "fields",
+          "proposal",
+          "options"
+        ],
+        "title": "ItemOut"
       },
       "Judgement": {
         "properties": {
@@ -11479,6 +12203,98 @@
         "type": "object",
         "title": "MediaComparison"
       },
+      "MergeRequest": {
+        "properties": {
+          "into": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Into",
+            "description": "Entity that stays"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 400,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "into",
+          "reason"
+        ],
+        "title": "MergeRequest"
+      },
+      "MergeRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kept_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Kept Id"
+          },
+          "kept": {
+            "type": "string",
+            "title": "Kept"
+          },
+          "merged_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Merged Id"
+          },
+          "merged": {
+            "type": "string",
+            "title": "Merged"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "mentions": {
+            "type": "integer",
+            "title": "Mentions"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "undone_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Undone At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kept_id",
+          "kept",
+          "merged_id",
+          "merged",
+          "actor",
+          "reason",
+          "mentions",
+          "created_at",
+          "undone_at"
+        ],
+        "title": "MergeRow"
+      },
       "ModelCapacity": {
         "properties": {
           "provider": {
@@ -11629,6 +12445,29 @@
           "channel"
         ],
         "title": "NewsletterStatus"
+      },
+      "OptionOut": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "label",
+          "key"
+        ],
+        "title": "OptionOut"
       },
       "OriginGroup": {
         "properties": {
@@ -11851,6 +12690,93 @@
           "offset"
         ],
         "title": "Page[EventOut]"
+      },
+      "ProbationProposal": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "days_without_failure": {
+            "type": "integer",
+            "title": "Days Without Failure"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents"
+          },
+          "claims": {
+            "type": "integer",
+            "title": "Claims"
+          },
+          "corroborated_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corroborated Share"
+          },
+          "flagged": {
+            "type": "integer",
+            "title": "Flagged"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "name",
+          "language",
+          "country",
+          "ready",
+          "days_without_failure",
+          "documents",
+          "claims",
+          "corroborated_share",
+          "flagged",
+          "missing"
+        ],
+        "title": "ProbationProposal"
       },
       "ProfileEvent": {
         "properties": {
@@ -12303,6 +13229,73 @@
           "last_error"
         ],
         "title": "QueueLine"
+      },
+      "QueueOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "validated": {
+            "type": "integer",
+            "title": "Validated"
+          },
+          "test": {
+            "type": "integer",
+            "title": "Test"
+          },
+          "test_validated": {
+            "type": "integer",
+            "title": "Test Validated"
+          },
+          "frozen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frozen",
+            "description": "intact, altered, or null without a test set"
+          },
+          "languages": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Languages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "question",
+          "total",
+          "validated",
+          "test",
+          "test_validated",
+          "frozen",
+          "languages"
+        ],
+        "title": "QueueOut"
       },
       "ReadingOut": {
         "properties": {
@@ -13477,6 +14470,22 @@
           "history"
         ],
         "title": "SourceSheet"
+      },
+      "SplitRequest": {
+        "properties": {
+          "surface": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 2,
+            "title": "Surface",
+            "description": "Name whose mentions leave"
+          }
+        },
+        "type": "object",
+        "required": [
+          "surface"
+        ],
+        "title": "SplitRequest"
       },
       "StanceEdge": {
         "properties": {

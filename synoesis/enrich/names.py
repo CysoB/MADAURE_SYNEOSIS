@@ -20,7 +20,7 @@ from synoesis.enrich.sparql import SparqlClient, cached_query
 from synoesis.enrich.text import norm_name
 from synoesis.processing.arabic import has_arabic, normalize_arabic
 
-LANGUAGES = ("ar", "fr", "en")
+LANGUAGES = ("ar", "fr", "en", "zh", "zh-hant", "ja", "ko", "ru", "uk", "vi")
 _ARABIC = {
     **dict.fromkeys("تطة", "t"),
     **dict.fromkeys("كق", "k"),

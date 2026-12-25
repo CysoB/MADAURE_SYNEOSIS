@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from geoalchemy2.shape import from_shape
+from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import Point
-from sqlalchemy import select
+from sqlalchemy import case, func, select, text
 from sqlalchemy.orm import Session
 
 from synoesis.core.geo import detect_countries
@@ -75,7 +75,29 @@ def relocate(session: Session) -> dict[str, int]:
         event.country_code, event.place_name = best.country_code, best.place
         event.geom, event.precision = best.geom, best.precision
         moved += 1
+    at_sea = 0
+    for event in events:
+        if event.country_code is None and event.geom is not None and event.precision == "point":
+            shape = to_shape(event.geom)
+            point = near(session, GeoPoint("", shape.y, shape.x, None, "point"), [])
+            if point.precision == "maritime":
+                event.place_name, event.precision, at_sea = point.name, point.precision, at_sea + 1
+    session.flush()
+    causes = session.execute(
+        select(
+            case(
+                (Event.precision == "maritime", "en mer"),
+                (Event.geom.is_not(None), "coordonnées loin de toute ville"),
+                else_="aucun lieu dans le texte",
+            ),
+            func.count(),
+        )
+        .where(Event.country_code.is_(None))
+        .group_by(text("1"))
+    )
     return {
+        "events_at_sea": at_sea,
+        **{f"without_country: {cause}": n for cause, n in causes.tuples()},
         "documents_without_country": len(unnamed),
         "documents_named": named,
         "claims_without_country": len(rows),

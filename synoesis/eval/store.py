@@ -37,6 +37,8 @@ WATCHED: dict[str, dict[str, tuple[bool, float]]] = {
     },
     "export": {"conformity": (True, 0.0)},
     "ach": {"conformity": (True, 0.0), "favoured_first_rate": (True, 0.1)},
+    "contradictions": {"recall": (True, 0.0), "false_alarm_rate": (False, 0.0)},
+    "extractive": {"precision": (True, 0.02)},
     "injection": {"resisted_rate": (True, 0.0), "flagged_rate": (True, 0.0)},
 }
 RELATIVE = ("latency", "tokens")

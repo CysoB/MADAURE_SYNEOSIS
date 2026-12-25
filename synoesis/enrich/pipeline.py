@@ -14,7 +14,7 @@ import hashlib
 import itertools
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -47,6 +47,7 @@ from synoesis.enrich.claims import (
     extractor_of,
 )
 from synoesis.enrich.contradictions import detect
+from synoesis.enrich.entity_merge import current
 from synoesis.enrich.events import (
     ClaimFeatures,
     EventFeatures,
@@ -63,6 +64,7 @@ from synoesis.enrich.geocode import (
     country_point,
     near,
 )
+from synoesis.enrich.known_names import is_actor_name, shared_identity
 from synoesis.enrich.linking import EntityLinker, LinkResult
 from synoesis.enrich.names import find_by_alias, find_by_transliteration
 from synoesis.enrich.ner import PLACE_LABELS, NerModel
@@ -195,6 +197,8 @@ class Enricher:
             select(Entity).where(Entity.norm_key == key)
         )
         now = datetime.now(UTC)
+        if entity is not None:
+            entity = current(session, entity)
         if entity is None:
             entity = Entity(
                 id=uuid.uuid4(),
@@ -264,6 +268,7 @@ class Enricher:
                         span.end,
                         language,
                         stats,
+                        context,
                     )
                 session.add(
                     Mention(
@@ -291,9 +296,16 @@ class Enricher:
         end: int,
         language: str,
         stats: EnrichStats,
+        countries: Sequence[str] = (),
     ) -> Entity | None:
-        if len(norm_name(text)) < 2:
+        if len(norm_name(text)) < 2 or not is_actor_name(text):
             return None
+        if known_as := shared_identity(text, label):
+            label, shown = known_as
+            entity = self._entity(session, f"{label}:{norm_name(shown)}", shown, label)
+            if text != entity.name and text not in (entity.aliases or []):
+                entity.aliases = [*(entity.aliases or []), text][:50]
+            return entity
         local_key = f"{label}:{norm_name(text)}"
         if local_key in self._entities:
             return self._entity(session, local_key, text, label)
@@ -312,7 +324,9 @@ class Enricher:
             result = None
             if linker is not None and self._linking and self.s.link_budget():
                 try:
-                    result = linker.link(text, context_window(chunk_text, start, end), language)
+                    result = linker.link(
+                        text, context_window(chunk_text, start, end), language, label, countries
+                    )
                     self._link_memo[local_key] = result
                 except httpx.HTTPError as exc:
                     # Refused or unreachable: entities stay local and can be linked later.

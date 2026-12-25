@@ -11,7 +11,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 DATASETS = Path(__file__).resolve().parent / "datasets"
-Language = Literal["fr", "ar", "en"]
+Language = Literal["fr", "ar", "en", "zh", "ja", "ko", "vi", "ru", "uk", "de", "es", "it", "pl"]
 
 
 class Item(BaseModel):
@@ -20,6 +20,10 @@ class Item(BaseModel):
     language: Language
     label_source: str = "seed_auto"
     validated: bool = False
+    annotator: str | None = None
+    validated_at: str | None = None
+    # dev: seen while the rules were tuned. test: written apart, never used to tune anything.
+    split: Literal["dev", "test"] = "dev"
 
 
 class RoutingItem(Item):
@@ -66,6 +70,23 @@ class CoverageItem(Item):
     expected: Literal["same", "conflict", "distinct", "supported", "contradicted", "exaggerated"]
 
 
+class ContradictionItem(Item):
+    a: str
+    b: str
+    b_language: Language
+    expected: Literal["conflict", "none"]
+    kind: str | None = None
+
+
+class ExtractiveItem(Item):
+    """A claim taken by rules: is the sentence an event, with the right category?"""
+
+    text: str
+    category: str
+    subject: str = ""
+    verdict: Literal["correct", "wrong_category", "not_an_event"]
+
+
 class AchItem(Item):
     """Evidence written for the test: it points to `favoured`, against `rejected`."""
 
@@ -84,6 +105,8 @@ SUITES: dict[str, type[Item]] = {
     "investigations": InvestigationItem,
     "coverage": CoverageItem,
     "ach": AchItem,
+    "contradictions": ContradictionItem,
+    "extractive": ExtractiveItem,
 }
 
 

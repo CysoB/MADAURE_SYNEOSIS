@@ -6,6 +6,7 @@ import { Fragment, useState } from "react";
 import { toast } from "sonner";
 
 import { SheetEditor } from "@/components/sources/SheetEditor";
+import { ProbationPanel } from "@/components/sources/ProbationPanel";
 import { QuotaCell } from "@/components/sources/QuotaCell";
 import { Badge, Button, ExternalLink, Panel, Tip } from "@/components/ui/primitives";
 import { api, type SourceOut, unwrap } from "@/lib/api";
@@ -138,6 +139,7 @@ export default function Page() {
   return (
     <div className="h-full space-y-3 overflow-y-auto p-3">
       <AddSource onDone={() => void client.invalidateQueries({ queryKey: ["sources"] })} />
+      <ProbationPanel />
       <Panel title="Newsletters">
         <ul className="space-y-1 p-3 text-xs">
           <li className="text-[11px] text-faint">
