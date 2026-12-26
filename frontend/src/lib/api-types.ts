@@ -3108,7 +3108,7 @@ export interface components {
             /** Country Code */
             country_code: string | null;
             /** Precision */
-            precision: ("point" | "city" | "admin1" | "country") | null;
+            precision: ("point" | "maritime" | "city" | "admin1" | "country") | null;
             /** Lat */
             lat: number | null;
             /** Lon */
@@ -3218,7 +3218,7 @@ export interface components {
             /** Country Code */
             country_code: string | null;
             /** Precision */
-            precision: ("point" | "city" | "admin1" | "country") | null;
+            precision: ("point" | "maritime" | "city" | "admin1" | "country") | null;
             /** Lat */
             lat: number | null;
             /** Lon */

@@ -181,16 +181,20 @@ class Retriever:
         self.max_per_origin = max_per_origin
         self.freshness = freshness
 
-    def retrieve(self, question: str, filters: SearchFilters) -> list[RetrievedChunk]:
+    def retrieve(
+        self, question: str, filters: SearchFilters, limit: int | None = None
+    ) -> list[RetrievedChunk]:
+        """`limit`: passages for a reader; by default, those that fit in an answer."""
+        wanted = limit or self.context_k
         sources = self.source_policy(filters)
         if not sources:
             return []
         vector = self.embedder.embed([question])[0]
-        candidates = self.searcher.search(question, vector, filters, sources, self.k)
+        candidates = self.searcher.search(question, vector, filters, sources, max(self.k, wanted))
         ranked = self.reranker.rerank(question, candidates)
         if self.freshness:
             ranked = _fresh_first(ranked, self.freshness, filters.date_to)
-        return limit_per_origin(without_copies(ranked), self.max_per_origin, self.context_k)
+        return limit_per_origin(without_copies(ranked), self.max_per_origin, wanted)
 
 
 def _fresh_first(

@@ -332,7 +332,7 @@ def _mean_scores(rows: list[dict[str, Any]]) -> MonthlyScore:
 
 
 def _bins(pairs: dict[str, list[list[float]]], count: int = 10) -> list[ReliabilityBin]:
-    out = []
+    out: list[ReliabilityBin] = []
     for horizon, rows in sorted(pairs.items()):
         ordered = sorted(rows)
         size = max(1, len(ordered) // count)

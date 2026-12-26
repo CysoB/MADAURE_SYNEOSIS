@@ -13,6 +13,7 @@ from sqlalchemy import or_, select
 from synoesis.analysis.rank import fuse, overlap_boost
 from synoesis.analysis.synonyms import expand, mentions
 from synoesis.api.deps import get_qa_service
+from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import Claim, Document, Entity, Event, Relation
 from synoesis.enrich.events import cosine
@@ -198,6 +199,10 @@ class PassageOut(BaseModel):
     social: bool  # a post is never evidence
 
 
+# Score of the light reranker under which passages were unrelated, read on six searches.
+UNRELATED = -3.0
+
+
 @router.get("/search/passages")
 def search_passages(
     q: str = Query(min_length=2, max_length=300),
@@ -215,6 +220,8 @@ def search_passages(
         include_social=include_social,
     )
     found = get_qa_service().agent.retriever.retrieve(q, filters, limit)
+    if get_settings().reranker == "light":  # the end of a short list has nothing to do with it
+        found = [c for c in found if c.score > UNRELATED]
     return [
         PassageOut(
             chunk_id=c.chunk_id, document_id=c.document_id, title=c.title, text=c.text, url=c.url,

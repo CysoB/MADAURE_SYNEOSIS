@@ -275,10 +275,10 @@ def _roles(a: Statement, b: Statement, left: str, right: str) -> Dispute | None:
     if x and y:
         before = [left[: x.start()].strip(), right[: y.start()].strip()]
         after = [left[x.end() :], right[y.end() :]]
-        if all(before) and not (_words(before[0]) & _words(before[1])):
-            if _words(after[0]) & _words(after[1]):
-                return Dispute("role", before[0][-60:], before[1][-60:], "acteur différent")
-    if a.subject and a.object and b.subject and b.object:
-        if _same_name(a.subject, b.object) and _same_name(a.object, b.subject):
-            return Dispute("role", a.subject, b.subject, "auteur et cible inversés")
+        other_actor = all(before) and not (_words(before[0]) & _words(before[1]))
+        if other_actor and _words(after[0]) & _words(after[1]):
+            return Dispute("role", before[0][-60:], before[1][-60:], "acteur différent")
+    named = a.subject and a.object and b.subject and b.object
+    if named and _same_name(a.subject, b.object) and _same_name(a.object, b.subject):
+        return Dispute("role", a.subject, b.subject, "auteur et cible inversés")
     return None

@@ -188,7 +188,7 @@ Le panneau **Conversation** (`QuestionPanel`) envoie `session_id` à `POST /ask/
 
 ### 11. Affirmations sans modèle de langage — `synoesis/enrich/extractive.py`
 
-Le document est découpé en phrases. Une phrase est retenue, mot pour mot, si elle contient un déclencheur d’événement et une entité ou un pays. L’attribution (« selon », « قال », « と述べ ») dit qui parle. Le statut est toujours `reported_claim`, la méthode `extractive-v1`. Une légende de photo ou une remarque générale est écartée. Le modèle de langage ne lit que les documents prioritaires.
+Le document est découpé en phrases. Une phrase est retenue, mot pour mot, si elle contient un déclencheur d’événement et une entité ou un pays. L’attribution (« selon », « قال », « と述べ ») dit qui parle. Le statut est toujours `reported_claim`, la méthode `extractive-v2`. Une légende de photo ou une remarque générale est écartée. Le modèle de langage ne lit que les documents prioritaires. Le classifieur local relit ensuite chaque phrase : il corrige la catégorie quand il est sûr, et écarte la phrase quand il ne voit pas le sujet. Précision mesurée sur 80 phrases neuves : 76 % (88 % sont bien des événements).
 
 ### 12. Traduction — `synoesis/processing/mt.py`
 
@@ -196,7 +196,9 @@ Un modèle local par langue, choisi sur le jeu FLORES : Opus-MT en général, NL
 
 ### 13. Couverture et contradictions — `synoesis/analysis/coverage.py`, `disputes.py`
 
-Pour un événement, les affirmations des sources sont alignées : faits communs, faits d’un seul groupe, faits qui se contredisent. Une contradiction de nombre, de date, de lieu, de rôle ou de sens est trouvée par du code ; le NLI complète. Deux langues différentes sont comparées après traduction. Un angle mort n’est annoncé qu’après un test statistique, à partir de huit documents. Les groupes viennent du registre des sources : jamais d’un modèle, jamais une étiquette politique.
+Pour un événement, les affirmations des sources sont alignées : faits communs, faits d’un seul groupe, faits qui se contredisent. Une contradiction de nombre, de date, de lieu, de rôle ou de négation est trouvée par du code. Deux langues différentes sont comparées après traduction. Un angle mort n’est annoncé qu’après un test statistique, à partir de huit documents. Les groupes viennent du registre des sources : jamais d’un modèle, jamais une étiquette politique. Les contradictions « de sens » trouvées par le modèle NLI sont une option expérimentale, désactivée par défaut (`CONTRADICTION_NLI_ENABLED`).
+
+**Une seule tâche lourde à la fois.** Enrichissement, traduction, réindexation, prévisions et banc partagent un verrou de fichier (`core/heavy.py`) : la deuxième tâche attend la fin de la première, quel que soit le programme qui la lance. `var/heavy.jsonl` note la durée et le pic de mémoire de chacune.
 
 La carte des médias (`media_map.py`) place les sources selon leurs sujets et leurs angles sur 30 jours. La position est relative, sans orientation politique.
 

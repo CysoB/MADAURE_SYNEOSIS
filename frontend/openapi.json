@@ -10600,6 +10600,7 @@
                 "type": "string",
                 "enum": [
                   "point",
+                  "maritime",
                   "city",
                   "admin1",
                   "country"
@@ -10999,6 +11000,7 @@
                 "type": "string",
                 "enum": [
                   "point",
+                  "maritime",
                   "city",
                   "admin1",
                   "country"

@@ -25,6 +25,7 @@ from synoesis.ingest.core.health import upsert_source
 from synoesis.ingest.core.models import SourceConfig, SourceStatus
 from synoesis.ingest.core.runner import build_services, run_source
 from synoesis.llm.fake import FakeQAProvider
+from synoesis.llm.queue import NEW, enqueue_tasks
 from synoesis.projections.weaviate_sync import drain_outbox
 
 pytestmark = pytest.mark.integration
@@ -154,6 +155,11 @@ def test_documents_become_entities_events_and_graph(integration_settings: Settin
     services.nli = None
     stats = run_enrichment(settings, services, limit=50)
     assert not stats.errors
+    # Rules read everything; the model only reads what is queued for it, here every document.
+    with session_scope() as session:
+        ids = [str(i) for i in session.scalars(select(Document.id))]
+        enqueue_tasks(session, "claims", ids, NEW, {"why": "test"})
+    assert not run_enrichment(settings, services, limit=50).errors
     assert run_enrichment(settings, services, limit=50).documents == 0  # incremental
 
     with session_scope() as session:

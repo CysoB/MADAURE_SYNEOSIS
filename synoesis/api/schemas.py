@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from synoesis.agents.schemas import ClaimRating
 
 ConfirmationLevel = Literal["single_source", "corroborated", "widely_reported"]
-Precision = Literal["point", "city", "admin1", "country"]
+Precision = Literal["point", "maritime", "city", "admin1", "country"]
 
 
 class Page[T](BaseModel):

@@ -72,3 +72,19 @@ def test_someone_unnamed_is_not_an_actor() -> None:
 
     assert not any(map(is_actor_name, ("Un suspect", "two soldiers", "A gunman", "Une femme")))
     assert all(map(is_actor_name, ("A Bola", "Des Moines Register", "UN Women")))
+
+
+def test_every_precision_of_the_geocoder_is_accepted_by_the_api() -> None:
+    from typing import get_args
+
+    from synoesis.api.schemas import Precision
+
+    assert {"point", "maritime", "city", "admin1", "country"} == set(get_args(Precision))
+
+
+def test_reader_search_may_ask_for_more_passages_than_an_answer() -> None:
+    import inspect
+
+    from synoesis.retrieval.hybrid_search import Retriever
+
+    assert "limit" in inspect.signature(Retriever.retrieve).parameters

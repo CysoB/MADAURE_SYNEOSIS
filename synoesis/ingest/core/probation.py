@@ -73,14 +73,18 @@ def proposals(session: Session, now: datetime | None = None) -> list[Proposal]:
             select(IngestRun.source_id, func.min(IngestRun.started_at))
             .where(IngestRun.status == "success")
             .group_by(IngestRun.source_id)
-        ).tuples()
+        )
+        .tuples()
+        .all()
     )
     last_bad = dict(
         session.execute(
             select(IngestRun.source_id, func.max(IngestRun.started_at))
             .where(IngestRun.status == "failed")
             .group_by(IngestRun.source_id)
-        ).tuples()
+        )
+        .tuples()
+        .all()
     )
     out = []
     for source in session.scalars(select(Source).where(Source.status == "probation")):

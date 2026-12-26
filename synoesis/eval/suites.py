@@ -454,8 +454,8 @@ def run_contradictions(settings: Settings) -> SuiteResult:
         {
             "detected": sum(int(right[i.id]) for i in conflicts),
             "conflicts": len(conflicts),
-            "recall": rate(sum(right[i.id] for i in conflicts), len(conflicts)),
-            "false_alarm_rate": rate(sum(1 - right[i.id] for i in others), len(others)),
+            "recall": rate(int(sum(right[i.id] for i in conflicts)), len(conflicts)),
+            "false_alarm_rate": rate(int(sum(1 - right[i.id] for i in others)), len(others)),
             "found_by_rules": by_rules,
             "by_kind": {
                 k: mean(right[i.id] for i in conflicts if i.kind == k)
@@ -500,7 +500,7 @@ def run_extractive(settings: Settings) -> SuiteResult:
     event = [i for i in taken if i.verdict != "not_an_event"]
     return SuiteResult(
         {
-            "precision": rate(sum(good.values()), len(taken)),
+            "precision": rate(int(sum(good.values())), len(taken)),
             "event_precision": rate(len(event), len(taken)),
             "still_taken": len(taken),
             "by_language": {"precision": by_language(taken, lambda i: good[i.id])},

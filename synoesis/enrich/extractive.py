@@ -381,7 +381,7 @@ def extract(
                 place=places[0].text[:120] if places else None,
                 quote=quote,
                 chunk_id=chunk.chunk_id,
-                category=category,  # type: ignore[arg-type]
+                category=category,
             )
             score = 3 * headline + min(len(entities), 4) + 0.5 * bool(said) - order * 0.1
             found.append((score, order, ValidClaim(claim, None, None)))
