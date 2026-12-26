@@ -501,13 +501,25 @@ def run_extractive(settings: Settings) -> SuiteResult:
     rules are run again on each sentence: a claim they no longer take is not counted."""
     from synoesis.analysis.classifier import active_classifier, features
     from synoesis.core.db import session_scope
-    from synoesis.enrich.extractive import METHOD, settle, states_something, trigger
+    from synoesis.enrich.extractive import (
+        METHOD,
+        happened,
+        settle,
+        states_something,
+        trigger,
+    )
     from synoesis.processing.embeddings import embedder_from_settings
 
-    items = load_items("extractive", ExtractiveItem)
+    items = load_items("extractive", ExtractiveItem) + load_items(
+        "extractive_fresh", ExtractiveItem
+    )
     kept = {i.id: (trigger(i.text) or ("", ""))[0] for i in items}
     kept = {
-        i.id: kept[i.id] if states_something(i.text, kept[i.id], i.headline) else "" for i in items
+        i.id: kept[i.id]
+        if states_something(i.text, kept[i.id], i.headline)
+        and happened(i.text, (trigger(i.text) or ("", ""))[1], kept[i.id], i.headline)
+        else ""
+        for i in items
     }
     embedder = embedder_from_settings(settings)
     with session_scope(readonly=True) as session:

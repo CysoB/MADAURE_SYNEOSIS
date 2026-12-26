@@ -21,7 +21,7 @@ from synoesis.enrich.claims import (
 )
 from synoesis.processing.mt import base
 
-METHOD = "extractive-v2"
+METHOD = "extractive-v3"
 PER_DOCUMENT = 3
 MIN_CHARS, MAX_CHARS = 25, 400
 
@@ -167,24 +167,41 @@ _FIRST = {
             "cyber": _LATIN["cyber"]
             + r"|attaques? informatiques?|ataques? (?:inform[aá]ticos?|cibern[eé]ticos?)",
             # An explosion in a mine or a factory is an accident until someone claims it.
-            "accident": r"explosion\w*(?=[^.]{0,80}\b(?:mines?|usines?|factory|plant|gaz|gas)\b)",
+            "accident": r"explosion\w*(?=[^.]{0,80}\b(?:mines?|usines?|factory|plant|gaz|gas)\b)|"
+            r"(?:workers|miners) [^.]{0,40}trapped|mineurs? (?:bloqués?|piégés?)|mineros? atrapados?",
             "economy": r"bourses?|cac 40|wall street|stock markets?|shares",
+            "diplomacy": r"chefs d['’][EÉ]tats?|heads of state|jefes de estado|capi di stato|"
+            r"(?:summon|convo|einbestell|wezwa)\w* [^.]{0,30}?(?:ambass|embaj|botschafter|ambasador)\w*|"
+            r"prisoner (?:swap|exchange)s?|échanges? de prisonniers|(?:canje|intercambio) de prisioneros|"
+            r"condemn(?:s|ed)|hits out at|condamnent?|condenan?|condannan?|verurteilt den",
+            "justice": r"procès|on trial|life sentence|perpétuité|cadena perpetua|juicio contra|"
+            r"ergastolo|lebenslang\w*|dożywoci\w*",
+            "defense": r"(?:producción|production|producing|produzione|Produktion) (?:of |de |di |von )?"
+            r"(?:drones?|missiles?|misiles?|Drohnen)|(?:down(?:s|ed)|shot down|abat(?:tu|tent)|derrib\w+|"
+            r"abbattut\w+|zestrzel\w+)(?=[^.]{0,40}\b(?:drones?|missiles?|misiles?|missili|dron\w*|rakiet\w*))",
+            "society": r"dialogue social|syndica\w+|sindicat\w+|sindacat\w+|gewerkschaft\w*",
         },
         r"(?<!\w)(?:{})(?!\w)",
     ),
     "arabic": _compile(
-        {"cyber": r"هجوم\w* \w*الكتروني\w*|الهجمات الالكترونية|سيبراني", "economy": "الاسهم|اسهم|البورصة"},
+        {"diplomacy": "استدعاء السفير|استدعت السفير|تبادل الاسرى", "cyber": r"هجوم\w* \w*الكتروني\w*|الهجمات الالكترونية|سيبراني", "economy": "الاسهم|اسهم|البورصة"},
         r"(?<!\w)(?:[وف]?(?:[بك]?(?:ال)?|لل?))?(?:{})\w{{0,4}}(?!\w)",
     ),
     "cjk": _compile({"cyber": _CJK["cyber"], "economy": "股市|股价|股價|株価|日経平均|증시|주가|코스피"}, "(?:{})"),
     "cyrillic": _compile(
-        {"cyber": _CYRILLIC["cyber"], "accident": r"взрыв\w* газа|вибух\w* газу"}, r"(?<!\w)(?:{})(?!\w)"),
+        {
+            "cyber": _CYRILLIC["cyber"], "accident": r"взрыв\w* газа|вибух\w* газу",
+            "diplomacy": r"викликал\w+ посл\w+|вызвал\w+ посл\w+|обмін\w* (?:полонен\w+|\W?всіх на всіх)|"
+            r"обмен\w* (?:пленн\w+|\W?всех на всех)|осудил\w*|засудил\w*",
+            "defense": r"(?:збит\w+|сбит\w+)(?=[^.]{0,60}(?:ракет|дрон|об.єкт|объект))|"
+            r"(?:ракет\w*|дрон\w*|об.єкт\w*|объект\w*)(?=[^.]{0,40}(?:збит|сбит))",
+        }, r"(?<!\w)(?:{})(?!\w)"),
 }  # fmt: skip
 # Everyday words of these subjects also appear in sentences where nothing happens.
 _WEAK = {"economy", "energy", "health", "defense"}
 _FIGURE = re.compile(r"(?<!\d)(?!(?:19|20)\d\d(?!\d))\d+")
 _YEAR = re.compile(r"(?<!\d)(1\d{3}|20\d\d)(?!\d)")
-SURE, UNLIKELY = 0.5, 0.15  # set on the labelled sentences of the `extractive` suite
+SURE, UNLIKELY = 0.5, 0.25  # set on the labelled sentences of the `extractive` suite
 Judge = Callable[[list[str]], Sequence[Mapping[str, float]]]
 _ARABIC_SCRIPT = re.compile(r"[\u0600-\u06ff]")
 _CJK_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
@@ -220,7 +237,18 @@ _CUES: list[tuple[re.Pattern[str], str]] = [
 _STOP = re.compile(r"[,،，、;:؛：.。!?؟\n«»\"“”()\[\]–—]")
 # A question or a teaser states nothing.
 _NOT_A_STATEMENT = re.compile(
-    r"[?？؟]\s*$|^\s*(?:the post|lire aussi|read more|اقرأ أيضا|voir aussi)\b", re.I
+    r"[?？؟]\s*$|^\s*(?:the post|lire aussi|read more|اقرأ أيضا|voir aussi|cartoon|au sommaire|"
+    r"live updates?|en direct\s*[:|-]|podcast|chronique|editorial|éditorial|opinion|opinión|analyse\s*:|"
+    r"tribune|débat|شاهد|رأي|تحليل)\b|随時更新|隨時更新|最新動態|更新でお伝え|:\s*(?:чего ждать|чего ожидать|що далі)|"
+    r"^[^.]{0,60}:\s*(?:la herencia|l['’]héritage|the legacy)\b",
+    re.I,
+)
+# Who speaks is a commentator: an opinion, even when it names an event.
+_COMMENT = re.compile(
+    r"\b(?:experts?|expertes?|analysts?|analystes?|analistas?|expert[oa]s?|esperti|economist\w*|économistes?|"
+    r"experten|analysten|эксперт\w*|экономист\w*|аналитик\w*|експерт\w*|аналітик\w*)\b|(?:ال)?خبير|محلل|"
+    r"专家|專家|分析师|分析師|经济师|經濟師|専門家|アナリスト|전문가|애널리스트",
+    re.I,
 )
 # The credit of a photo ends its caption, which describes a picture and not an event.
 _CAPTION = re.compile(
@@ -278,6 +306,41 @@ def trigger(text: str) -> tuple[str, str] | None:
         if match := pattern.search(folded):
             return category, text[match.start() : match.end()]
     return None
+
+
+# The word is there, the event is not: denied, feared, asked about, or only possible.
+_NOT_HAPPENED = re.compile(
+    r"\b(?:any|no (?:sign|evidence|indication)s? of(?: an?)?|risks? of(?: an?)?|threats? of(?: an?)?|fears? of|"
+    r"(?:possible|potential|future|new|alleged) (?=attacks?|strikes?)|prepar\w+ (?:for|to)|whether|"
+    r"aucune?|toute?|éventuel\w*|menaces? d[e'’]|craintes? d[e'’]|risques? d[e'’]|crain\w+ (?:une?|de)|"
+    r"inquiétude d[e'’]|(?:de )?nouvelles(?= attaques)|se préparer à|"
+    r"cualquier|ning[uú]n\w*|(?:indicios|riesgos?|amenazas?|posibles?|temor(?:es)?)(?: de)?(?: un[ao]?)?|"
+    r"qualsiasi|nessun\w*|(?:rischio|minaccia|timori) di|non (?:\w+ ){0,3}(?:un|uno|una)|"
+    r"kein\w*|möglich\w*|drohend\w*|żadn\w+|możliw\w+|"
+    r"(?:чи|ли|якщо|если|возможн\w+|можлив\w+|угроз\w+|загроз\w+|причетн\w+[^.]{0,12}до|причастн\w+[^.]{0,12}к|"
+    r"стоїть[^.]{0,20}за|стоит[^.]{0,20}за|будь-як\w+|люб\w+)|"
+    r"nguy cơ|chuẩn bị|bất kỳ)\s*(?:[\w'’-]+\s+){0,2}$|(?:أي|احتمال|خطر|مخاوف من|تهديد بشن|ادعاء [^.]{0,14}شن)\s*$",
+    re.I,
+)
+# A lasting trend or a comment, outside a headline: nothing dated happens.
+_TREND = re.compile(
+    r"ces derni(?:ères|ers) (?:semaines|mois|années)|se multiplient|de plus en plus|n[’'e]\w* plus |"
+    r"in recent (?:weeks|months|years)|no longer|increasingly|últim[oa]s (?:semanas|meses|años)|cada vez más|"
+    r"negli ultimi (?:mesi|anni)|in den letzten (?:Wochen|Monaten|Jahren)|все чаще|дедалі|"
+    r"بعد عام على|لم تعد|خلال السنوات|近年来|近年來|近年|最近几年|최근 몇 년",
+    re.I,
+)
+
+
+def happened(text: str, word: str, category: str, headline: bool = False) -> bool:
+    """Does the sentence say that it took place? Only for what strikes: an agreement that is
+    feared or a possible law is news in itself."""
+    if (not headline and _TREND.search(text)) or _COMMENT.search(text):
+        return False
+    if category not in ("political_violence", "accident", "cyber", "natural_disaster"):
+        return True
+    before = text[: max(0, text.find(word))][-60:]
+    return not _NOT_HAPPENED.search(before)
 
 
 def states_something(text: str, category: str, headline: bool = False) -> bool:
@@ -362,7 +425,9 @@ def extract(
             if hit is None:
                 continue
             headline = quote.strip() == title.strip()
-            if not states_something(quote, hit[0], headline):
+            if not states_something(quote, hit[0], headline) or not happened(
+                quote, hit[1], hit[0], headline
+            ):
                 continue
             entities = [s for s in _entities(sentence, chunk.chunk_id, spans) if s.label != "event"]
             if not entities and not detect_countries(quote):
