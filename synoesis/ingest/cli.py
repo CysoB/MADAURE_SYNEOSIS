@@ -12,6 +12,7 @@ from rich.console import Console
 from rich.table import Table
 
 from synoesis.core.config import get_settings
+from synoesis.core.heavy import heavy_command
 from synoesis.core.logging import setup_logging
 from synoesis.core.storage import MemoryObjectStore
 from synoesis.ingest.connectors.base import build_context
@@ -266,7 +267,11 @@ def reembed(batch_size: int = 64) -> None:
 
 
 @app.command()
-def reindex(language: str = typer.Option("", help="Only this language")) -> None:
+@heavy_command("reindex")
+def reindex(
+    language: str = typer.Option("", help="Only this language"),
+    pending: bool = typer.Option(False, help="Only what changed since the last projection"),
+) -> None:
     """Write every document again in the search index, in place and by batches: the search
     keeps answering meanwhile. For a change of the indexed fields, not of the vectors."""
     from sqlalchemy import select
@@ -276,6 +281,9 @@ def reindex(language: str = typer.Option("", help="Only this language")) -> None
     from synoesis.core.outbox import DOCUMENT_INDEXED, enqueue
     from synoesis.projections.weaviate_sync import drain_outbox
 
+    if pending:
+        console.print(f"{drain_outbox(get_settings())} change(s) written")
+        return
     with session_scope() as session:
         query = select(Document.id)
         if language:

@@ -26,6 +26,7 @@ from sqlalchemy import Select, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from synoesis.analysis.admiralty import grade_claims
+from synoesis.analysis.classifier import active_classifier, features
 from synoesis.core.config import Settings
 from synoesis.core.models import (
     Claim,
@@ -102,7 +103,7 @@ def step_done(session: Session, document: Document, step: str) -> bool:
 def read_by_rules(session: Session, document: Document) -> bool:
     """Claims taken by the extractive method: a priority document may still go to the model."""
     row = session.get(ProcessingStep, (document.id, "claims"))
-    return bool(row and (row.detail or {}).get("method") == METHOD)
+    return bool(row and str((row.detail or {}).get("method")).startswith("extractive-"))
 
 
 def refused_by_provider(detail: dict[str, Any] | None) -> bool:
@@ -386,7 +387,17 @@ class Enricher:
         """Claims quoted from the text, without any model. Needs the entities of the document."""
         rows = session.scalars(select(Mention).where(Mention.document_id == document.id))
         spans = [EntitySpan(str(m.chunk_id), m.text, m.label, m.start, m.end) for m in rows]
-        return extract(document.title, document.language, self.claim_chunks(document), spans)
+        classifier = active_classifier(session, self.s.embedder.model_name)
+
+        def judge(texts: list[str]) -> list[dict[str, float]]:
+            if classifier is None:
+                return [{} for _ in texts]
+            table = classifier.probabilities(features(texts, self.s.embedder))
+            return [dict(zip(classifier.classes, map(float, r), strict=True)) for r in table]
+
+        return extract(
+            document.title, document.language, self.claim_chunks(document), spans, judge=judge
+        )
 
     def enrich_claims(
         self,

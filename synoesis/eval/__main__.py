@@ -10,6 +10,7 @@ from rich.table import Table
 
 from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
+from synoesis.core.heavy import heavy_command
 
 app = typer.Typer(help="SYNOESIS evaluation bench", no_args_is_help=True)
 console = Console()
@@ -55,6 +56,7 @@ def _show(tag: str, reference: str) -> bool:
 
 
 @app.command()
+@heavy_command("bench")
 def run(
     suite: str = typer.Option("all", help="Suite name, or all"),
     tag: str = typer.Option(..., help="Version measured"),

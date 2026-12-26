@@ -8,6 +8,7 @@ import typer
 from rich.console import Console
 
 from synoesis.core.config import get_settings
+from synoesis.core.heavy import heavy_command
 from synoesis.doctor import doctor
 
 app = typer.Typer(help="SYNOESIS maintenance commands", no_args_is_help=True)
@@ -203,6 +204,7 @@ def rebuild_records_command() -> None:
 
 
 @app.command("relocate")
+@heavy_command("relocate")
 def relocate_command() -> None:
     """Find the country of the events that have none (coordinates, place, or text)."""
     from synoesis.core.db import session_scope
@@ -275,6 +277,7 @@ def classify_llm_command(limit: int = typer.Option(0, help="0 uses classify_max_
 
 
 @app.command("translate-missing")
+@heavy_command("translate")
 def translate_missing_command(
     minutes: float = typer.Option(20.0, help="Stop after this many minutes"),
 ) -> None:
@@ -348,6 +351,7 @@ def forecast_refresh_ucdp() -> None:
 
 
 @forecast_app.command("run")
+@heavy_command("forecast")
 def forecast_run() -> None:
     """Sync questions, backtest, issue today's forecasts and resolve due ones."""
     from synoesis.forecast.runner import run_cycle
@@ -358,6 +362,7 @@ def forecast_run() -> None:
 
 
 @forecast_app.command("monthly")
+@heavy_command("monthly forecast")
 def forecast_monthly(
     refresh: bool = typer.Option(False, help="Download the latest UCDP release first"),
     force: bool = typer.Option(False, help="Run the backtest again for the same release"),
@@ -383,6 +388,7 @@ def mcp_command() -> None:
 
 
 @app.command("weak-signals")
+@heavy_command("novelty")
 def weak_signals_command() -> None:
     """Weak signals, narratives and near-identical posts of the last days."""
     from synoesis.worker import watch_novelty

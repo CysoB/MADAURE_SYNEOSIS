@@ -10,6 +10,7 @@ from rich.table import Table
 from sqlalchemy import func, select
 
 from synoesis.core.config import get_settings
+from synoesis.core.heavy import heavy_command
 from synoesis.core.logging import setup_logging
 
 app = typer.Typer(help="R4/R5 enrichment: entities, claims, events, graph.", no_args_is_help=True)
@@ -36,6 +37,7 @@ def geonames(download: bool = True) -> None:
 
 
 @app.command()
+@heavy_command("enrich")
 def run(
     limit: Annotated[int, typer.Option(help="Documents per step")] = 200,
     claims: Annotated[bool, typer.Option(help="Also extract claims and build events")] = True,

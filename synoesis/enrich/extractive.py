@@ -8,8 +8,9 @@ the text of the claim is the sentence itself, its status is `reported_claim` and
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from synoesis.core.geo import detect_countries
 from synoesis.enrich.claims import (
@@ -20,7 +21,7 @@ from synoesis.enrich.claims import (
 )
 from synoesis.processing.mt import base
 
-METHOD = "extractive-v1"
+METHOD = "extractive-v2"
 PER_DOCUMENT = 3
 MIN_CHARS, MAX_CHARS = 25, 400
 
@@ -30,7 +31,7 @@ _LATIN: dict[str, str] = {
         r"séismes?|tremblements? de terre|inondation\w*|incendies?|ouragan\w*|cyclone\w*|sécheresse|éruption\w*|"
         r"crues?|glissements? de terrain|earthquake\w*|flood\w*|wildfires?|hurricane\w*|typhoon\w*|"
         r"drought\w*|eruption\w*|landslide\w*|storms?|erdbeben|überschwemmung\w*|terremoto\w*|inundaci\w+|"
-        r"alluvion\w*|trzęsieni\w+|powód\w*|động đất|lũ lụt|bão số|sạt lở"
+        r"alluvion\w*|trzęsieni\w+|powód[zź]\w*|powodzi\w*|động đất|lũ lụt|bão số|sạt lở"
     ),
     "political_violence": (
         r"attaqu\w+|attentat\w*|explosion\w*|frapp\w+ (?:aérienne|de drone)\w*|bombard\w+|tu(?:é|és|ée|ées)|"
@@ -95,7 +96,7 @@ _LATIN: dict[str, str] = {
 _ARABIC: dict[str, str] = {
     "natural_disaster": "زلزال|هزة ارضية|فيضان|السيول|سيول جارفة|اعصار|حرائق|حريق|جفاف|انزلاق ترب",
     "political_violence": (
-        "هجوم|هجمات|انفجار|تفجير|قصف|غارة|غارات|مقتل|قتلى|قتيل|اشتباك|مسلح|ارهاب|رهائن|اغتيال|استشهاد|شهداء|اختطاف|برصاص|بالرصاص"
+        "هجوم|هجمات|انفجار|تفجير|قصف|غارة|غارات|مقتل|قتلى|قتيل|اشتباك|مسلح|ارهاب|رهائن|اغتيال|استشهاد|(?<!ساحة ال)شهداء|اختطاف|برصاص|بالرصاص"
     ),
     "accident": "حادث(?!ة)|تصادم|غرق|تحطم|انهيار مبنى|انقلاب شاحن",
     "protest": "احتجاج|تظاهر|مظاهر|اضراب|اعتصام|وقفة احتجاجية",
@@ -140,7 +141,7 @@ _CYRILLIC: dict[str, str] = {
     "cyber": r"кибератак\w*|кібератак\w*|хакер\w*",
     "defense": r"ракет\w*|беспилотник\w*|безпілотник\w*|дрон\w*|войск\w*|військ\w*|минобороны|міноборони|учени[ея]\w*|всу|зсу",
     "diplomacy": r"переговор\w*|встреч\w*|зустріч\w*|саммит\w*|саміт\w*|санкци\w*|санкці\w*|перемири\w*|перемир\w*|мид|посол\w*",
-    "justice": r"суд\w*|арест\w*|арешт\w*|задержа\w*|затрима\w*|приговор\w*|вирок\w*|уголовн\w*",
+    "justice": r"суд(?:а|у|ы|ом|е|і|ов\w*|ять|или|ья|ьи|дя|ді)?|арест\w*|арешт\w*|задержа\w*|затрима\w*|приговор\w*|вирок\w*|уголовн\w*",
     "domestic_politics": r"выбор\w*|вибор\w*|госдум\w*|верховн\w* рад\w*|указ\w*|отставк\w*|відставк\w*",
     "energy": r"нефт\w*|нафт\w*|газопровод\w*|аэс|аес|электроэнерг\w*|електроенерг\w*",
     "economy": r"инфляци\w*|інфляці\w*|экспорт\w*|експорт\w*|бюджет\w*|центробанк\w*|нбу|тариф\w*",
@@ -182,6 +183,9 @@ _FIRST = {
 # Everyday words of these subjects also appear in sentences where nothing happens.
 _WEAK = {"economy", "energy", "health", "defense"}
 _FIGURE = re.compile(r"(?<!\d)(?!(?:19|20)\d\d(?!\d))\d+")
+_YEAR = re.compile(r"(?<!\d)(1\d{3}|20\d\d)(?!\d)")
+SURE, UNLIKELY = 0.5, 0.15  # set on the labelled sentences of the `extractive` suite
+Judge = Callable[[list[str]], Sequence[Mapping[str, float]]]
 _ARABIC_SCRIPT = re.compile(r"[\u0600-\u06ff]")
 _CJK_SCRIPT = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 _CYRILLIC_SCRIPT = re.compile(r"[\u0400-\u04ff]")
@@ -254,16 +258,21 @@ def sentences(text: str) -> list[SentenceSpan]:
     return out
 
 
+def _script(text: str) -> str:
+    if _CJK_SCRIPT.search(text):
+        return "cjk"
+    if _ARABIC_SCRIPT.search(text):
+        return "arabic"
+    return "cyrillic" if _CYRILLIC_SCRIPT.search(text) else "latin"
+
+
+def _first(text: str) -> list[tuple[str, re.Pattern[str]]]:
+    return _FIRST[_script(text)]
+
+
 def trigger(text: str) -> tuple[str, str] | None:
     """(category, word) of the first category, in order of precedence, with a trigger."""
-    if _CJK_SCRIPT.search(text):
-        script = "cjk"
-    elif _ARABIC_SCRIPT.search(text):
-        script = "arabic"
-    elif _CYRILLIC_SCRIPT.search(text):
-        script = "cyrillic"
-    else:
-        script = "latin"
+    script = _script(text)
     folded = text.translate(_FOLD) if script == "arabic" else text
     for category, pattern in [*_FIRST[script], *_BY_SCRIPT[script]]:
         if match := pattern.search(folded):
@@ -277,6 +286,22 @@ def states_something(text: str, category: str, headline: bool = False) -> bool:
     if _CAPTION.search(text):
         return False
     return category not in _WEAK or headline or bool(_FIGURE.search(text) or attribution(text))
+
+
+def settle(
+    text: str, category: str, probabilities: Mapping[str, float], headline: bool = False
+) -> str | None:
+    """Category kept after the local classifier has read the sentence, None when nothing seems
+    to happen. One word is a weak clue: the classifier corrects it when it is sure, and the
+    sentence is left out when it sees neither that subject nor another one clearly."""
+    if not headline and any(int(y) < date.today().year - 1 for y in _YEAR.findall(text)):
+        return None  # a reminder of the past, not an event of the day
+    if not probabilities or any(p.search(text.translate(_FOLD)) for _, p in _first(text)):
+        return category
+    best = max(probabilities, key=lambda k: probabilities[k])
+    if probabilities[best] >= SURE:
+        return None if best == "other" else best
+    return category if probabilities.get(category, 0.0) >= UNLIKELY else None
 
 
 def attribution(text: str) -> tuple[str, str] | None:
@@ -317,6 +342,7 @@ def extract(
     chunks: Sequence[ChunkInput],
     spans: Sequence[EntitySpan],
     limit: int = PER_DOCUMENT,
+    judge: Judge | None = None,
 ) -> ExtractionResult:
     """Up to `limit` claims: the headline first, then the sentences with the most entities."""
     cjk = base(language) in ("zh", "zh-hant", "ja", "ko")
@@ -359,7 +385,18 @@ def extract(
             )
             score = 3 * headline + min(len(entities), 4) + 0.5 * bool(said) - order * 0.1
             found.append((score, order, ValidClaim(claim, None, None)))
-    best = sorted(found, key=lambda f: -f[0])[:limit]
+    # The classifier reads a few candidates only, best first.
+    best = sorted(found, key=lambda f: -f[0])[: 2 * limit if judge else limit]
+    if judge and best:
+        kept = []
+        for row, read in zip(best, judge([c.claim.quote for _, _, c in best]), strict=True):
+            claim = row[2].claim
+            headline = claim.quote.strip() == title.strip()
+            settled = settle(claim.quote, claim.category, read, headline)
+            if settled:
+                claim.category = settled  # type: ignore[assignment]
+                kept.append(row)
+        best = kept[:limit]
     return ExtractionResult(
         [claim for _, _, claim in sorted(best, key=lambda f: f[1])], [], cached=False, model=METHOD
     )

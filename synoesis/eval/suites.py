@@ -441,7 +441,8 @@ def run_contradictions(settings: Settings) -> SuiteResult:
         )
         hit = found_rule is not None
         by_rules += hit
-        if not hit and la == lb and similarity >= NLI_SIMILARITY:
+        use_nli = settings.contradiction_nli_enabled and la == lb
+        if not hit and use_nli and similarity >= NLI_SIMILARITY:
             limits = settings.contradiction_thresholds
             needed = max(limits.get(x, settings.contradiction_threshold) for x in (la, lb))
             hit = contradiction_score(nli, a, b) >= needed
@@ -465,20 +466,32 @@ def run_contradictions(settings: Settings) -> SuiteResult:
             **labels(items, right),
         },
         len(items),
-        "rules-v1 + " + settings.nli_model,
+        "rules-v1" + f" + {settings.nli_model}" * settings.contradiction_nli_enabled,
     )
 
 
 def run_extractive(settings: Settings) -> SuiteResult:
     """Share of the claims taken by rules that are an event, with the right category. The
     rules are run again on each sentence: a claim they no longer take is not counted."""
-    from synoesis.enrich.extractive import METHOD, states_something, trigger
+    from synoesis.analysis.classifier import active_classifier, features
+    from synoesis.core.db import session_scope
+    from synoesis.enrich.extractive import METHOD, settle, states_something, trigger
+    from synoesis.processing.embeddings import embedder_from_settings
 
     items = load_items("extractive", ExtractiveItem)
     kept = {i.id: (trigger(i.text) or ("", ""))[0] for i in items}
     kept = {
         i.id: kept[i.id] if states_something(i.text, kept[i.id], i.headline) else "" for i in items
     }
+    embedder = embedder_from_settings(settings)
+    with session_scope(readonly=True) as session:
+        classifier = active_classifier(session, embedder.model_name)
+    if classifier is not None:
+        table = classifier.probabilities(features([i.text for i in items], embedder))
+        for item, row in zip(items, table, strict=True):
+            read = dict(zip(classifier.classes, map(float, row), strict=True))
+            if kept[item.id]:
+                kept[item.id] = settle(item.text, kept[item.id], read, item.headline) or ""
     taken = [i for i in items if kept[i.id]]
     good = {
         i.id: float(i.verdict != "not_an_event" and kept[i.id] == (i.gold or i.category))

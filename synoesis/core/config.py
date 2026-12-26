@@ -146,6 +146,9 @@ class Settings(BaseSettings):
     # Stricter where the model is weaker (nli_pairs suite): a language absent uses the default.
     contradiction_thresholds: dict[str, float] = {"ar": 0.9, "zh": 0.9, "ko": 0.9}
     contradiction_threshold: float = 0.8
+    # Experimental: contradictions of meaning found by the NLI model. Off by default, its
+    # precision on real articles is not established (D82). Rules stay on.
+    contradiction_nli_enabled: bool = False
     wikidata_enabled: bool = True
     wikidata_min_interval_s: float = 1.0
     wikidata_max_requests_per_run: int = 600

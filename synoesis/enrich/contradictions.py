@@ -87,7 +87,11 @@ def detect(
             similarity,
         )
         detector, score = DETECTOR, 1.0
-        comparable = similarity >= NLI_SIMILARITY and languages[0] == languages[1]
+        comparable = (
+            settings.contradiction_nli_enabled
+            and similarity >= NLI_SIMILARITY
+            and languages[0] == languages[1]
+        )
         if dispute is None and nli and comparable and nli_calls < MAX_NLI_PAIRS:
             nli_calls += 1
             detector, score = NLI, contradiction_score(nli, left, right)

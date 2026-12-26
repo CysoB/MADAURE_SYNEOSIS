@@ -17,6 +17,7 @@ from synoesis.alerts.runner import send_digest
 from synoesis.analysis.admiralty import recompute as recompute_ratings
 from synoesis.core.config import Settings, get_settings
 from synoesis.core.db import session_scope
+from synoesis.core.heavy import heavy_task
 from synoesis.core.jobs import get_redis, pop_job, set_status
 from synoesis.core.logging import setup_logging
 from synoesis.core.models import Source
@@ -114,7 +115,7 @@ def heavy(name: str, job: Callable[[], object]) -> Callable[[], None]:
     """One heavy job at a time. A job that finds the place taken waits for its turn."""
 
     def run() -> None:
-        with _heavy:
+        with _heavy, heavy_task(name):
             log.info("%s: %s", name, job())
 
     return run

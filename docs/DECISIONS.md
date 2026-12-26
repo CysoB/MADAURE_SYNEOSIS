@@ -410,11 +410,14 @@ Format : **contexte** / **choix** / **conséquence**.
 ## D82 — Contradictions : le modèle NLI ne juge plus que des phrases presque identiques
 - Contexte : le 25/12/2026, le NLI avait signalé 68 contradictions « de sens » sur des articles réels. Relues, aucune n'en était une : deux articles sur le même événement disent souvent des choses différentes sans se contredire. Le banc, fait de phrases courtes et symétriques, ne le montrait pas.
 - Choix : similarité d'au moins 0,92 (les fausses alertes montaient à 0,91), lecture dans les deux sens et note la plus basse, traduction fiable obligatoire entre deux langues. Les 68 lignes ont été retirées (copie dans `var/nli_contradictions_removed.jsonl`), les compteurs recalculés.
+- Mesure : avec cette règle, aucune des 68 paires relues n'est plus signalée ; la précision de 70 % demandée n'est donc pas démontrée. L'option est désactivée par défaut (`CONTRADICTION_NLI_ENABLED=false`, expérimentale).
 - Conséquence : les écarts de nombre, de date, de lieu, de rôle et de négation restent trouvés par les règles. Une opposition de sens dite avec des mots très différents n'est plus détectée.
 
-## D83 — Précision de l'extraction par règles : jeu neuf, puis jeu figé
+## D83 — Précision de l'extraction par règles : deux jeux neufs
 - Contexte : les règles avaient été réglées sur leur propre échantillon (81 %).
-- Choix : 87 phrases neuves, en quatorze langues, étiquetées sans que les règles les aient vues : 52 correctes (60 %), 77 sont bien des événements (89 %). C'est le chiffre à retenir. Deux défauts généraux ont ensuite été corrigés (explosion dans une mine ou une usine, attaque informatique) ; le jeu est figé depuis, et son score est donc légèrement flatté.
+- Choix : 87 phrases neuves, en quatorze langues, étiquetées sans que les règles les aient vues : 52 correctes (60 %), 77 sont bien des événements (89 %). C'est le chiffre à retenir. Ces phrases sont ensuite devenues le jeu de réglage.
+- Causes : 25 mauvaises catégories sur 35 erreurs (le premier mot trouvé décidait seul), des mots ambigus, des rappels historiques. Corrections (`extractive-v2`) : le classifieur local tranche quand il est sûr et écarte la phrase quand il ne voit pas le sujet ; mots ambigus précisés ; une phrase datée d'il y a plus d'un an n'est pas un événement du jour.
+- Mesure : 80 nouvelles phrases jamais vues, 61 correctes (76 %), 70 sont des événements (88 %). Ce jeu est figé.
 - Conséquence : la catégorie d'une affirmation extraite par règles reste à prendre avec prudence ; le modèle relit les documents prioritaires.
 
 ## D84 — File du modèle : documents prioritaires seulement
@@ -423,3 +426,8 @@ Format : **contexte** / **choix** / **conséquence**.
 ## D85 — Bluesky : lecture au fil de l'eau
 - Contexte : une heure de Bluesky représente environ 270 000 messages, rejoués en 40 secondes ; la connexion tombait quand la machine répondait trop tard.
 - Choix : chaque message est filtré à l'arrivée, rien n'est gardé en mémoire ; la reprise part de la dernière collecte, deux heures au plus ; une coupure garde ce qui a été reçu.
+
+## D86 — Incident Docker du 25/12/2026 et tâches lourdes
+- Contexte : vers 18 h 30, le moteur Docker a cessé de répondre ; une traduction est restée bloquée sur la base pendant près de sept heures. Le journal du noyau montre des processus Celery tués dans des conteneurs arrivés à leur propre limite ; Synoesis n'utilise pas Celery. Cause probable, non prouvée : mémoire saturée par l'addition des conteneurs, des modèles lancés sur Windows et de plusieurs programmes simultanés.
+- Choix : un verrou de fichier commun au worker, à la ligne de commande et aux benchs (`core/heavy.py`) : une seule tâche lourde sur la machine, les autres attendent. Le système libère le verrou si un programme meurt. Le pic de mémoire de chaque tâche est noté dans `var/heavy.jsonl`. Le modèle de traduction est déchargé après chaque lot. Limites des conteneurs abaissées : Postgres 768 Mo, Weaviate 768, MinIO 384, Redis 128, front 384.
+- Conséquence : une tâche peut attendre longtemps son tour. L'API charge ses propres modèles à la première recherche et n'est pas soumise au verrou.

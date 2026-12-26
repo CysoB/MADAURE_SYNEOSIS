@@ -296,6 +296,7 @@ def translate_handler(
                     # The search index carries the translation beside the original.
                     enqueue(session, "document", str(doc_id), DOCUMENT_INDEXED)
                     finished.append(task.id)
+        service.close()  # the translation model never stays in memory between two batches
         return finished
 
     return handle
