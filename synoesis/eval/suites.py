@@ -407,6 +407,7 @@ def run_contradictions(settings: Settings) -> SuiteResult:
     """Rules, then NLI, as in production; pairs in two languages are translated first."""
     from synoesis.analysis.disputes import Statement, compare
     from synoesis.core.db import session_scope
+    from synoesis.enrich.contradictions import NLI_SIMILARITY
     from synoesis.enrich.nli import TransformersNli, contradiction_score
     from synoesis.processing.embeddings import embedder_from_settings
     from synoesis.processing.translation import TranslationService
@@ -440,7 +441,7 @@ def run_contradictions(settings: Settings) -> SuiteResult:
         )
         hit = found_rule is not None
         by_rules += hit
-        if not hit:
+        if not hit and la == lb and similarity >= NLI_SIMILARITY:
             limits = settings.contradiction_thresholds
             needed = max(limits.get(x, settings.contradiction_threshold) for x in (la, lb))
             hit = contradiction_score(nli, a, b) >= needed

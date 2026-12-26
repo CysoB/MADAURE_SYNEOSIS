@@ -406,3 +406,20 @@ Format : **contexte** / **choix** / **conséquence**.
 - Contexte : les textes chinois, japonais et coréens manquaient dans les PDF (D59).
 - Choix : Noto Sans SC et KR (licence OFL), réduites aux caractères courants, 8 Mo à elles deux. Elles ne sont chargées que si le document en a besoin.
 - Conséquence : un caractère chinois très rare est signalé par […].
+
+## D82 — Contradictions : le modèle NLI ne juge plus que des phrases presque identiques
+- Contexte : le 25/12/2026, le NLI avait signalé 68 contradictions « de sens » sur des articles réels. Relues, aucune n'en était une : deux articles sur le même événement disent souvent des choses différentes sans se contredire. Le banc, fait de phrases courtes et symétriques, ne le montrait pas.
+- Choix : similarité d'au moins 0,92 (les fausses alertes montaient à 0,91), lecture dans les deux sens et note la plus basse, traduction fiable obligatoire entre deux langues. Les 68 lignes ont été retirées (copie dans `var/nli_contradictions_removed.jsonl`), les compteurs recalculés.
+- Conséquence : les écarts de nombre, de date, de lieu, de rôle et de négation restent trouvés par les règles. Une opposition de sens dite avec des mots très différents n'est plus détectée.
+
+## D83 — Précision de l'extraction par règles : jeu neuf, puis jeu figé
+- Contexte : les règles avaient été réglées sur leur propre échantillon (81 %).
+- Choix : 87 phrases neuves, en quatorze langues, étiquetées sans que les règles les aient vues : 52 correctes (60 %), 77 sont bien des événements (89 %). C'est le chiffre à retenir. Deux défauts généraux ont ensuite été corrigés (explosion dans une mine ou une usine, attaque informatique) ; le jeu est figé depuis, et son score est donc légèrement flatté.
+- Conséquence : la catégorie d'une affirmation extraite par règles reste à prendre avec prudence ; le modèle relit les documents prioritaires.
+
+## D84 — File du modèle : documents prioritaires seulement
+- Choix : les 1 462 tâches d'arriéré déjà lues par les règles sont closes. L'étape des entités prend au plus la moitié du temps d'une passe : sur une machine lente, elle privait les règles de leur tour.
+
+## D85 — Bluesky : lecture au fil de l'eau
+- Contexte : une heure de Bluesky représente environ 270 000 messages, rejoués en 40 secondes ; la connexion tombait quand la machine répondait trop tard.
+- Choix : chaque message est filtré à l'arrivée, rien n'est gardé en mémoire ; la reprise part de la dernière collecte, deux heures au plus ; une coupure garde ce qui a été reçu.

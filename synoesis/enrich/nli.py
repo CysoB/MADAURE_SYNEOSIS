@@ -50,4 +50,5 @@ class TransformersNli:
 
 
 def contradiction_score(model: NliModel, a: str, b: str) -> float:
-    return max(model.contradiction(a, b), model.contradiction(b, a))
+    """The lower of both readings: two sentences that contradict each other do so both ways."""
+    return min(model.contradiction(a, b), model.contradiction(b, a))

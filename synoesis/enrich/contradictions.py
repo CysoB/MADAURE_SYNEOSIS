@@ -1,6 +1,6 @@
 """Disagreements between the claims of one event: rules first, then the NLI model on what the
-rules left undecided. Claims in two languages are read in English when both translations are
-reliable, else as they are."""
+rules left undecided, between two near-identical sentences. Claims in two languages are read in
+English when both translations are reliable; else the rules read them as they are."""
 
 from __future__ import annotations
 
@@ -22,7 +22,9 @@ from synoesis.processing.translation import lookup
 
 MAX_PAIRS = 12
 MAX_NLI_PAIRS = 3
-NLI_SIMILARITY = 0.55
+# On 68 real pairs flagged at a lower similarity (25/12/2026), none was a contradiction: two
+# claims of one event often say different things. The model only judges near-identical sentences.
+NLI_SIMILARITY = 0.92
 NLI = "nli"
 
 
@@ -85,7 +87,8 @@ def detect(
             similarity,
         )
         detector, score = DETECTOR, 1.0
-        if dispute is None and nli and similarity >= NLI_SIMILARITY and nli_calls < MAX_NLI_PAIRS:
+        comparable = similarity >= NLI_SIMILARITY and languages[0] == languages[1]
+        if dispute is None and nli and comparable and nli_calls < MAX_NLI_PAIRS:
             nli_calls += 1
             detector, score = NLI, contradiction_score(nli, left, right)
             limits = settings.contradiction_thresholds
