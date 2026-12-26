@@ -9,6 +9,7 @@ import logging
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -60,7 +61,32 @@ K = 8
 
 
 def run_routing(settings: Settings) -> SuiteResult:
-    items = load_items("routing", RoutingItem)
+    """The old test questions were used for tuning up to v0.6 (« contaminé »): they are now read
+    with the development ones. `blind` was written before the classifier and never tuned on."""
+    items = [
+        item
+        for name in ("routing", "routing_fresh", "routing_blind")
+        for item in load_items(name, RoutingItem)
+    ]
+    result = measure_routing(items)
+    result.metrics["by_set"] = {
+        name: measure_routing(part).metrics["tier_accuracy"]
+        for name in ("dev", "test", "fresh", "blind")
+        if (part := [i for i in items if (i.split or "dev") == name])
+    }
+    return result
+
+
+ROUTING_V2 = Path("eval/routing/test_v2.jsonl")
+
+
+def run_routing_v2(settings: Settings) -> SuiteResult:
+    """Written by the user. Read at the final control only, never while tuning."""
+    lines = ROUTING_V2.read_text(encoding="utf-8").splitlines()
+    return measure_routing([RoutingItem.model_validate_json(x) for x in lines if x.strip()])
+
+
+def measure_routing(items: list[RoutingItem]) -> SuiteResult:
     checks: dict[str, dict[str, bool]] = {}
     errors = []
     for item in items:
@@ -513,6 +539,7 @@ def run_extractive(settings: Settings) -> SuiteResult:
 
 RUNNERS: dict[str, Callable[[Settings], SuiteResult]] = {
     "routing": run_routing,
+    **({"routing_v2": run_routing_v2} if ROUTING_V2.exists() else {}),
     "retrieval": run_retrieval,
     "nli_pairs": run_nli,
     "events": run_events,

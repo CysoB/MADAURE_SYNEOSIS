@@ -21,7 +21,7 @@ from synoesis.agents.schemas import Intent, Tier
 from synoesis.agents.t2.investigation import InvestigationDeps, Investigator, QuotaPause
 from synoesis.agents.t2.plan import PlanLimits
 from synoesis.agents.t2.toolbox import DbToolbox, entity_resolver
-from synoesis.agents.verification import Verifier, llm_judge
+from synoesis.agents.verification import Verifier, llm_group_judge
 from synoesis.api.audit import record
 from synoesis.api.deps import build_verifier, get_qa_service, source_reliability
 from synoesis.core.config import Settings, get_settings
@@ -52,7 +52,7 @@ def build_deps(settings: Settings, prospective: bool) -> InvestigationDeps:
     tier: ModelTier = "large" if settings.verifier_model_tier == "heavy" else "light"
 
     def verifier(budget: Budget) -> Verifier:
-        return build_verifier(settings, llm_judge(provider, tier, budget))
+        return build_verifier(settings, None, llm_group_judge(provider, tier, budget))
 
     return InvestigationDeps(
         provider=provider,

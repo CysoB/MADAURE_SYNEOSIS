@@ -97,6 +97,8 @@ SE|60.13|18.64|sweden,suède
 CH|46.82|8.23|switzerland,suisse,スイス
 SY|34.80|38.99|syria,syrie,シリア
 TW|23.70|120.96|taiwan,taïwan,台湾
+HK|22.32|114.17|hong kong,hong-kong,hongkong,香港
+MO|22.20|113.54|macau,macao,澳門,澳门,マカオ
 TH|15.87|100.99|thailand,thaïlande,タイ
 TN|33.89|9.54|tunisia,tunisie,チュニジア
 TR|38.96|35.24|turkey,türkiye,turquie,トルコ
@@ -283,6 +285,7 @@ _ADJECTIVES = {
     )
 }
 # "US strikes Iran": in capitals only, and not inside a title written all in capitals.
+_HONG_KONG = re.compile(r"\bHong[ -]?Kong\w*", re.I)  # "Kong" is the Congo in Danish or Polish
 _US = re.compile(r"\b(?:US|USA)\b")
 # "Mali" is also "financial" or "my money": it only counts after a word that introduces a place.
 _MALI = _fold("مالي")
@@ -380,9 +383,76 @@ def detect_countries(text: str, limit: int = 5) -> list[str]:
         for match in pattern.finditer(folded):
             iso2 = _place(match.group(0))
             counts[iso2] = counts.get(iso2, 0) + 1
-    for iso2, n in countries_in(text).items():  # the same mention may be read by both
+    for iso2, n in countries_in(
+        _HONG_KONG.sub(" ", text)
+    ).items():  # the same mention may be read by both
         counts[iso2] = max(counts.get(iso2, 0), n)
     return sorted(counts, key=lambda k: -counts[k])[:limit]
+
+
+@lru_cache(maxsize=1)
+def _question_words() -> tuple[re.Pattern[str], dict[str, str], list[tuple[str, str]], set[str]]:
+    """Nationalities and big cities. Read in questions only: in an article, « une entreprise
+    française » does not say where the event took place."""
+    exact: dict[str, str] = {}
+    stems: list[tuple[str, str]] = []
+    places: set[str] = set()
+    for name in ("demonyms.txt", "cities_questions.txt"):
+        for line in Path(__file__).with_name(name).read_text(encoding="utf-8").splitlines():
+            if not line or line.startswith("#"):
+                continue
+            iso2, words = line.split("|")
+            for word in filter(None, words.split(",")):
+                if word.endswith("*") or "[" in word:
+                    stems.append((word.removesuffix("*"), iso2))
+                else:
+                    exact[word] = iso2
+                    if name.startswith("cities"):
+                        places.add(word)
+    names = "|".join(re.escape(w) for w in sorted(exact, key=len, reverse=True))
+    return re.compile(rf"(?<![\w-])(?:{names})(?![\w-])"), exact, stems, places
+
+
+@lru_cache(maxsize=1)
+def _stems() -> re.Pattern[str]:
+    stems = sorted(_question_words()[2], key=lambda s: -len(s[0]))
+    groups = "|".join(f"(?P<{iso2}_{i}>{stem})" for i, (stem, iso2) in enumerate(stems))
+    endings = "(?:n?e?s?|ne|nes|er|en|em|es|a|as|o|os|h|he|hen)"
+    return re.compile(rf"(?<![\w-])(?:{groups}){endings}(?![\w-])")
+
+
+# « in French », « en russe », « auf Deutsch »: a language, not a country.
+_LANGUAGE_BEFORE = re.compile(r"\b(?:en|in|auf|langue|language|idioma)\s+$")
+
+
+def question_countries(text: str, limit: int = 5) -> list[str]:
+    """Countries a question is about: names, nationalities and big cities, in order of
+    frequency, then of appearance."""
+    folded = _fold(text)
+    exact, table, _, places = _question_words()
+    taken: list[tuple[int, int, str]] = []
+    for pattern in (exact, _stems()):
+        for match in pattern.finditer(folded):
+            if match.group(0) not in places and _LANGUAGE_BEFORE.search(folded[: match.start()]):
+                continue
+            if any(match.start() < end and start < match.end() for start, end, _ in taken):
+                continue
+            iso2 = table.get(match.group(0)) or (match.lastgroup or "").split("_")[0]
+            taken.append((match.start(), match.end(), iso2))
+    # « Hong Kong » must not be read again as « Kong ». Folding may change the length of a text
+    # (never for Latin letters written in one character): it is then read whole.
+    aligned = len(folded) == len(text)
+    plain = detect_countries(_masked(text, taken) if aligned else text)
+    counts = dict.fromkeys(plain, 1)
+    for _, _, iso2 in sorted(taken):
+        counts[iso2] = counts.get(iso2, 0) + 1
+    return sorted(counts, key=lambda k: -counts[k])[:limit]
+
+
+def _masked(text: str, spans: list[tuple[int, int, str]]) -> str:
+    for start, end, _ in spans:
+        text = text[:start] + " " * (end - start) + text[end:]
+    return text
 
 
 def country_from_name(name: str | None) -> str | None:

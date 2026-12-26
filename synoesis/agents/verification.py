@@ -10,6 +10,7 @@ promote. `verified_fact` needs at least two independent origins and no open cont
 from __future__ import annotations
 
 import html
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -71,6 +72,7 @@ class Verification:
 
 
 Judge = Callable[[T2Claim, list[Evidence]], JudgeOutput]
+GroupJudge = Callable[[list[tuple[T2Claim, list[Evidence]]]], list[JudgeOutput]]
 
 
 def llm_judge(provider: LLMProvider, tier: ModelTier, budget: Budget) -> Judge:
@@ -89,6 +91,77 @@ def llm_judge(provider: LLMProvider, tier: ModelTier, budget: Budget) -> Judge:
     return judge
 
 
+class GroupVerdict(JudgeOutput):
+    id: str
+
+
+class GroupOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    verdicts: list[GroupVerdict]
+
+
+GROUP_SYSTEM = (
+    JUDGE_SYSTEM.split("Output a JSON")[0].replace("the CLAIM.", "each CLAIM.")
+    + """Judge each claim alone, against the evidence it cites and nothing else.
+Output a JSON object with exactly the key verdicts: a list with, for every claim, its id, its
+verdict and a reason of at most 15 words."""
+)
+GROUP_SIZE = 8
+
+
+def llm_group_judge(provider: LLMProvider, tier: ModelTier, budget: Budget) -> GroupJudge:
+    """All the doubtful claims in one call: an evidence cited twice is sent once."""
+
+    def judge(cases: list[tuple[T2Claim, list[Evidence]]]) -> list[JudgeOutput]:
+        out: list[JudgeOutput] = []
+        for start in range(0, len(cases), GROUP_SIZE):
+            part = cases[start : start + GROUP_SIZE]
+            nonce = new_nonce()
+            shown: dict[str, tuple[str, Evidence]] = {}
+            for _, cited in part:
+                for e in cited:
+                    shown.setdefault(e.id, (f"E{len(shown) + 1}", e))
+            body = "\n".join(
+                f'<evidence id="{name}">'
+                f"{html.escape(e.text.replace(nonce, '')[:1200], quote=False)}</evidence>"
+                for name, e in shown.values()
+            )
+            claims = "\n".join(
+                f"C{i} (cites {', '.join(shown[e.id][0] for e in cited)}): "
+                f"{html.escape(claim.text, quote=False)}"
+                for i, (claim, cited) in enumerate(part, 1)
+            )
+            answer = provider.generate(
+                GROUP_SYSTEM.format(nonce=nonce),
+                f"<data-{nonce}>\nCLAIMS\n{claims}\n\nEVIDENCE\n{body}\n</data-{nonce}>",
+                GroupOutput, tier, budget, "t2.verifier",
+            ).output  # fmt: skip
+            found = {v.id.strip(): v for v in answer.verdicts}
+            silent = JudgeOutput(verdict="weak", reason="no verdict returned")
+            out += [found.get(f"C{i}", silent) for i in range(1, len(part) + 1)]
+        return out
+
+    return judge
+
+
+_SENTENCE = re.compile(r"(?<=[.!?؟。！？])\s*(?=\S)|\n+")
+WINDOW_FROM = 300
+
+
+def readings(cited: list[Evidence]) -> list[str]:
+    """What the entailment model reads: each passage, then its sentences two by two, since the
+    model misses a fact stated far down a long passage; then the cited passages together, for a
+    claim that sums up several of them."""
+    out = [e.text for e in cited]
+    for e in cited:
+        if len(e.text) > WINDOW_FROM:
+            parts = [p for p in _SENTENCE.split(e.text) if p and len(p) > 15]
+            out += [" ".join(parts[i : i + 2]) for i in range(max(1, len(parts) - 1))]
+    if len(cited) > 1:
+        out.append(" ".join(e.text for e in cited)[:1000])
+    return list(dict.fromkeys(out))[:24]
+
+
 class Verifier:
     def __init__(
         self,
@@ -98,7 +171,10 @@ class Verifier:
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         thresholds: dict[str, tuple[float, float]] | None = None,
         split: bool = True,
+        group_judge: GroupJudge | None = None,
     ) -> None:
+        self.group_judge = group_judge
+        self._scores: dict[tuple[str, str], dict[str, float]] = {}
         self.nli = nli
         self.judge = judge
         self.low, self.high = doubt_band
@@ -131,11 +207,11 @@ class Verifier:
     def _support_part(self, claim: T2Claim, cited: list[Evidence]) -> tuple[Verdict, str]:
         if self.nli is None:
             return self._ask_judge(claim, cited, "no NLI model")
-        entail, contra = 0.0, 0.0
-        for e in cited:
-            scores = self.nli.scores(e.text, claim.text)
-            entail = max(entail, scores.get("entailment", 0.0))
-            contra = max(contra, scores.get("contradiction", 0.0))
+        texts = readings(cited)
+        read = self._read(texts, claim.text)
+        entail = max(s.get("entailment", 0.0) for s in read)
+        # A sentence alone may seem to contradict what the whole passage explains.
+        contra = max(s.get("contradiction", 0.0) for s in read[: len({e.text for e in cited})])
         entailed_at, contradicted_at = self._limits(claim.text)
         if entail >= entailed_at:
             return "supported", f"NLI entailment {entail:.2f}"
@@ -148,6 +224,18 @@ class Verifier:
                 return self._ask_judge(claim, cited, f"structured evidence, NLI {entail:.2f}")
             return "unsupported", f"NLI entailment {entail:.2f}"
         return self._ask_judge(claim, cited, f"NLI uncertain ({entail:.2f})")
+
+    def _read(self, premises: list[str], claim: str) -> list[dict[str, float]]:
+        assert self.nli is not None
+        missing = [p for p in premises if (p, claim) not in self._scores]
+        many = getattr(self.nli, "scores_many", None)
+        found = (
+            many([(p, claim) for p in missing])
+            if many and missing
+            else [self.nli.scores(p, claim) for p in missing]
+        )
+        self._scores.update(zip(((p, claim) for p in missing), found, strict=True))
+        return [self._scores[(p, claim)] for p in premises]
 
     def _ask_judge(self, claim: T2Claim, cited: list[Evidence], why: str) -> tuple[Verdict, str]:
         if self.judge is None:
@@ -195,7 +283,33 @@ class Verifier:
         )
         return ClaimCheck(checked, verdict, origins, reasons)
 
+    def _judge_together(self, claims: list[T2Claim], evidence: dict[str, Evidence]) -> None:
+        """A first reading lists what the entailment model leaves open; one call settles it."""
+        cases: dict[tuple[str, tuple[str, ...]], tuple[T2Claim, list[Evidence]]] = {}
+
+        def key(claim: T2Claim, cited: list[Evidence]) -> tuple[str, tuple[str, ...]]:
+            return claim.text, tuple(e.id for e in cited)
+
+        def note(claim: T2Claim, cited: list[Evidence]) -> JudgeOutput:
+            cases[key(claim, cited)] = (claim, cited)
+            return JudgeOutput(verdict="weak", reason="")
+
+        self.judge = note
+        for claim in claims:
+            self.check(claim, evidence)
+        assert self.group_judge is not None
+        try:
+            answers = self.group_judge(list(cases.values())) if cases else []
+        except Exception as exc:  # budget or provider failure: stay cautious
+            why = f"judge failed ({type(exc).__name__})"
+            answers = [JudgeOutput(verdict="weak", reason=why) for _ in cases]
+        settled = dict(zip(cases, answers, strict=True))
+        silent = JudgeOutput(verdict="weak", reason="not judged")
+        self.judge = lambda claim, cited: settled.get(key(claim, cited), silent)
+
     def verify(self, claims: list[T2Claim], evidence: dict[str, Evidence]) -> Verification:
+        if self.group_judge is not None:
+            self._judge_together(claims, evidence)
         checks = [self.check(c, evidence) for c in claims]
         kept = [c.claim for c in checks if c.verdict != "unsupported"]
         removed = [c.claim for c in checks if c.verdict == "unsupported"]

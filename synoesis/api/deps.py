@@ -13,7 +13,7 @@ from synoesis.agents.graph import QAService
 from synoesis.agents.rating import rate_answer
 from synoesis.agents.schemas import QAResponse
 from synoesis.agents.t1_research import ResearchAgent
-from synoesis.agents.verification import Judge, Verifier, verify_t1
+from synoesis.agents.verification import GroupJudge, Judge, Verifier, verify_t1
 from synoesis.analysis.admiralty import effective_by_source
 from synoesis.core.config import Settings, get_settings
 from synoesis.core.db import session_scope
@@ -71,13 +71,16 @@ def light_verifier() -> Verifier:
     return build_verifier(get_settings(), None)
 
 
-def build_verifier(settings: Settings, judge: Judge | None) -> Verifier:
+def build_verifier(
+    settings: Settings, judge: Judge | None, group_judge: GroupJudge | None = None
+) -> Verifier:
     return Verifier(
         shared_nli(),
         judge,
         settings.nli_doubt_band,
         thresholds=settings.nli_thresholds,
         split=settings.nli_atomize,
+        group_judge=group_judge,
     )
 
 

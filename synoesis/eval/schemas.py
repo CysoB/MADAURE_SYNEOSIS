@@ -25,7 +25,7 @@ class Item(BaseModel):
     annotator: str | None = None
     validated_at: str | None = None
     # dev: seen while the rules were tuned. test: written apart, never used to tune anything.
-    split: Literal["dev", "test"] = "dev"
+    split: Literal["dev", "test", "fresh", "blind"] = "dev"
 
 
 class RoutingItem(Item):

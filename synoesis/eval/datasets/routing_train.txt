@@ -1,0 +1,134 @@
+# Examples of the light route classifier: T2 (investigate) or T1 (look up), all languages mixed.
+T2|Les combats vont-ils reprendre après la trêve ?
+T2|Doit-on craindre une escalade entre les deux voisins ?
+T2|Quel avenir pour la transition militaire au Burkina Faso ?
+T2|Le gouvernement survivra-t-il à la crise ?
+T2|Que changerait la levée des sanctions pour l'économie russe ?
+T2|Quel serait l'effet d'un blocus de Taïwan sur les semi-conducteurs ?
+T2|À quoi faut-il s'attendre après l'élection en Côte d'Ivoire ?
+T2|Comment expliquer la multiplication des enlèvements au Nigeria ?
+T2|D'où vient la tension entre Tunis et Tripoli ?
+T2|Qu'est-ce qui pousse les jeunes à rejoindre les groupes armés ?
+T2|En quoi les récits iranien et israélien divergent-ils ?
+T2|Les presses française et algérienne racontent-elles la même histoire ?
+T2|Quelles différences entre la version officielle et celle des témoins ?
+T2|Y a-t-il un lien entre les coupures d'internet et les manifestations ?
+T2|La sécheresse aggrave-t-elle les conflits au Sahel ?
+T2|Mets face à face les positions de Pékin et de Washington
+T2|Que nous apprennent ces attaques sur la stratégie du groupe ?
+T2|Le cessez-le-feu a-t-il des chances de durer ?
+T2|Retrace l'enchaînement des événements qui a mené au putsch
+T2|Quels scénarios si le port reste fermé ?
+T2|Dans quelle mesure la Russie influence-t-elle la junte ?
+T2|Will the truce survive the winter?
+T2|Can the junta stay in power through next year?
+T2|What are the odds of a coup in Chad?
+T2|Should we expect more strikes on shipping?
+T2|What would a closure of the canal mean for Europe?
+T2|What are the consequences of the sanctions for Iran?
+T2|How did relations between the two countries deteriorate?
+T2|How come the talks collapsed?
+T2|What explains the rise in kidnappings?
+T2|How does the Russian account of the crash compare with the Ukrainian one?
+T2|Do Indian and Pakistani media tell the same story about the clash?
+T2|Is there a connection between the outages and the protests?
+T2|Who benefits from the instability in the region?
+T2|How might Beijing react if Taiwan declares independence?
+T2|Trace the chain of events leading to the mutiny
+T2|Assess the threat to shipping in the Red Sea
+T2|How serious is the risk of famine in Sudan?
+T2|What does the arms deal change for the balance of power?
+T2|Is the war about to spread to Lebanon?
+T2|هل ستنهار الهدنة في غزة؟
+T2|ما تداعيات إغلاق المضيق على أسعار النفط؟
+T2|كيف وصلت الأزمة في السودان إلى هذا الحد؟
+T2|ما الذي يقف وراء تصاعد العنف؟
+T2|كيف يختلف الموقف المصري عن الموقف الإثيوبي؟
+T2|هل هناك علاقة بين الانقلاب والأزمة الاقتصادية؟
+T2|إلى أين تتجه الأوضاع في لبنان؟
+T2|¿Sobrevivirá el gobierno a la crisis?
+T2|¿Qué consecuencias tendría el cierre del estrecho?
+T2|¿Cómo se llegó a esta situación en Haití?
+T2|¿En qué se diferencian las versiones de Moscú y Kiev?
+T2|Wird der Waffenstillstand halten?
+T2|Welche Folgen hätte eine Blockade Taiwans?
+T2|Wie unterscheiden sich die Darstellungen aus Moskau und Kiew?
+T2|Come si è arrivati alla rottura tra i due paesi?
+T2|Quali conseguenze avrà il blocco?
+T2|Czy rozejm przetrwa do wiosny?
+T2|Продержится ли перемирие до весны?
+T2|Чем отличаются версии Москвы и Киева?
+T2|Какие последствия будет иметь блокада?
+T2|Чи втримається перемир'я?
+T2|停戦は続くのか？
+T2|封鎖が半導体産業に与える影響は？
+T2|两国关系为何恶化？
+T2|停火能维持多久？
+T2|俄罗斯和乌克兰的说法有什么不同？
+T2|휴전이 유지될 수 있을까?
+T2|양국 언론의 보도는 어떻게 다른가?
+T2|Lệnh ngừng bắn có kéo dài được không?
+T1|Qui a signé l'accord de paix ?
+T1|Où se trouve l'épicentre du séisme ?
+T1|Combien de temps a duré la coupure de courant à Dakar ?
+T1|Quel ministre a démissionné au Sénégal ?
+T1|Quand aura lieu le prochain sommet de l'Union africaine ?
+T1|Quelle est la position officielle de la France sur ce vote ?
+T1|L'aéroport de Beyrouth est-il ouvert ?
+T1|Le président a-t-il rencontré l'ambassadeur ?
+T1|Qui a revendiqué l'attentat ?
+T1|Quels villages ont été évacués ?
+T1|Quel est le montant de l'aide annoncée ?
+T1|Quelles mesures le gouvernement a-t-il annoncées ?
+T1|Que dit le communiqué de l'armée ?
+T1|Le pont a-t-il été détruit ?
+T1|Quel navire a été touché en mer Rouge ?
+T1|Quel est le bilan officiel des inondations ?
+T1|Qui est le nouveau chef d'état-major ?
+T1|A-t-on des nouvelles des otages ?
+T1|Quelles entreprises sont visées par les sanctions ?
+T1|Que sait-on de l'explosion de ce matin ?
+T1|Who signed the peace agreement?
+T1|Where did the ship sink?
+T1|When is the next round of talks?
+T1|Has the airport reopened?
+T1|Did the minister resign?
+T1|Which villages were evacuated?
+T1|How many people were hurt in the crash?
+T1|How big was the earthquake?
+T1|What does the army statement say?
+T1|What is Germany's official position on the vote?
+T1|Who is the new defence minister of Japan?
+T1|Has Tehran replied to the proposal?
+T1|What is known about the explosion this morning?
+T1|What weapons were used in the strike?
+T1|Which companies are under sanctions?
+T1|How long did the blackout last?
+T1|Is the border crossing open?
+T1|من وقع الاتفاق؟
+T1|أين وقع الانفجار؟
+T1|هل أعيد فتح المطار؟
+T1|كم عدد الضحايا في الزلزال؟
+T1|من هو وزير الدفاع الجديد؟
+T1|ماذا قال المتحدث باسم الجيش؟
+T1|متى تعقد القمة المقبلة؟
+T1|¿Quién firmó el acuerdo?
+T1|¿Dónde ocurrió la explosión?
+T1|¿Ha reabierto el aeropuerto?
+T1|¿Qué anunció el ministro?
+T1|Wer hat das Abkommen unterzeichnet?
+T1|Wo ereignete sich die Explosion?
+T1|Ist der Flughafen wieder offen?
+T1|Chi ha firmato l'accordo?
+T1|Dove è avvenuta l'esplosione?
+T1|Kto podpisał porozumienie?
+T1|Кто подписал соглашение?
+T1|Где произошёл взрыв?
+T1|Хто підписав угоду?
+T1|誰が合意に署名しましたか？
+T1|爆発はどこで起きましたか？
+T1|谁签署了协议？
+T1|爆炸发生在哪里？
+T1|누가 합의에 서명했습니까?
+T1|폭발은 어디서 일어났습니까?
+T1|Ai đã ký thỏa thuận?

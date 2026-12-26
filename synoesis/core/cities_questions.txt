@@ -1,0 +1,127 @@
+# Cities of 400,000 inhabitants or more, read in the questions only. Names from GeoNames
+# (CC BY 4.0), folded; names shared by two countries were left out.
+AE|ajman,al ain city,dayrah,sharjah
+AF|herat,kandahar,mazar-e sharif
+AL|tirana
+AM|yerevan
+AO|benguela,cabinda,calumbo,camama,golfe,hoji ya henda,huambo,kikolo,kima kieza,luanda,lubango,maianga,malanje,mulenvos,nova vida,talatona,viana
+AR|cordoba,mar del plata,rosario,salta,san miguel de tucuman
+AU|adelaide,brisbane,gold coast,melbourne,perth,sydney
+AZ|baku,sumgayit
+BA|sarajevo
+BD|bogura,chattogram,comilla,gazipur,hathazari,khulna,mirpur model thana,mohammadpur,pallabi,rajshahi,rangpur
+BE|antwerp
+BG|sofia
+BI|bujumbura
+BJ|cotonou
+BO|cochabamba,el alto,la paz,santa cruz de la sierra
+BR|ananindeua,aparecida de goiania,aracaju,barra da tijuca,belem,belford roxo,belo horizonte,boa vista,campina grande,campinas,campo grande,campos dos goytacazes,caruaru,caxias do sul,contagem,cuiaba,curitiba,diadema,duque de caxias,feira de santana,florianopolis,fortaleza,goiania,guarulhos,jaboatao dos guararapes,jardim presidente dutra,joao pessoa,joinville,juiz de fora,jundiai,londrina,macapa,maceio,manaus,maringa,maua,montes claros,niteroi,nova iguacu,osasco,petrolina,piracicaba,porto alegre,porto velho,recife,ribeirao preto,rio branco,rio de janeiro,salvador,santo andre,santos,sao bernardo do campo,sao joao de meriti,sao jose do rio preto,sao jose dos campos,sao luis,sao paulo,serra,sorocaba,teresina,uberlandia
+BY|homyel',minsk
+CA|brampton,calgary,edmonton,halifax,hamilton,laval,mississauga,montreal,quebec,surrey,toronto,vancouver,winnipeg
+CD|bukavu,kananga,kikwit,kisangani,kolwezi,likasi,lubumbashi,masina,matadi,mbandaka,mbuji-mayi,tshikapa,uvira
+CG|pointe-noire
+CH|geneva,geneve,genf,zurich
+CI|abidjan,abobo,bouake,daloa,korhogo,koumassi
+CL|antofagasta,maipu,puente alto
+CM|bamenda,douala
+CN|ankang,anqing,anshan,anshun,anyang,aqsu,baise,banan,bao'an,baoding,baoji,baoshan,baotou,basuo,bayan nur,bazhong,bei'an,beihai,bengbu,benxi,bijie,binzhou,bozhou,cangzhou,changchun,changde,changning,changsha,changshu,changzhi,changzhou,chaoyang,chaozhou,chengde,chengdu,chengguan qu,chengtangcun,chenzhou,chizhou,chongming,chongqing,chuxiong,chuzhou,cixi,dalian,dandong,daqing,datong,daxing'anling,daye,dazhou,deyang,dezhou,dingxi,dongcun,dongguan,donghe,dongsheng,dongying,e'zhou,feicheng,fengxiang,foshan,fushun,fuxin,fuyang,fuzhou,ganzhou,guang'an,guangyuan,guangzhou,guankou,guigang,guilin,guiyang,gujangbagh,guli,guyuan,haikou,handan,hangzhou,hanzhong,harbin,hebi,hecun,hefei,hegang,hengshui,hengyang,heshan,heyuan,heze,hezhou,hohhot,hondlon,hongjiang,hongkou,huai'an,huaibei,huaihua,huainan,huangpu,huangshan,huangshi,huizhou,huludao,huzhou,ji'an,jiading,jiamusi,jiangmen,jiangyin,jianshui,jiaojiang,jiaozhou,jiaozuo,jiaxing,jieyang,jilin,jinan,jincheng,jing'an,jingdezhen,jingmen,jingzhou,jinhua,jining,jinjiang,jinshan,jinzhong,jinzhou,jiujiang,jiuquan,jixi,kaifeng,kashgar,korla,kunming,kunshan,laibin,laiwu,laiyang,langfang,lanzhou,leshan,lhasa,lianjiang,lianyungang,liaocheng,liaoyang,linfen,lingyuan,linyi,lishui,liupanshui,liuzhou,longshan,longyan,loudi,lu'an,luancheng,luliang,luohe,luohu district,luoyang,luzhou,ma'anshan,macheng,maoming,meishan,meizhou,mengzi,mianyang,mianzhu, deyang, sichuan,mingguang,minhang,mudanjiang,nanchang,nanchong,nanhai,nanjing,nanning,nanping,nantong,nanyang,neijiang,ningbo,ningde,ordos,panjin,panshan,panzhihua,pingdingshan,pingdu,pingliang,pingxiang,pudong,puning,putian,putuo,puxi,puyang,qingdao,qingpu,qingshan,qingyang,qingyuan,qinhuangdao,qinzhou,qionghai,qiqihar,quanzhou,qujing,quzhou,rizhao,rui'an,sanhe,sanmenxia,sanming,sanya,shanghai,shangluo,shangqiu,shangrao,shangyu,shantou,shanwei,shaoguan,shaoxing,shaoyang,shenyang,shenzhen,shihezi,shijiazhuang,shiyan,shizuishan,shouguang,shuangyashan,shuozhou,siping,sishui,songjiang,suining,suizhou,suqian,suzhou,tai'an,taicang,taiyuan,taizhou,tanggu,tangshan,tianjin,tianshui,tieling,tongchuan,tonghua,tongling,ulanqab,urumqi,wafangdian,wanning,wanxian,wanzhou,weifang,weihai,weinan,wenchang,wenshan city,wenzhou,wuchang,wuchuan,wuhan,wuhu,wuwei,wuxi,wuzhong,wuzhou,xi'an,xiamen,xiangtan,xiangyang,xianning,xianyang,xiaogan,xichang,xingtai,xining,xinmin,xinxiang,xinyang,xinyi,xinyu,xinzhou,xuancheng,xuchang,xuhui,xuzhou,ya'an,yan'an,yancheng,yangjiang,yangpu,yangquan,yangzhou,yantai,yibin,yichang,yichun,yinchuan,yingkou,yishui,yiwu,yixing,yongji,yongzhou,yuanping,yueyang,yulin,yuncheng,yunfu,zaoyang,zaozhuang,zhabei,zhangjiagang,zhangjiajie,zhangjiakou,zhangye,zhangzhou,zhanjiang,zhaoqing,zhaotong,zhengzhou,zhenjiang,zhijiang,zhongshan,zhongwei,zhongxiang,zhoukou,zhoushan,zhu cheng city,zhuanghe,zhucheng,zhuhai,zhumadian,zhuzhou,zibo,zigong,ziyang,zoucheng,zunyi
+CO|barranquilla,bucaramanga,buenaventura,cali,cartagena,cucuta,ibague,kennedy,manizales,medellin,monteria,pereira,santa marta,soacha,valledupar
+CU|santiago de cuba
+CZ|brno,prague
+DE|bremen,dortmund,dresden,duisburg,dusseldorf,essen,frankfurt am main,hamburg,hannover,koln,leipzig,munich,nuremberg,stuttgart,wandsbek
+DJ|balbala
+DO|santiago de los caballeros,santo domingo,santo domingo este,santo domingo oeste
+EC|cuenca,guayaquil,quito,santo domingo de los colorados
+EG|esna,giza,suez
+ES|malaga,murcia,palma,sevilla,zaragoza
+ET|awasa,gonder,jijiga,mek'ele,nazret,warder
+FR|lyon,marseille,toulouse
+GA|libreville
+GB|birmingham,bristol,edinburgh,glasgow,leeds,liverpool,manchester,sheffield
+GE|tbilisi
+GH|kumasi,tamale
+GN|camayenne
+GT|guatemala city,mixco,villa nueva
+GW|bissau
+HK|hong kong,hong kong island,kowloon,kowloon city,new territories,sha tin,sham shui po,tseung kwan o,tuen mun,wong tai sin
+HN|san pedro sula,tegucigalpa
+HR|zagreb
+HT|carrefour
+HU|buda,budapest,pest
+ID|balikpapan,bandar lampung,bandung,banjarmasin,batam,bekasi,bogor,cilegon,cimahi,denpasar,depok,jambi city,jayapura,jepara,kupang,makassar,malang,manado,mataram,medan,padang,palembang,pekanbaru,pontianak,samarinda,semarang,serang,situbondo,south tangerang,surabaya,surakarta,tangerang,tasikmalaya
+IL|haifa,jerusalem,tel aviv,tel-aviv,west jerusalem
+IN|agartala,agra,ahmedabad,ajmer,akola,aligarh,ambattur,amravati,amritsar,asansol,aurangabad,ballari,bareilly,belagavi,bengaluru,bhagalpur,bhatpara,bhavnagar,bhayandar,bhilai,bhiwandi,bhopal,bhubaneswar,bikaner,bilimora,bokaro,borivli,chandigarh,chennai,coimbatore,cuttack,davangere,dehradun,delhi,dhanbad,dharavi,dombivali,durgapur,erode,faridabad,gaya,ghaziabad,gorakhpur,guntur,gurugram,guwahati,gwalior,howrah,hubballi,indore,jabalpur,jaipur,jajmau,jalandhar,jalgaon,jammu,jamnagar,jamshedpur,jhansi,jodhpur,kalaburagi,kallakurichi,kalyan,kanayannur,kanpur,karol bagh,kochi,kolhapur,kolkata,korba,kota,kozhikode,kurnool,loni,lucknow,ludhiana,madurai,maheshtala,malegaon,mangaluru,meerut,modinagar,moradabad,mumbai,mysuru,nagpur,najafgarh,nanded,narela,nashik,navi mumbai,nellore,nowrangapur,patiala,patna,pimpri,pimpri-chinchwad,prayagraj,puducherry,pune,raipur,rajkot,rajpur sonarpur,ramgundam,ranchi,rasapudipalem,rohini,saharanpur,sangli,shivaji nagar,sholapur,shyamnagar,siliguri,srinagar,thane,thiruvananthapuram,thoothukudi,tiruchirappalli,tirunelveli,tiruppur,udaipur,ujjain,ulhasnagar,vadodara,varanasi,vellore,vijayawada,virar,visakhapatnam,warangal
+IR|ahvaz,arak,ardabil,eslamshahr,hamadan,isfahan,karaj,kerman,kermanshah,mashhad,orumiyeh,rasht,shiraz,tabriz,yazd,zahedan
+IT|genoa,milan,naples,palermo,turin
+JM|kingston,new kingston
+JO|irbid,zarqa
+JP|adachi,aihara,amagasaki,chiba,edogawe,fujisawa,fukuoka,fukuyama,gifu,hachioji,hamamatsu,higashiosaka,himeji,hirakata,hiroshima,honcho,ichikawa,itabashi,kagoshima,kanazawa,kashiwa,katsushika,kawaguchi,kawasaki,kitakyushu,kobe,koto,kumamoto,kurashiki,kyoto,machida,matsudo,matsuyama,miyazaki,nagasaki,nagoya,niigata,nishinomiya,oita,okayama,osaka,sagamihara,saitama,sakai,sapporo,sendai,setagaya,shinagawa,shizuoka,suginami,takamatsu,toyama,toyonaka,toyota,utsunomiya,yokohama,yokosuka
+KE|eldoret,kakamega,mombasa,nakuru,ruiru
+KG|bishkek
+KH|phnom penh,takeo
+KP|hamhung,namp'o,sunch'on
+KR|ansan-si,anyang-si,bucheon-si,busan,changwon,cheonan,cheongju-si,daegu,daejeon,goyang-si,gumi,gwangju,hwaseong-si,incheon,jeju city,jeonju,kimhae,masan,paju,pohang,seongnam-si,suwon,uijeongbu-si,ulsan
+KW|al ahmadi
+KZ|aktobe,almaty,karagandy,shymkent
+LA|vientiane
+LB|ra's bayrut,tripoli du liban
+LK|colombo
+LR|monrovia
+LT|vilnius
+LV|riga
+MA|sale
+MD|chisinau
+MG|antananarivo
+MK|skopje
+MM|hlaingthaya,mandalay,mawlamyine,yangon
+MN|ulan bator
+MO|macau
+MW|blantyre,lilongwe
+MX|acapulco de juarez,aguascalientes,alvaro obregon,azcapotzalco,cancun,chihuahua,ciudad apodaca,ciudad general escobedo,ciudad juarez,ciudad lopez mateos,ciudad nezahualcoyotl,coyoacan,cuauhtemoc,cuautitlan izcalli,culiacan,ecatepec de morelos,ensenada,guadalajara,guadalupe,gustavo adolfo madero,hermosillo,heroica matamoros,iztapalapa,leon de los aldama,mexicali,monterrey,morelia,naucalpan de juarez,nuevo laredo,reynosa,saltillo,san luis potosi,san nicolas de los garza,santiago de queretaro,tijuana,tlalnepantla,tlalpan,tlaquepaque,toluca,tonala,torreon,tuxtla,venustiano carranza,veracruz,victoria de durango,xalapa de enriquez,xochimilco,zapopan
+MY|alor setar,bukit rahman putra,ipoh,iskandar puteri,johor bahru,kampung baru subang,kampung kangkar teberau,kampung larkin lama,kota bharu,kota damansara,kota kinabalu,kota kuala muda,kuala lumpur,kuala terengganu,kuantan,kuching,malacca,mukim pulai,pasir gudang,pelentong,petaling jaya,sandakan,selayang baru utara,shah alam,subang jaya,sungai petani,taman petaling
+MZ|beira,chimoio,matola,nampula
+NG|abeokuta,ado-ekiti,agege,ajegunle,akure,bauchi,benin city,bida,calabar,ebute ikorodu,enugu,gombe,ibadan,ikare,ile-ife,ilorin,kaduna,kano,katsina,lagos,lekki,maiduguri,minna,ogbia,ogbomoso,okene,onitsha,osogbo,owerri,port harcourt,sokoto,warri,yola,zaria
+NI|managua
+NL|rotterdam,the hague
+NP|kathmandu,pokhara
+NZ|auckland,christchurch
+OM|seeb
+PA|panama city
+PE|arequipa,callao,chiclayo,cusco,huancayo,lima,piura,trujillo
+PH|angeles city,antipolo,bacolod city,budta,cagayan de oro,calamba,caloocan,cebu city,dasmarinas,davao,general santos,iloilo,imus,lapu-lapu city,las pinas,makati city,malingao,mandaluyong,mandaluyong city,mansilingan,marikina city,muntinlupa,paranaque city,pasay,pasig city,quezon city,taguig,tarlac city,valenzuela,zamboanga
+PK|arifwala,bahawalpur,bannu,battagram,chunian,dera ghazi khan,dera ismail khan,faisalabad,gujranwala,gujrat,jalalpur pirwala,jhang sadr,karachi,kasur,lahore,multan,muzaffarabad,okara,peshawar,pindi bhattian,quetta,rahim yar khan,rawalpindi,sahiwal,sargodha,shekhupura,sialkot,sukkur,tando allahyar,tando bago,wah cantt
+PL|gdansk,krakow,poznan
+PR|san juan
+PY|asuncion
+RS|belgrade
+RU|astrakhan,barnaul,bryansk,cheboksary,chelyabinsk,irkutsk,ivanovo,izhevsk,kaliningrad,kalininskiy,kazan,kemerovo,khabarovsk,kirov,krasnodar,krasnoyarsk,kursk,lipetsk,magnitogorsk,makhachkala,naberezhnyye chelny,nizhniy novgorod,novokuznetsk,novosibirsk,omsk,orenburg,penza,perm,rostov-on-don,ryazan',saint petersburg,samara,saratov,stavropol,tolyatti,tomsk,tula,tver,tyumen,ulyanovsk,vladivostok,volgograd,voronezh,yaroslavl,yekaterinburg
+SA|al kharj,buraydah,dammam,ha'il,jeddah,madinah,makkah,najran,sultanah,ta'if,tabuk
+SE|gothenburg
+SK|bratislava
+SL|freetown
+SO|borama,hargeysa
+SS|juba
+SV|san salvador
+TG|lome
+TJ|dushanbe
+TM|ashgabat
+TR|adana,antalya,bahcelievler,batman,beylikduzu,bornova,bursa,cankaya,erzurum,esenler,esenyurt,eskisehir,gaziantep,istanbul,izmir,karabaglar,kayseri,konya,kucukcekmece,malatya,maltepe,muratpasa,nilufer,sancaktepe,sultangazi,umraniye,uskudar
+TW|banqiao,hsinchu,kaohsiung,new taipei city,taichung,tainan,taoyuan
+TZ|arusha,dar es salaam,dodoma,kahama,mbeya,morogoro,mwanza,zanzibar
+UA|dnipro,donetsk,kharkiv,kherson,kryvyy rih,kyiv,lviv,mykolayiv,odesa,pokrovsk,saltivka,sevastopol,vinnytsya,zaporijjia,zaporizhzhia,zaporizhzhya
+UG|bunamwaya,kampala,kira,nansana
+US|albuquerque,atlanta,austin,baltimore,boston,brooklyn,charlotte,chicago,colorado springs,dallas,denver,el paso,fort worth,fresno,houston,indianapolis,jacksonville,kansas city,las vegas,long beach,los angeles,louisville,manhattan,memphis,mesa,miami,milwaukee,minneapolis,nashville,new south memphis,new york city,oakland,oklahoma city,omaha,philadelphia,phoenix,portland,queens,raleigh,sacramento,san antonio,san diego,san francisco,seattle,south boston,staten island,tampa,the bronx,tucson,tulsa,virginia beach
+UY|montevideo
+UZ|andijon,namangan,samarkand,tashkent
+VE|barquisimeto,ciudad bolivar,ciudad guayana,cumana,maracaibo,maracay,maturin
+VN|bac giang,bien hoa,binh thanh,buon ma thuot,can tho,cho lon,da nang,di an,haiphong,ho chi minh city,nha trang,qui nhon,rach gia,thai nguyen,thanh hoa,thuan an,viet tri,vinh,vung tau
+XK|pristina
+ZA|benoni,bloemfontein,boksburg,cape town,durban,east london,evaton,gqeberha,johannesburg,pietermaritzburg,soshanguve,soweto,thembisa,vereeniging,welkom
+ZM|kitwe,lusaka,ndola
+ZW|bulawayo,harare
+UA|odessa,kharkov,marioupol,mariupol,donbass,donbas,crimee,crimea
+CD|eastern congo,est du congo,est de la rdc,congo-kinshasa,goma
+PS|cisjordanie,west bank,rafah
+US|white house,maison blanche,pentagon,pentagone
+ML|gao,tombouctou,timbuktu,kidal
+HK|hong kong,hong-kong,hongkong

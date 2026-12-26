@@ -206,7 +206,7 @@ class Settings(BaseSettings):
     t2_max_tokens: int = 60_000
     t2_max_calls: int = 14
     t2_max_seconds: float = 240.0
-    t2_worker_max_tokens: int = 16_000
+    t2_worker_max_tokens: int = 8_000
     t2_max_workers: int = 4
     # Requests one investigation is expected to need; without them it waits in the queue.
     t2_expected_heavy_calls: int = 2

@@ -31,12 +31,11 @@ def test_a_sentence_without_a_supported_assertion_does_not_survive() -> None:
     found = ground(text, claims, Verifier(WordNli()))
     assert [(s.text, s.status) for s in found.sentences] == [
         ("Niger closed its border with Benin.", "supported"),
-        ("Niger closed its border after new protests.", "unverified"),
     ]
     assert found.sentences[0].claims == [0]
     # "Rome cancelled talks" only has a weak assertion behind it: that is not enough.
-    assert len(found.removed) == 2
-    assert found.text.endswith("[non vérifiée]")
+    assert len(found.removed) == 3
+    assert found.text == "Niger closed its border with Benin."
 
 
 def test_nothing_verified_means_nothing_said() -> None:
