@@ -68,3 +68,20 @@ def test_an_investigation_passes_between_two_items(tmp_path: Path) -> None:
     thread.join(5)
     assert order == ["libère", "enquête", "reprise"]
     assert heavy.running(tmp_path) is None
+
+
+def test_passages_not_read_again_stay_behind(monkeypatch: pytest.MonkeyPatch) -> None:
+    from synoesis.retrieval.hybrid_search import RetrievedChunk
+    from synoesis.retrieval.rerank import OnnxReranker
+
+    def chunk(name: str, score: float) -> RetrievedChunk:
+        empty = dict.fromkeys(("ref_date", "published_at", "event_time"))
+        return RetrievedChunk(
+            name, name, name, name, "", "s", name, "B", "fr", [], score=score, **empty
+        )
+
+    reranker = OnnxReranker("m", top=2)
+    monkeypatch.setattr(reranker, "scores", lambda query, texts: [-4.0, -2.0])
+    ranked = reranker.rerank("q", [chunk("a", 0.9), chunk("b", 0.8), chunk("c", 0.7)])
+    assert [c.chunk_id for c in ranked] == ["b", "a", "c"]
+    assert ranked[2].score < ranked[1].score

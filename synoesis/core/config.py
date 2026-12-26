@@ -91,7 +91,8 @@ class Settings(BaseSettings):
     # also chosen by RERANK_ENABLED=true (2 GB of memory); none: order of the hybrid search.
     reranker: Literal["light", "heavy", "none"] = "light"
     rerank_light_model: str = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
-    rerank_k: int = 20
+    rerank_k: int = 10  # measured in v0.7: the order does not improve past 8 to 12 passages
+    rerank_tokens: int = 128  # question and start of the passage
     freshness_bonus: float = 0.2  # added to the score of a passage of today, halved in 30 days
     rerank_enabled: bool = False
     rerank_model: str = "BAAI/bge-reranker-v2-m3"

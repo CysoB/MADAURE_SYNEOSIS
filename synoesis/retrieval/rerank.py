@@ -37,7 +37,7 @@ class CrossEncoderReranker:
 class OnnxReranker:
     """Light multilingual cross-encoder. Only the first candidates are read again."""
 
-    def __init__(self, model_name: str, top: int = 20, length: int = 192) -> None:
+    def __init__(self, model_name: str, top: int = 10, length: int = 128) -> None:
         self.model_name, self.top, self.length = model_name, top, length
 
     def scores(self, query: str, texts: list[str]) -> list[float]:
@@ -51,6 +51,11 @@ class OnnxReranker:
             return chunks
         for chunk, score in zip(head, self.scores(query, [c.text for c in head]), strict=True):
             chunk.score = score
+        # The hybrid score has another scale: without this, a passage nobody read again would
+        # pass in front of the ones read again when freshness is added.
+        last = min(c.score for c in head)
+        for place, chunk in enumerate(tail, 1):
+            chunk.score = last - place
         return sorted(head, key=lambda c: c.score, reverse=True) + tail
 
 
@@ -58,5 +63,5 @@ def build_reranker(settings: Settings) -> Reranker:
     if settings.rerank_enabled or settings.reranker == "heavy":
         return CrossEncoderReranker(settings.rerank_model)
     if settings.reranker == "light" and settings.embedding_backend != "hashing":
-        return OnnxReranker(settings.rerank_light_model, settings.rerank_k)
+        return OnnxReranker(settings.rerank_light_model, settings.rerank_k, settings.rerank_tokens)
     return NoopReranker()
