@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import re
 import threading
+from collections import OrderedDict
 from functools import lru_cache
 from typing import Any, Protocol
 
@@ -57,6 +58,39 @@ class SentenceTransformerEmbedder:
         return [v.astype(np.float32).tolist() for v in vectors]
 
 
+class SharedEmbedder:
+    """The multilingual MiniLM model held by the model service (see `synoesis.models`). The
+    vectors of a few recent questions are kept: a search is often asked again with a filter."""
+
+    def __init__(self, model_name: str) -> None:
+        self.model_name = model_name
+        self._recent: OrderedDict[str, list[float]] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        from synoesis.models.client import shared_models
+
+        if len(texts) != 1:
+            return shared_models().embed(texts) if texts else []
+        key = texts[0]
+        with self._lock:
+            if key in self._recent:
+                self._recent.move_to_end(key)
+                return [self._recent[key]]
+        try:
+            vector = shared_models().embed(texts)[0]
+        except Exception as exc:
+            raise EmbedderUnavailableError(
+                f"cannot use embedding model {self.model_name!r} "
+                f"({type(exc).__name__}: {str(exc)[:200]})"
+            ) from exc
+        with self._lock:
+            self._recent[key] = vector
+            if len(self._recent) > 512:
+                self._recent.popitem(last=False)
+        return [vector]
+
+
 class HashingEmbedder:
     """Bag of hashed word/char features, L2-normalized. Lexical only: fine for tests and
     pipelines without a model, not for real semantic search."""
@@ -90,6 +124,10 @@ class HashingEmbedder:
 def get_embedder(backend: str, model_name: str, batch_size: int) -> Embedder:
     if backend == "hashing":
         return HashingEmbedder()
+    from synoesis.models.engine import MINILM
+
+    if model_name == MINILM:
+        return SharedEmbedder(model_name)
     return SentenceTransformerEmbedder(model_name, batch_size)
 
 

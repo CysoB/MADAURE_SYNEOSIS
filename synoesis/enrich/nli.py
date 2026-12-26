@@ -7,6 +7,8 @@ from __future__ import annotations
 import threading
 from typing import Any, Protocol
 
+from synoesis.core.config import Settings
+
 
 class NliModel(Protocol):
     def contradiction(self, premise: str, hypothesis: str) -> float: ...
@@ -47,6 +49,29 @@ class TransformersNli:
 
     def contradiction(self, premise: str, hypothesis: str) -> float:
         return self.scores(premise, hypothesis).get("contradiction", 0.0)
+
+
+class SharedNli:
+    """The same model, held by the model service."""
+
+    def scores(self, premise: str, hypothesis: str) -> dict[str, float]:
+        return self.scores_many([(premise, hypothesis)])[0]
+
+    def scores_many(self, pairs: list[tuple[str, str]]) -> list[dict[str, float]]:
+        from synoesis.models.client import shared_models
+
+        return shared_models().nli(pairs)
+
+    def contradiction(self, premise: str, hypothesis: str) -> float:
+        return self.scores(premise, hypothesis).get("contradiction", 0.0)
+
+
+def build_nli(settings: Settings) -> SharedNli | TransformersNli:
+    from synoesis.models.engine import MDEBERTA
+
+    if settings.nli_model == MDEBERTA:
+        return SharedNli()
+    return TransformersNli(settings.nli_model, settings.ner_dtype)
 
 
 def contradiction_score(model: NliModel, a: str, b: str) -> float:

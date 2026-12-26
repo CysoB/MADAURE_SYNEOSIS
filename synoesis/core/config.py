@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
@@ -67,6 +68,16 @@ class Settings(BaseSettings):
     embedding_backend: Literal["sentence_transformers", "hashing"] = "sentence_transformers"
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_batch_size: int = 16
+    # One program holds the local models (embeddings, reranker, NLI, entities). Without it, or
+    # with an empty address, each program loads its own copy.
+    model_service_url: str = "http://127.0.0.1:28010"
+    model_service_host: str = "127.0.0.1"
+    model_service_port: int = 28010
+    model_service_max_mb: int = 1000  # over it, the model unused for longest is freed
+    model_service_idle_s: float = 300.0
+    model_threads: int = 4
+    # A heavy task does not start under this amount of available memory (0: never checked).
+    heavy_min_available_mb: int = 1500
     prompt_guard_enabled: bool = True
     prompt_guard_model: str = "meta-llama/Llama-Prompt-Guard-2-86M"
     hf_token: SecretStr = SecretStr("")
@@ -300,6 +311,16 @@ class Settings(BaseSettings):
     ioda_interval_s: float = 3600.0
     portwatch_url: str = "https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services"
     portwatch_interval_s: float = 86400.0
+
+    @field_validator(
+        "database_url", "database_url_readonly", "redis_url", "minio_endpoint", "weaviate_host",
+        "neo4j_uri",
+    )  # fmt: skip
+    @classmethod
+    def _no_ipv6_detour(cls, value: str) -> str:
+        """The containers listen on 127.0.0.1 only. Windows tries `localhost` in IPv6 first and
+        waits two seconds for each new connection."""
+        return re.sub(r"(^|[@/])localhost(?=$|[:/])", r"\g<1>127.0.0.1", value)
 
     def routes(self) -> dict[str, list[str]]:
         """Models of each task: those that passed its entry test (`synoesis.eval gate`). The

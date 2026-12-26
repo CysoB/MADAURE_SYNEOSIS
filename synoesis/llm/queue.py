@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from synoesis.core.db import session_scope
+from synoesis.core.heavy import give_way
 from synoesis.core.models import LLMTask
 from synoesis.llm.provider import ProviderUnavailable
 from synoesis.llm.quota import llm_priority
@@ -132,6 +133,7 @@ def run_queue(
     max_seconds: float,
     batch_sizes: dict[str, int] | None = None,
     max_tasks: int | None = None,
+    free: Callable[[], None] | None = None,
 ) -> QueueStats:
     """Work through the queue, most urgent first, until it is empty, paused or out of time.
     A paused priority also stops the less urgent ones of the same kind, not the others."""
@@ -141,6 +143,7 @@ def run_queue(
     with session_scope() as session:
         release_stale(session)
     while time.monotonic() < deadline and (max_tasks is None or stats.done < max_tasks):
+        give_way(free)
         now = datetime.now(UTC)
         blocked = {key: until for key, until in blocked.items() if until > now}
         tasks = _claim_next(list(handlers), set(blocked), batch_sizes or {})

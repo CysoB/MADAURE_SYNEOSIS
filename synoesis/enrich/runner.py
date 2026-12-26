@@ -11,14 +11,15 @@ from typing import Any
 
 from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
+from synoesis.core.heavy import give_way
 from synoesis.core.models import Document
 from synoesis.core.telemetry import SYN_DOCUMENT_ID, get_tracer
 from synoesis.enrich.claims import ClaimExtractor
 from synoesis.enrich.gazetteer import PostgresGazetteer
 from synoesis.enrich.geocode import Geocoder
 from synoesis.enrich.linking import CachedSearch, EntityLinker, WikidataClient
-from synoesis.enrich.ner import GlinerNer
-from synoesis.enrich.nli import TransformersNli
+from synoesis.enrich.ner import build_ner
+from synoesis.enrich.nli import build_nli
 from synoesis.enrich.pipeline import (
     Enricher,
     EnrichServices,
@@ -55,12 +56,12 @@ def build_enrich_services(
 
     return EnrichServices(
         settings=settings,
-        ner=GlinerNer(settings.ner_model, settings.ner_dtype)
+        ner=build_ner(settings)
         if settings.ner_backend == "gliner"
         else None,
         embedder=embedder,
         extractor=ClaimExtractor(provider, model_label),
-        nli=TransformersNli(settings.nli_model, settings.ner_dtype)
+        nli=build_nli(settings)
         if settings.nli_backend == "transformers"
         else None,
         linker=linker,
@@ -112,6 +113,7 @@ def run_enrichment(
         for doc_id in entity_ids:
             if expired() or (half is not None and time.monotonic() >= half):
                 break
+            give_way()
             _entities_of(enricher, stats, doc_id)
         if settings.wikidata_enabled and entity_ids:
             _aliases(settings)
@@ -160,6 +162,7 @@ def _rules(enricher: Enricher, stats: EnrichStats, limit: int, expired: Callable
     for doc_id in ids:
         if expired():
             return
+        give_way()
         try:
             rules_step(enricher, stats, doc_id, watched)
         except Exception as exc:
@@ -178,6 +181,7 @@ def run_translations(settings: Settings, max_seconds: float | None = None) -> Qu
             {"translate": translate_handler(service, settings.translate_sentences)},
             max_seconds or settings.translate_seconds,
             {"translate": 24},
+            free=service.close,
         )
     finally:
         service.close()

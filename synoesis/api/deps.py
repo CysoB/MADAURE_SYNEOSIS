@@ -49,9 +49,9 @@ def shared_nli() -> EntailmentModel | None:
     settings = get_settings()
     if settings.nli_backend != "transformers":
         return None
-    from synoesis.enrich.nli import TransformersNli
+    from synoesis.enrich.nli import build_nli
 
-    return TransformersNli(settings.nli_model, settings.ner_dtype)
+    return build_nli(settings)
 
 
 def _chunk_texts(chunk_ids: list[str]) -> dict[str, str]:

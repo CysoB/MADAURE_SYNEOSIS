@@ -55,6 +55,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         def warm() -> None:
             try:
                 from synoesis.api.deps import get_qa_service
+                from synoesis.models.client import ensure_service
+
+                ensure_service()
 
                 get_qa_service().agent.retriever.embedder.embed(["synoesis"])
             except Exception:
@@ -78,7 +81,7 @@ def _operation_id(route: APIRoute) -> str:
 
 app = FastAPI(
     title="MADAURE SYNOESIS",
-    version="0.6.0",
+    version="0.7.0",
     lifespan=lifespan,
     generate_unique_id_function=_operation_id,
 )

@@ -12,7 +12,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import or_, select, text, update
+from sqlalchemy import func, or_, select, text, update
+from sqlalchemy.orm import Session
 
 from synoesis.agents.rating import CONFIDENCE_VERSION
 from synoesis.agents.router import Route
@@ -25,6 +26,7 @@ from synoesis.api.audit import record
 from synoesis.api.deps import build_verifier, get_qa_service, source_reliability
 from synoesis.core.config import Settings, get_settings
 from synoesis.core.db import session_scope
+from synoesis.core.heavy import heavy_task
 from synoesis.core.models import Investigation
 from synoesis.llm.budgets import Budget
 from synoesis.llm.capacity import investigation_wait
@@ -35,7 +37,7 @@ log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _active: set[uuid.UUID] = set()
 MAX_RESUMES = 6  # an investigation that keeps failing ends with what it has
-POLL_S = 30.0
+POLL_S = 10.0
 
 
 QUOTA_REASON = "quota des modèles insuffisant"
@@ -90,6 +92,25 @@ def _save_checkpoint(investigation_id: uuid.UUID, checkpoint: dict[str, Any]) ->
         )
 
 
+def _set(investigation_id: uuid.UUID, **values: Any) -> None:
+    with session_scope() as session:
+        session.execute(
+            update(Investigation).where(Investigation.id == investigation_id).values(**values)
+        )
+
+
+def queue_position(session: Session, row: Investigation) -> int | None:
+    """1 for the next one to run. The running investigation is not in the queue."""
+    if row.status != "queued":
+        return None
+    ahead = session.scalar(
+        select(func.count())
+        .select_from(Investigation)
+        .where(Investigation.status == "queued", Investigation.created_at < row.created_at)
+    )
+    return int(ahead or 0) + 1
+
+
 def _run(
     investigation_id: uuid.UUID,
     question: str,
@@ -102,7 +123,23 @@ def _run(
         except Exception:  # a lost step must not kill the investigation
             log.exception("could not persist step %s", kind)
 
+    def waits(reason: str) -> None:
+        _set(investigation_id, status="queued", queue_reason=reason, not_before=None)
+        emit("queued", {"reason": reason})
+
     values: dict[str, Any]
+    place = heavy_task(
+        "enquête", urgent=True, on_wait=waits,
+        min_available_mb=get_settings().heavy_min_available_mb,
+    )  # fmt: skip
+    try:
+        place.__enter__()
+    except Exception:
+        log.exception("investigation %s could not take the place", investigation_id)
+        with _lock:
+            _active.discard(investigation_id)
+        return
+    _set(investigation_id, status="running", queue_reason=None)
     try:
         deps = build_deps(get_settings(), prospective=route.intent == Intent.FORECAST)
         resumes = int((checkpoint or {}).get("resumes", 0))
@@ -153,12 +190,10 @@ def _run(
             "finished_at": datetime.now(UTC),
         }
     finally:
+        place.__exit__(None, None, None)
         with _lock:
             _active.discard(investigation_id)
-    with session_scope() as session:
-        session.execute(
-            update(Investigation).where(Investigation.id == investigation_id).values(**values)
-        )
+    _set(investigation_id, **values)
 
 
 def start(question: str, route: Route, max_parallel: int = 1) -> uuid.UUID:
@@ -170,7 +205,7 @@ def start(question: str, route: Route, max_parallel: int = 1) -> uuid.UUID:
             if len(_active) < max_parallel:
                 _active.add(investigation_id)
             else:
-                until = datetime.now(UTC) + timedelta(minutes=2)
+                until = datetime.now(UTC)
         reason = BUSY_REASON
     else:
         reason = QUOTA_REASON

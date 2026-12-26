@@ -408,12 +408,12 @@ def run_contradictions(settings: Settings) -> SuiteResult:
     from synoesis.analysis.disputes import Statement, compare
     from synoesis.core.db import session_scope
     from synoesis.enrich.contradictions import NLI_SIMILARITY
-    from synoesis.enrich.nli import TransformersNli, contradiction_score
+    from synoesis.enrich.nli import build_nli, contradiction_score
     from synoesis.processing.embeddings import embedder_from_settings
     from synoesis.processing.translation import TranslationService
 
     items = load_items("contradictions", ContradictionItem)
-    nli = TransformersNli(settings.nli_model, settings.ner_dtype)
+    nli = build_nli(settings)
     embedder = embedder_from_settings(settings)
     crossed = [i for i in items if i.language != i.b_language]
     english: dict[str, str] = {}

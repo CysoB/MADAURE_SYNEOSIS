@@ -33,6 +33,7 @@ from synoesis.ingest.core.runner import (
     runnable_sources,
 )
 from synoesis.ingest.core.scheduler import APSchedulerScheduler, Scheduler
+from synoesis.models.client import ensure_service
 from synoesis.projections.weaviate_sync import drain_outbox, reconcile_projection
 from synoesis.signals.runner import run_cycle as run_signals
 
@@ -45,7 +46,8 @@ def safe_run(
 ) -> bool:
     with _ingest_lock:
         try:
-            run_source(cfg, services, manual_urls)
+            with heavy_task("collecte", min_available_mb=get_settings().heavy_min_available_mb):
+                run_source(cfg, services, manual_urls)
         except Exception as exc:
             log.warning("source %s failed: %s", cfg.id, exc)
             return False
@@ -115,7 +117,8 @@ def heavy(name: str, job: Callable[[], object]) -> Callable[[], None]:
     """One heavy job at a time. A job that finds the place taken waits for its turn."""
 
     def run() -> None:
-        with _heavy, heavy_task(name):
+        least = get_settings().heavy_min_available_mb
+        with _heavy, heavy_task(name, min_available_mb=least):
             log.info("%s: %s", name, job())
 
     return run
@@ -181,6 +184,7 @@ def main(settings: Settings | None = None) -> None:
     setup_logging(settings.log_level)
     setup_telemetry("synoesis-worker", settings)
     start_http_server(settings.worker_metrics_port)
+    ensure_service()
     services = build_services(settings, MinioObjectStore(settings))
     redis_client = get_redis(settings.redis_url)
 

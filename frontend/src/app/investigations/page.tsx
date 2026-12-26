@@ -50,6 +50,7 @@ type Investigation = {
   tokens: number;
   not_before?: string | null;
   queue_reason?: string | null;
+  queue_position?: number | null;
   confidence_version?: string | null;
   created_at: string;
   steps?: Step[];
@@ -85,7 +86,7 @@ function InvestigationsView() {
     enabled: !!selected,
     queryFn: () =>
       unwrap(api.GET("/investigations/{investigation_id}" as never, { params: { path: { investigation_id: selected } } } as never)) as Promise<Investigation>,
-    refetchInterval: (query) => (query.state.data?.status === "running" ? 2_000 : query.state.data?.status === "queued" ? 15_000 : false),
+    refetchInterval: (query) => (query.state.data?.status === "running" ? 2_000 : query.state.data?.status === "queued" ? 5_000 : false),
   });
   const start = useMutation({
     mutationFn: async () => {
@@ -235,7 +236,8 @@ function InvestigationsView() {
               </div>
               {detail.data.status === "queued" ? (
                 <p className="text-sm" role="status">
-                  {detail.data.queue_reason ?? "En attente de quota."}{" "}
+                  {detail.data.queue_position ? <>Position dans la file : <span className="font-mono">{detail.data.queue_position}</span>. </> : null}
+                  Motif : {detail.data.queue_reason ?? "en attente de quota"}.{" "}
                   {detail.data.not_before && <>Début estimé : <span className="font-mono">{formatUtc(detail.data.not_before)}</span>. </>}
                   Elle démarre seule, vous pouvez fermer la page.
                 </p>

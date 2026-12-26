@@ -12,7 +12,7 @@ from rich.console import Console
 from rich.table import Table
 
 from synoesis.core.config import get_settings
-from synoesis.core.heavy import heavy_command
+from synoesis.core.heavy import give_way, heavy_command
 from synoesis.core.logging import setup_logging
 from synoesis.core.storage import MemoryObjectStore
 from synoesis.ingest.connectors.base import build_context
@@ -113,6 +113,7 @@ def test(source_id: str, limit: int = 5) -> None:
 
 
 @app.command()
+@heavy_command("collecte")
 def run(
     source: Annotated[str | None, typer.Option(help="Only these ids, comma separated")] = None,
     project: Annotated[
@@ -142,6 +143,7 @@ def run(
     for column in ("source", "fetched", "new", "dup", "updated", "suspected", "error"):
         table.add_column(column, overflow="fold")
     for cfg in configs:
+        give_way()
         try:
             s = run_source(cfg, services)
             table.add_row(

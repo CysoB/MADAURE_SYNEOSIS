@@ -19,7 +19,8 @@ data/ucdp/
 # Model caches
 .cache/
 hf-cache/
-models/
+/models/
+/frontend/models/
 
 # Python
 .venv/

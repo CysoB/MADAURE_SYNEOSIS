@@ -49,6 +49,7 @@ class InvestigationSummary(BaseModel):
     not_before: datetime | None = None
     queue_reason: str | None = None
     confidence_version: str | None = None
+    queue_position: int | None = None  # 1: next to run
 
 
 class InvestigationDetail(InvestigationSummary):
@@ -109,13 +110,21 @@ def list_investigations(
             .limit(limit)
             .offset(offset)
         ).all()
-        items = [InvestigationSummary.model_validate(r, from_attributes=True) for r in rows]
+        items = []
+        for row in rows:
+            item = InvestigationSummary.model_validate(row, from_attributes=True)
+            item.queue_position = service.queue_position(session, row)
+            items.append(item)
     return InvestigationPage(items=items, total=total)
 
 
 @router.get("/{investigation_id}")
 def get_investigation(investigation_id: uuid.UUID) -> InvestigationDetail:
-    return InvestigationDetail.model_validate(_load(investigation_id), from_attributes=True)
+    row = _load(investigation_id)
+    detail = InvestigationDetail.model_validate(row, from_attributes=True)
+    with session_scope(readonly=True) as session:
+        detail.queue_position = service.queue_position(session, row)
+    return detail
 
 
 @router.patch("/{investigation_id}/ach")

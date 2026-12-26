@@ -7,6 +7,8 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from synoesis.core.config import Settings
+
 LABELS = [
     "person",
     "organization",
@@ -108,6 +110,36 @@ class GlinerNer:
         if text is not original and text != original:
             spans = [_in_original(s, original, offsets) for s in spans]
         return merge_spans(spans)
+
+
+class SharedNer:
+    """The same model, held by the model service."""
+
+    def predict(self, text: str, threshold: float) -> list[Span]:
+        from synoesis.models.client import shared_models
+        from synoesis.processing.segment import spaced
+
+        original = text
+        text, offsets = spaced(original)
+        parts = list(windows(text))
+        if not parts:
+            return []
+        prompts = [label.replace("_", " ") for label in LABELS]
+        found = shared_models().ner([w for _, w in parts], prompts, threshold)
+        spans = [
+            Span(window[start:end], label.replace(" ", "_"), offset + start, offset + end, score)
+            for (offset, window), rows in zip(parts, found, strict=True)
+            for start, end, label, score in rows
+        ]
+        if text != original:
+            spans = [_in_original(s, original, offsets) for s in spans]
+        return merge_spans(spans)
+
+
+def build_ner(settings: Settings) -> NerModel:
+    if settings.ner_model == "urchade/gliner_multi-v2.1":
+        return SharedNer()
+    return GlinerNer(settings.ner_model, settings.ner_dtype)
 
 
 def _in_original(span: Span, original: str, offsets: list[int]) -> Span:

@@ -10,6 +10,7 @@ import functools
 import json
 import logging
 import os
+import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -19,9 +20,14 @@ from pathlib import Path
 import psutil
 from filelock import FileLock, Timeout
 
+from synoesis.core.config import get_settings
+
 log = logging.getLogger(__name__)
 FOLDER = Path("var")
-LOCK, JOURNAL = "heavy.lock", "heavy.jsonl"
+LOCK, JOURNAL, HOLDER, WAITERS = "heavy.lock", "heavy.jsonl", "heavy.holder", "heavy.wait"
+LOW_MEMORY = "mémoire disponible insuffisante"
+FRESH_S = 6.0
+_held = threading.local()
 
 
 def peak_mb() -> int:
@@ -36,20 +42,88 @@ def peak_mb() -> int:
     return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1000)  # type: ignore[attr-defined,unused-ignore]
 
 
-@contextmanager
-def heavy_task(name: str, folder: Path = FOLDER, wait: float = -1) -> Iterator[None]:
-    """Wait for the running heavy task to end, then hold the place."""
-    folder.mkdir(parents=True, exist_ok=True)
+def available_mb() -> int:
+    return int(psutil.virtual_memory().available / 1e6)
+
+
+def running(folder: Path = FOLDER) -> str | None:
+    """Name of the task that holds the place, if any."""
     lock = FileLock(folder / LOCK)
     try:
         lock.acquire(timeout=0)
     except Timeout:
-        log.warning("%s waits: another heavy task is running", name)
-        lock.acquire(timeout=wait)
+        try:
+            return str(json.loads((folder / HOLDER).read_text(encoding="utf-8"))["task"])
+        except (OSError, ValueError, KeyError):
+            return "tâche inconnue"
+    except OSError:
+        return None
+    lock.release()
+    return None
+
+
+def _waiting(folder: Path, urgent_only: bool = False) -> bool:
+    """Is another task waiting? A sign older than a few seconds is one of a dead program."""
+    for sign in (folder / WAITERS).glob("*.urgent" if urgent_only else "*"):
+        try:
+            if time.time() - sign.stat().st_mtime < FRESH_S:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _acquire(
+    lock: FileLock, name: str, folder: Path, wait: float, urgent: bool,
+    min_available_mb: int, on_wait: Callable[[str], None] | None,
+) -> None:  # fmt: skip
+    """Take the place when it is free, when memory allows it, and after an urgent task."""
+    started, told = time.monotonic(), ""
+    suffix = "urgent" if urgent else "normal"
+    sign = folder / WAITERS / f"{os.getpid()}-{threading.get_ident()}.{suffix}"
+    try:
+        while True:
+            reason = ""
+            if min_available_mb and available_mb() < min_available_mb:
+                reason = LOW_MEMORY
+            elif not urgent and _waiting(folder, urgent_only=True):
+                reason = "une enquête attend"
+            else:
+                try:
+                    lock.acquire(timeout=0)
+                    return
+                except Timeout:
+                    reason = f"tâche en cours : {running(folder) or 'autre programme'}"
+            if 0 <= wait <= time.monotonic() - started:
+                raise Timeout(str(folder / LOCK))
+            if reason != told:
+                told = reason
+                log.warning("%s waits: %s", name, reason)
+                if on_wait:
+                    on_wait(reason)
+            sign.parent.mkdir(exist_ok=True)
+            sign.touch()
+            time.sleep(0.5 if urgent else 1.0)
+    finally:
+        sign.unlink(missing_ok=True)
+
+
+@contextmanager
+def heavy_task(
+    name: str, folder: Path = FOLDER, wait: float = -1, *, urgent: bool = False,
+    min_available_mb: int = 0, on_wait: Callable[[str], None] | None = None,
+) -> Iterator[None]:  # fmt: skip
+    """Wait for the running heavy task to end, then hold the place."""
+    folder.mkdir(parents=True, exist_ok=True)
+    lock = FileLock(folder / LOCK)
+    _acquire(lock, name, folder, wait, urgent, min_available_mb, on_wait)
+    _note_holder(name, folder)
+    _held.place = (lock, name, folder, min_available_mb)
     start = time.monotonic()
     try:
         yield
     finally:
+        _held.place = None
         lock.release()
         row = {
             "task": name, "pid": os.getpid(),
@@ -60,13 +134,34 @@ def heavy_task(name: str, folder: Path = FOLDER, wait: float = -1) -> Iterator[N
             journal.write(json.dumps(row) + "\n")
 
 
+def _note_holder(name: str, folder: Path) -> None:
+    holder = {"task": name, "pid": os.getpid(), "since": datetime.now(UTC).isoformat()}
+    (folder / HOLDER).write_text(json.dumps(holder), encoding="utf-8")
+
+
+def give_way(before: Callable[[], None] | None = None) -> bool:
+    """Called by long tasks between two items: let the ones that wait pass, then go on.
+    `before` frees what the task holds in memory."""
+    place = getattr(_held, "place", None)
+    if place is None or not _waiting(place[2]):
+        return False
+    if before:
+        before()
+    lock, name, folder, least = place
+    lock.release()
+    time.sleep(2.5)  # time for the others to take the place
+    _acquire(lock, name, folder, -1, False, least, None)
+    _note_holder(name, folder)
+    return True
+
+
 def heavy_command[**P, R](name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """The same, around a command of the command line."""
 
     def wrap(function: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(function)
         def run(*args: P.args, **kwargs: P.kwargs) -> R:
-            with heavy_task(name):
+            with heavy_task(name, min_available_mb=get_settings().heavy_min_available_mb):
                 return function(*args, **kwargs)
 
         return run

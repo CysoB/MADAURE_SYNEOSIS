@@ -199,6 +199,24 @@ class PromptGuardDetector:
         return InjectionVerdict(score >= self.threshold, round(score, 3), self.name)
 
 
+class SharedPromptGuard:
+    """The same model, held by the model service."""
+
+    name = "prompt_guard"
+
+    def __init__(self, threshold: float = 0.5) -> None:
+        from synoesis.models.client import shared_models
+
+        self.threshold = threshold
+        self._models = shared_models()
+        self._models.guard(["ok"])  # absent model: said at once, the rules go on alone
+
+    def scan(self, text: str) -> InjectionVerdict:
+        windows = [text[i : i + 1500] for i in range(0, min(len(text), 12000), 1500)] or [""]
+        score = max(self._models.guard(windows))
+        return InjectionVerdict(score >= self.threshold, round(score, 3), self.name)
+
+
 class CompositeDetector:
     def __init__(self, detectors: list[InjectionDetector]) -> None:
         self.detectors = detectors
@@ -220,7 +238,13 @@ def build_detector(
     if not enabled:
         return regex
     try:
-        guard = PromptGuardDetector(model_name, threshold, token or None)
+        from synoesis.models.engine import FOLDER, GUARD, SPECS
+
+        guard: InjectionDetector
+        if model_name == GUARD and (FOLDER / SPECS["guard"].file).exists():
+            guard = SharedPromptGuard(threshold)
+        else:
+            guard = PromptGuardDetector(model_name, threshold, token or None)
     except Exception as exc:  # gated model, missing token or missing ML extra
         log.warning(
             "Prompt Guard unavailable (%s: %s); falling back to regex-only injection scanning. "
