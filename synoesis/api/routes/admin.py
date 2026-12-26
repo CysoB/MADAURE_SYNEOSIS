@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from collections import deque
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
@@ -306,6 +306,61 @@ def disabled_connectors() -> list[DisabledConnector]:
                     )
                 )
     return out
+
+
+class EnvVariable(BaseModel):
+    name: str
+    state: Literal["présente", "absente", "invalide"]
+    use: str
+    where: str
+    limits: str
+    detail: str
+    tested: bool
+
+
+class EnvCheck(BaseModel):
+    at: datetime | None = Field(description="Null: never checked")
+    variables: list[EnvVariable]
+
+
+@router.get("/env-check")
+def env_check() -> EnvCheck:
+    """Last check of the variables: their state, never a value."""
+    from synoesis.envcheck import RESULTS
+
+    if not RESULTS.exists():
+        return EnvCheck(at=None, variables=[])
+    return EnvCheck.model_validate_json(RESULTS.read_text(encoding="utf-8"))
+
+
+@router.post("/env-check")
+def run_env_check() -> EnvCheck:
+    """One small call per key that is present."""
+    from synoesis.envcheck import RESULTS, run
+
+    run(get_settings())
+    return EnvCheck.model_validate_json(RESULTS.read_text(encoding="utf-8"))
+
+
+class Consent(BaseModel):
+    allowed: bool
+
+
+@router.get("/llm-consent")
+def llm_consent() -> Consent:
+    """May the questions and notes of the analyst go to the backup model services?"""
+    from synoesis.llm.consent import allowed
+
+    return Consent(allowed=allowed())
+
+
+@router.post("/llm-consent")
+def set_llm_consent(body: Consent) -> Consent:
+    from synoesis.llm.consent import allow
+
+    with session_scope() as session:
+        allow(session, body.allowed)
+    return body
 
 
 class ClientTiming(BaseModel):

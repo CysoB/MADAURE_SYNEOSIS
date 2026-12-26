@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { CapacityPanel, ClassifierPanel, CoverageGroupsPanel, DisabledPanel } from "@/components/admin/OperationsPanels";
+import { ConsentPanel, VariablesPanel } from "@/components/admin/VariablesPanel";
 import { EvaluationPanel, InjectionPanel, QuotaPanel } from "@/components/admin/EvaluationPanels";
 import { ChartPanel } from "@/components/charts/Chart";
 import { tokensOption } from "@/components/charts/options";
@@ -101,6 +102,8 @@ export default function Page() {
       </div>
       {u?.days.length ? <TokensChart days={u.days} /> : <Panel title="Jetons LLM par jour"><Empty>Aucun appel LLM enregistré.</Empty></Panel>}
       <CapacityPanel />
+      <VariablesPanel />
+      <ConsentPanel />
       <DisabledPanel />
       <ClassifierPanel />
       <CoverageGroupsPanel />

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 from sqlalchemy import text
 
 from synoesis.core.config import get_settings
@@ -51,3 +51,30 @@ def health(response: Response) -> dict[str, Any]:
         "status": "ok" if all(v == "ok" for v in components.values()) else "degraded",
         "components": components,
     }
+
+
+@router.get("/health/state")
+def system_state() -> dict[str, Any]:
+    """Services, connectors, queues, quota, memory, disk, backups, and what needs attention."""
+    from synoesis.system import problems, state
+
+    found = state(get_settings(), api=False)
+    found["services"]["api"] = "ok"
+    return {**found, "problems": [sentence for _, _, sentence in problems(found)]}
+
+
+@router.get("/health/journal")
+def system_journal(hours: float = Query(24, gt=0, le=720)) -> list[dict[str, Any]]:
+    """The samples of the worker, thinned out to a few hundred points."""
+    from synoesis.system import read_journal
+
+    return [
+        {
+            "at": r["at"], "memory_mb": r["memory"].get("total_mb"),
+            "available_mb": r["memory"].get("available_mb"), "search_ms": r.get("search_ms"),
+            "failed_runs": r.get("failed_runs"), "runs": r.get("runs"),
+            "documents": r.get("documents"), "llm_queue": sum(r["queues"].get("llm", {}).values()),
+            "disk_free_gb": r["disk"].get("free_gb"),
+        }
+        for r in read_journal(hours)
+    ]  # fmt: skip

@@ -64,7 +64,7 @@ function AlertsView() {
       unwrap(api.PATCH("/alerts/{alert_id}" as never, { params: { path: { alert_id: id } }, body: { status: next } } as never)),
     onSuccess: () => void client.invalidateQueries({ queryKey: ["alerts"] }),
   });
-  const items = alerts.data?.items ?? [];
+  const items = useMemo(() => alerts.data?.items ?? [], [alerts.data]);
   const groups = useMemo(() => {
     const map = new Map<string, Alert[]>();
     for (const alert of items) {

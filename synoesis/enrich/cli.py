@@ -83,6 +83,16 @@ def run(
 
 
 @app.command()
+@heavy_command("translate")
+def translate(seconds: float = 240.0) -> None:
+    """One slice of the local translation queue."""
+    from synoesis.enrich.runner import run_translations
+
+    stats = run_translations(get_settings(), seconds)
+    print(f"{stats.done} done, {stats.failed} failed, {stats.deferred} deferred")
+
+
+@app.command()
 def status() -> None:
     """Counts of the R4/R5 tables and today's LLM token use."""
     from synoesis.core.db import session_scope

@@ -33,9 +33,11 @@ from synoesis.ingest.core.runner import (
     runnable_sources,
 )
 from synoesis.ingest.core.scheduler import APSchedulerScheduler, Scheduler
+from synoesis.maintenance import apply_caps
 from synoesis.models.client import ensure_service
 from synoesis.projections.weaviate_sync import drain_outbox, reconcile_projection
 from synoesis.signals.runner import run_cycle as run_signals
+from synoesis.system import journal
 
 log = logging.getLogger("synoesis.worker")
 _ingest_lock = threading.Lock()
@@ -93,10 +95,9 @@ def enrich_once(settings: Settings) -> None:
 
 
 def translate_once(settings: Settings) -> str:
-    from synoesis.enrich.runner import run_translations
+    from synoesis.enrich.runner import translate_apart
 
-    done = run_translations(settings)
-    return f"{done.done} done, {done.failed} failed"
+    return translate_apart(settings.translate_seconds)
 
 
 def sync_graph(settings: Settings) -> None:
@@ -171,9 +172,18 @@ def monthly_forecast(settings: Settings) -> dict[str, Any]:
 
 
 def scheduled_backup(settings: Settings) -> str:
+    from synoesis.alerts.system import raise_alert
     from synoesis.maintenance import dump_database
 
-    return dump_database(settings).name
+    try:
+        return dump_database(settings).name
+    except Exception as exc:
+        with session_scope() as session:
+            raise_alert(
+                session, settings, "backup", "la sauvegarde a échoué", type(exc).__name__,
+                "critical", "failed",
+            )  # fmt: skip
+        raise
 
 
 def check_llm(settings: Settings) -> dict[str, bool]:
@@ -223,7 +233,7 @@ def main(settings: Settings | None = None) -> None:
         scheduler.schedule_interval(
             "translate",
             settings.translate_interval_s,
-            heavy("translate", partial(translate_once, settings)),
+            lambda: log.info("translate: %s", translate_once(settings)),
             immediate=False,
         )
         scheduler.schedule_interval(
@@ -238,6 +248,10 @@ def main(settings: Settings | None = None) -> None:
             settings.backup_interval_s,
             heavy("backup", partial(scheduled_backup, settings)),
         )
+    scheduler.schedule_interval("journal", 300, lambda: journal(settings), immediate=False)
+    scheduler.schedule_interval(
+        "clean", 24 * 3600, lambda: log.info("disk limits: %s", apply_caps(settings))
+    )
     if settings.graph_backend == "neo4j":
         scheduler.schedule_interval("graph-outbox", 30, partial(sync_graph, settings))
     if settings.alert_interval_s > 0:

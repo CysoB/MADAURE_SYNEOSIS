@@ -8,6 +8,7 @@ from datetime import datetime
 from lxml import etree
 
 from synoesis.ingest.connectors.base import Connector, require
+from synoesis.ingest.connectors.listing import read_new
 from synoesis.ingest.core.models import RawItem, SourceConfig
 from synoesis.processing.normalize import parse_datetime
 
@@ -51,6 +52,9 @@ class SitemapConnector(Connector):
                     if loc
                 )
                 continue
+            if self.cfg.params.get("read_pages"):  # no title in the map: each page is read once
+                yield from read_new(self, self._newest(root))
+                return
             for node in root.findall("sm:url", NS):
                 item = self._to_item(node, raw_ref, sha)
                 if item is None or (since and item.published_at and item.published_at < since):
@@ -59,6 +63,14 @@ class SitemapConnector(Connector):
                 emitted += 1
                 if emitted >= self.cfg.max_items:
                     break
+
+    @staticmethod
+    def _newest(root: etree._Element) -> list[str]:
+        dated = [
+            (_text(n, "sm:lastmod") or "", _text(n, "sm:loc") or "")
+            for n in root.findall("sm:url", NS)
+        ]
+        return [loc for _, loc in sorted(dated, reverse=True) if loc]
 
     def _to_item(self, node: etree._Element, raw_ref: str, sha: str) -> RawItem | None:
         loc = _text(node, "sm:loc")

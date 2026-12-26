@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import gc
 import re
+from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -123,8 +124,8 @@ def route(source: str | None, target: str) -> list[tuple[str, str, str]] | None:
 
     Chosen on FLORES-200 devtest (docs/DECISIONS.md, D67): the Opus-MT pair of each language,
     through English to reach French, since the pivot beat the direct models. Two exceptions:
-    NLLB for Korean, Vietnamese and Ukrainian (+7 chrF++; non-commercial licence only) and FuguMT for Japanese,
-    because Opus-MT invents sentences on Japanese headlines."""
+    NLLB for Korean, Vietnamese and Ukrainian (+7 chrF++; non-commercial licence only) and
+    FuguMT for Japanese, because Opus-MT invents sentences on Japanese headlines."""
     code = base(source)
     if not code or code == target or target not in ("en", "fr"):
         return None
@@ -143,19 +144,22 @@ def route(source: str | None, target: str) -> list[tuple[str, str, str]] | None:
 
 
 class Engine:
-    """Loads the model a step needs and frees the previous one."""
+    """Loads the models a step needs. Two stay loaded, because a batch goes to English, then to
+    French: each change of model costs seconds, and leaves some memory behind."""
+
+    KEPT = 2
 
     def __init__(self, threads: int = 6, beam: int = 2, cache_dir: Path | None = None) -> None:
         self.threads, self.beam, self.cache_dir = threads, beam, cache_dir
-        self._name: str | None = None
-        self._translator: Any = None
-        self._source: Any = None
-        self._target: Any = None
+        self._loaded: OrderedDict[str, tuple[Any, Any, Any]] = OrderedDict()
 
-    def _load(self, name: str) -> None:
-        if self._name == name:
-            return
-        self.close()
+    def _load(self, name: str) -> tuple[Any, Any, Any]:
+        if name in self._loaded:
+            self._loaded.move_to_end(name)
+            return self._loaded[name]
+        while len(self._loaded) >= self.KEPT:
+            self._loaded.popitem(last=False)
+            gc.collect()
         import ctranslate2
         import sentencepiece as spm
         from huggingface_hub import snapshot_download
@@ -166,16 +170,15 @@ class Engine:
         except Exception:
             folder = Path(snapshot_download(repo, cache_dir=self.cache_dir))
         files = ("sentencepiece.bpe.model",) * 2 if name == NLLB else ("source.spm", "target.spm")
-        self._source, self._target = (
-            spm.SentencePieceProcessor(model_file=str(folder / f)) for f in files
-        )
-        self._translator = ctranslate2.Translator(
+        source, target = (spm.SentencePieceProcessor(model_file=str(folder / f)) for f in files)
+        translator = ctranslate2.Translator(
             str(folder), device="cpu", compute_type="int8", intra_threads=self.threads
         )
-        self._name = name
+        self._loaded[name] = (translator, source, target)
+        return self._loaded[name]
 
     def close(self) -> None:
-        self._translator = self._source = self._target = self._name = None
+        self._loaded.clear()
         gc.collect()
 
     def step(self, name: str, sentences: list[str], source: str, target: str) -> list[str]:
@@ -188,16 +191,16 @@ class Engine:
         """The same, with the mean log-probability of each sentence: how sure the model is."""
         if not sentences:
             return [], []
-        self._load(name)
+        translator, source_pieces, target_pieces = self._load(name)
         sentences = [prepare(s, source) or s for s in sentences]
-        tokens = self._source.encode(sentences, out_type=str)
+        tokens = source_pieces.encode(sentences, out_type=str)
         prefix = None
         if name == NLLB:
             tokens = [[NLLB_CODES[source], *t, "</s>"] for t in tokens]
             prefix = [[NLLB_CODES[target]]] * len(tokens)
         else:
             tokens = [[*t, "</s>"] for t in tokens]
-        results = self._translator.translate_batch(
+        results = translator.translate_batch(
             tokens,
             target_prefix=prefix,
             beam_size=self.beam,
@@ -210,5 +213,5 @@ class Engine:
         out = []
         for r in results:
             best = r.hypotheses[0][1 if name == NLLB else 0 :]
-            out.append(self._target.decode([t for t in best if t != "</s>"]).strip())
+            out.append(target_pieces.decode([t for t in best if t != "</s>"]).strip())
         return out, [float(r.scores[0]) for r in results]

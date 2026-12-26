@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import html
+import json
 import subprocess
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from synoesis.core.models import (
     EventUpdate,
     LLMCache,
     LLMUsage,
+    Outbox,
     ProcessingStep,
     Relation,
 )
@@ -59,6 +61,103 @@ def dump_database(
         partial.unlink(missing_ok=True)
     rotate(directory, settings.backup_keep)
     return target
+
+
+RESTORED = "synoesis_restore_test"
+
+
+def test_restore(settings: Settings, dump: Path | None = None) -> dict[str, Any]:
+    """A backup is only worth what it gives back: restore it beside the real database, compare
+    the number of rows of each table, drop the copy. The real database is only read."""
+    from sqlalchemy.engine import make_url
+
+    dumps = sorted(BACKUP_DIR.glob("*.dump"), key=lambda p: p.stat().st_mtime)
+    if dump is None and not dumps:
+        raise BackupMissingError("no backup in var/backups/")
+    source = dump or dumps[-1]
+    url = make_url(settings.database_url)
+    user, name = str(url.username), str(url.database)
+    base = ["docker", "compose", "exec", "-T", "postgres"]
+
+    def sql(database: str, query: str) -> str:
+        command = [
+            *base,
+            "psql",
+            "-U",
+            user,
+            "-d",
+            database,
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-Atc",
+            query,
+        ]
+        return subprocess.run(
+            command, capture_output=True, text=True, check=True, timeout=300
+        ).stdout
+
+    counts = (
+        "select table_name, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c "
+        "from %I', table_name), false, true, '')))[1]::text from information_schema.tables "
+        "where table_schema = 'public' and table_type = 'BASE TABLE' order by 1"
+    )
+    start = time.monotonic()
+    sql(name, f"drop database if exists {RESTORED}")
+    sql(name, f"create database {RESTORED}")
+    try:
+        with source.open("rb") as data:
+            done = subprocess.run(
+                [*base, "pg_restore", "-U", user, "-d", RESTORED, "--no-owner"],
+                stdin=data, capture_output=True, timeout=900,
+            )  # fmt: skip
+        found = dict(r.split("|") for r in sql(RESTORED, counts).split())
+        live = dict(r.split("|") for r in sql(name, counts).split())
+    finally:
+        sql(name, f"drop database if exists {RESTORED}")
+    result = {
+        "ok": done.returncode == 0 and set(found) == set(live) and int(found["documents"]) > 0,
+        "dump": source.name, "at": datetime.now(UTC).isoformat(),
+        "seconds": round(time.monotonic() - start), "tables": len(found),
+        "rows": sum(map(int, found.values())), "rows_live": sum(map(int, live.values())),
+        "documents": int(found["documents"]), "missing": sorted(set(live) - set(found)),
+    }  # fmt: skip
+    (BACKUP_DIR / "restore_test.json").write_text(json.dumps(result), encoding="utf-8")
+    return result
+
+
+CACHE_ROWS = 20_000
+MODELS_MAX_MB = 6_000
+
+
+def apply_caps(settings: Settings) -> dict[str, Any]:
+    """Disk limits. Positions of aircraft and ships have their own (48 h, 200 000 rows). Local
+    models are only measured: deleting one would stop the program that uses it."""
+    from synoesis.core.db import session_scope
+
+    var = Path("var")
+    removed = 0
+    for old in [*var.glob("logs/*.log.[5-9]"), *var.glob("backups/*.partial")]:
+        old.unlink(missing_ok=True)
+        removed += 1
+    with session_scope() as session:
+        keep = session.scalars(
+            select(LLMCache.created_at)
+            .order_by(LLMCache.created_at.desc())
+            .offset(CACHE_ROWS)
+            .limit(1)
+        ).first()
+        cached = (
+            _deleted(session, delete(LLMCache).where(LLMCache.created_at <= keep)) if keep else 0
+        )
+        done = _deleted(
+            session,
+            delete(Outbox).where(Outbox.processed_at < datetime.now(UTC) - timedelta(days=7)),
+        )
+    size = sum(f.stat().st_size for f in (var / "models").rglob("*") if f.is_file()) // 2**20
+    return {
+        "files": removed, "cached_answers": cached, "index_messages": done, "models_mb": size,
+        "models_over": size > MODELS_MAX_MB,
+    }  # fmt: skip
 
 
 def rotate(directory: Path, keep: int) -> list[Path]:

@@ -188,7 +188,9 @@ class ModelHouse:
     def rerank(self, query: str, texts: list[str], length: int = 192) -> list[float]:
         def run(chosen: list[int]) -> list[float]:
             with self._lock:
-                logits, _ = self._run("rerank", [(query, texts[i][: 5 * length]) for i in chosen], length)
+                logits, _ = self._run(
+                    "rerank", [(query, texts[i][: 5 * length]) for i in chosen], length
+                )
             return [float(v) for v in logits[:, 0]]
 
         return self._by_length([len(t) for t in texts], 8, run)

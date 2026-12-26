@@ -136,3 +136,18 @@ export function tokensOption(days: { day: string; input: number; output: number 
     ],
   };
 }
+
+/** One measure over time. A missing sample is a hole in the line, never a zero. */
+export function timeOption(points: { at: string; value: number | null }[], unit: string): EChartsCoreOption {
+  return {
+    grid: { left: 52, right: 16, top: 12, bottom: 28 },
+    tooltip: {
+      ...TOOLTIP,
+      trigger: "axis",
+      valueFormatter: (v: unknown) => (typeof v === "number" ? `${formatNumber(v)} ${unit}` : "aucune mesure"),
+    },
+    xAxis: { type: "time", axisLabel: { ...AXIS_LABEL, hideOverlap: true }, axisLine: SPLIT_LINE },
+    yAxis: { type: "value", axisLabel: VALUE_LABEL, splitLine: SPLIT_LINE },
+    series: [{ type: "line", showSymbol: points.length < 40, connectNulls: false, lineStyle: { width: 2 }, data: points.map((p) => [p.at, p.value]) }],
+  };
+}

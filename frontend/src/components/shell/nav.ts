@@ -6,6 +6,7 @@ import {
   Scale,
   Binoculars,
   Globe2,
+  HeartPulse,
   LayoutDashboard,
   ListTree,
   Network,
@@ -38,6 +39,7 @@ export const NAV_EN: Record<(typeof NAV)[number]["href"], string> = {
   "/alerts": "Alerts",
   "/sources": "Sources",
   "/annotation": "Annotation",
+  "/health": "Health",
   "/admin": "Administration",
 };
 
@@ -60,6 +62,7 @@ export const NAV = [
   { href: "/alerts", label: "Alertes", icon: Bell, key: "8" },
   { href: "/sources", label: "Sources", icon: Radar, key: "9" },
   { href: "/annotation", label: "Annotation", icon: ClipboardCheck, key: "" },
+  { href: "/health", label: "Santé", icon: HeartPulse, key: "" },
   { href: "/admin", label: "Administration", icon: Settings2, key: "0" },
 ] as const;
 

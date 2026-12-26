@@ -277,17 +277,19 @@ def classify_llm_command(limit: int = typer.Option(0, help="0 uses classify_max_
 
 
 @app.command("translate-missing")
-@heavy_command("translate")
 def translate_missing_command(
     minutes: float = typer.Option(20.0, help="Stop after this many minutes"),
     redo: str = typer.Option("", help="Languages to translate again (older version), e.g. ko,uk"),
 ) -> None:
     """Queue the documents never translated, then run the local translation queue."""
+    import time
+    from datetime import datetime
+
     from sqlalchemy import delete, select
 
     from synoesis.core.db import session_scope
     from synoesis.core.models import Document, Translation
-    from synoesis.enrich.runner import run_translations
+    from synoesis.enrich.runner import translate_apart
     from synoesis.llm.queue import BACKLOG, enqueue_tasks
     from synoesis.processing.mt import VERSION, base, route
 
@@ -311,7 +313,12 @@ def translate_missing_command(
             )
         enqueue_tasks(session, "translate", missing, BACKLOG)
     console.print({"queued": len(missing)})
-    console.print(run_translations(get_settings(), minutes * 60))
+    end = time.monotonic() + minutes * 60
+    while (left := end - time.monotonic()) > 0:
+        done = translate_apart(min(left, 300))
+        console.print(f"{datetime.now():%H:%M} {done}")
+        if done.startswith("0 done"):
+            break
 
 
 @app.command("reclassify-lexical")

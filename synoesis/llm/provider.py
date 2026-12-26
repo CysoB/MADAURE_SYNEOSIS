@@ -332,6 +332,13 @@ class FallbackProvider:
         self.breakers = breakers
         self.name = "+".join(p.name for p in providers)
 
+    @staticmethod
+    def _may_use(provider: LLMProvider, purpose: str) -> bool:
+        """The backup services only receive public content, unless the analyst agreed."""
+        from synoesis.llm.consent import may_leave
+
+        return provider.name not in BACKUPS or may_leave(purpose)
+
     def stream_text(
         self, system: str, user: str, tier: ModelTier, budget: Budget, purpose: str = "qa"
     ) -> Iterator[str]:
@@ -339,7 +346,7 @@ class FallbackProvider:
         tokens already sent to the client cannot be taken back)."""
         for i, provider in enumerate(self.providers):
             breaker = self.breakers[provider.name]
-            if breaker.is_open:
+            if breaker.is_open or not self._may_use(provider, purpose):
                 continue
             emitted = False
             try:
@@ -374,6 +381,9 @@ class FallbackProvider:
         retry_at: datetime | None = None
         for provider in self.providers:
             breaker = self.breakers[provider.name]
+            if not self._may_use(provider, purpose):
+                errors.append(f"{provider.name}: accord de l'analyste absent")
+                continue
             if breaker.is_open:
                 errors.append(f"{provider.name}: circuit open")
                 continue

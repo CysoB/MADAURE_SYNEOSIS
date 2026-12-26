@@ -21,6 +21,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/health/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System State
+         * @description Services, connectors, queues, quota, memory, disk, backups, and what needs attention.
+         */
+        get: operations["system_state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System Journal
+         * @description The samples of the worker, thinned out to a few hundred points.
+         */
+        get: operations["system_journal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/hypergraph": {
         parameters: {
             query?: never;
@@ -148,6 +188,46 @@ export interface paths {
          *     whole: the single-source button stays available for a deliberate exception.
          */
         post: operations["activate_sources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/exits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Probation Exits
+         * @description Sources that left probation by themselves in the last 30 days, and the criteria.
+         */
+        get: operations["probation_exits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources/{source_id}/veto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Veto Exit
+         * @description One click: back to probation, and never released again by the program.
+         */
+        post: operations["veto_exit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -851,6 +931,51 @@ export interface paths {
         get: operations["disabled_connectors"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/env-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Env Check
+         * @description Last check of the variables: their state, never a value.
+         */
+        get: operations["env_check"];
+        put?: never;
+        /**
+         * Run Env Check
+         * @description One small call per key that is present.
+         */
+        post: operations["run_env_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/llm-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Llm Consent
+         * @description May the questions and notes of the analyst go to the backup model services?
+         */
+        get: operations["llm_consent"];
+        put?: never;
+        /** Set Llm Consent */
+        post: operations["set_llm_consent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2249,7 +2374,10 @@ export interface components {
             n: number;
             /** Base Rate */
             base_rate: number;
-            /** Coverage 90 */
+            /**
+             * Coverage 90
+             * @description Of the model issued for this horizon
+             */
             coverage_90: number | null;
             /** Issued */
             issued: boolean;
@@ -2640,6 +2768,11 @@ export interface components {
             /** Last Error */
             last_error: string | null;
         };
+        /** Consent */
+        Consent: {
+            /** Allowed */
+            allowed: boolean;
+        };
         /** ContradictionOut */
         ContradictionOut: {
             /** Claim A Id */
@@ -3020,6 +3153,36 @@ export interface components {
             type: string;
             /** Qid */
             qid: string | null;
+        };
+        /** EnvCheck */
+        EnvCheck: {
+            /**
+             * At
+             * @description Null: never checked
+             */
+            at: string | null;
+            /** Variables */
+            variables: components["schemas"]["EnvVariable"][];
+        };
+        /** EnvVariable */
+        EnvVariable: {
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "présente" | "absente" | "invalide";
+            /** Use */
+            use: string;
+            /** Where */
+            where: string;
+            /** Limits */
+            limits: string;
+            /** Detail */
+            detail: string;
+            /** Tested */
+            tested: boolean;
         };
         /** EvalComparison */
         EvalComparison: {
@@ -3678,6 +3841,8 @@ export interface components {
             queue_reason?: string | null;
             /** Confidence Version */
             confidence_version?: string | null;
+            /** Queue Position */
+            queue_position?: number | null;
             /** Route */
             route: {
                 [key: string]: unknown;
@@ -3754,6 +3919,8 @@ export interface components {
             queue_reason?: string | null;
             /** Confidence Version */
             confidence_version?: string | null;
+            /** Queue Position */
+            queue_position?: number | null;
         };
         /** ItemOut */
         ItemOut: {
@@ -4182,6 +4349,11 @@ export interface components {
             expected: number | null;
             /** Interval */
             interval: number[] | null;
+            /**
+             * Calibrated
+             * @description The interval held 85 to 95 % of the past months
+             */
+            calibrated: boolean;
             /** Model */
             model: string | null;
         };
@@ -4394,6 +4566,31 @@ export interface components {
             claims: number;
             /** Reason */
             reason: string;
+        };
+        /** ProbationExit */
+        ProbationExit: {
+            /** Source Id */
+            source_id: string;
+            /** Name */
+            name: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Status */
+            status: string;
+            /** History */
+            history: {
+                [key: string]: unknown;
+            };
+        };
+        /** ProbationExits */
+        ProbationExits: {
+            /** Criteria */
+            criteria: string[];
+            /** Exits */
+            exits: components["schemas"]["ProbationExit"][];
         };
         /** ProbationProposal */
         ProbationProposal: {
@@ -5449,6 +5646,61 @@ export interface operations {
             };
         };
     };
+    system_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    system_journal: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     hypergraph: {
         parameters: {
             query?: {
@@ -5662,6 +5914,55 @@ export interface operations {
                 content: {
                     "application/json": string[];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    probation_exits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProbationExits"];
+                };
+            };
+        };
+    };
+    veto_exit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -6956,6 +7257,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DisabledConnector"][];
+                };
+            };
+        };
+    };
+    env_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvCheck"];
+                };
+            };
+        };
+    };
+    run_env_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvCheck"];
+                };
+            };
+        };
+    };
+    llm_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Consent"];
+                };
+            };
+        };
+    };
+    set_llm_consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Consent"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Consent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

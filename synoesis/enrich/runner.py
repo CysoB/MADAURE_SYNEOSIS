@@ -4,6 +4,9 @@ failure never blocks the batch."""
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
+import sys
 import time
 import uuid
 from collections.abc import Callable
@@ -182,6 +185,20 @@ def run_translations(settings: Settings, max_seconds: float | None = None) -> Qu
         )
     finally:
         service.close()
+
+
+def translate_apart(seconds: float) -> str:
+    """The same, in a program of its own that ends after `seconds`: the translation library keeps
+    part of its memory after each model, and only the end of a program gives it back. It takes
+    the heavy place itself."""
+    done = subprocess.run(
+        [sys.executable, "-m", "synoesis.enrich.cli", "translate", "--seconds", str(seconds)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        creationflags=0x08000000 if os.name == "nt" else 0,  # no console window
+    )  # fmt: skip
+    if done.returncode:
+        raise RuntimeError(f"translation ended with code {done.returncode}")
+    return (done.stdout.strip().splitlines() or [""])[-1]
 
 
 def _aliases(settings: Settings) -> None:

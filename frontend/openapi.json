@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MADAURE SYNOESIS",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "paths": {
     "/health": {
@@ -21,6 +21,81 @@
                   "additionalProperties": true,
                   "type": "object",
                   "title": "Response Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/state": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "System State",
+        "description": "Services, connectors, queues, quota, memory, disk, backups, and what needs attention.",
+        "operationId": "system_state",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response System State"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/journal": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "System Journal",
+        "description": "The samples of the worker, thinned out to a few hundred points.",
+        "operationId": "system_journal",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 720,
+              "exclusiveMinimum": 0,
+              "default": 24,
+              "title": "Hours"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true
+                  },
+                  "title": "Response System Journal"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -416,6 +491,64 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/exits": {
+      "get": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Probation Exits",
+        "description": "Sources that left probation by themselves in the last 30 days, and the criteria.",
+        "operationId": "probation_exits",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbationExits"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/{source_id}/veto": {
+      "post": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Veto Exit",
+        "description": "One click: back to probation, and never released again by the program.",
+        "operationId": "veto_exit",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -3410,6 +3543,109 @@
                   },
                   "type": "array",
                   "title": "Response Disabled Connectors"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/env-check": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Env Check",
+        "description": "Last check of the variables: their state, never a value.",
+        "operationId": "env_check",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvCheck"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Run Env Check",
+        "description": "One small call per key that is present.",
+        "operationId": "run_env_check",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvCheck"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/llm-consent": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Llm Consent",
+        "description": "May the questions and notes of the analyst go to the backup model services?",
+        "operationId": "llm_consent",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consent"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Set Llm Consent",
+        "operationId": "set_llm_consent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Consent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Consent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -7838,7 +8074,8 @@
                 "type": "null"
               }
             ],
-            "title": "Coverage 90"
+            "title": "Coverage 90",
+            "description": "Of the model issued for this horizon"
           },
           "issued": {
             "type": "boolean",
@@ -8966,6 +9203,19 @@
           "last_error"
         ],
         "title": "ConnectorOut"
+      },
+      "Consent": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed"
+        ],
+        "title": "Consent"
       },
       "ContradictionOut": {
         "properties": {
@@ -10285,6 +10535,84 @@
           "qid"
         ],
         "title": "EntityRef"
+      },
+      "EnvCheck": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At",
+            "description": "Null: never checked"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/EnvVariable"
+            },
+            "type": "array",
+            "title": "Variables"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "variables"
+        ],
+        "title": "EnvCheck"
+      },
+      "EnvVariable": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "présente",
+              "absente",
+              "invalide"
+            ],
+            "title": "State"
+          },
+          "use": {
+            "type": "string",
+            "title": "Use"
+          },
+          "where": {
+            "type": "string",
+            "title": "Where"
+          },
+          "limits": {
+            "type": "string",
+            "title": "Limits"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "tested": {
+            "type": "boolean",
+            "title": "Tested"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "state",
+          "use",
+          "where",
+          "limits",
+          "detail",
+          "tested"
+        ],
+        "title": "EnvVariable"
       },
       "EvalComparison": {
         "properties": {
@@ -12214,6 +12542,17 @@
             ],
             "title": "Confidence Version"
           },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
+          },
           "route": {
             "additionalProperties": true,
             "type": "object",
@@ -12444,6 +12783,17 @@
               }
             ],
             "title": "Confidence Version"
+          },
+          "queue_position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue Position"
           }
         },
         "type": "object",
@@ -13586,6 +13936,11 @@
             ],
             "title": "Interval"
           },
+          "calibrated": {
+            "type": "boolean",
+            "title": "Calibrated",
+            "description": "The interval held 85 to 95 % of the past months"
+          },
           "model": {
             "anyOf": [
               {
@@ -13605,6 +13960,7 @@
           "term",
           "expected",
           "interval",
+          "calibrated",
           "model"
         ],
         "title": "MonthlyForecast"
@@ -14232,6 +14588,65 @@
           "reason"
         ],
         "title": "PauseProposalOut"
+      },
+      "ProbationExit": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "history": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "name",
+          "at",
+          "status",
+          "history"
+        ],
+        "title": "ProbationExit"
+      },
+      "ProbationExits": {
+        "properties": {
+          "criteria": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Criteria"
+          },
+          "exits": {
+            "items": {
+              "$ref": "#/components/schemas/ProbationExit"
+            },
+            "type": "array",
+            "title": "Exits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "criteria",
+          "exits"
+        ],
+        "title": "ProbationExits"
       },
       "ProbationProposal": {
         "properties": {

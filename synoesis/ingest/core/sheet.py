@@ -58,6 +58,7 @@ KIND_FACTS: dict[str, dict[str, Any]] = {
         "endpoint": "imap://",
         "terms_url": "https://policies.google.com/terms",
     },
+    "listing": {"connector_type": "html_scrape", **_FEED},
     "scrape": {
         "connector_type": "html_scrape",
         "auth_type": "none",

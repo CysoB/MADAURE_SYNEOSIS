@@ -190,6 +190,7 @@ class Settings(BaseSettings):
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
     worker_metrics_port: int = 9108
+    api_port: int = Field(28000, validation_alias=AliasChoices("API_PORT", "API_HOST_PORT"))
     traces_dir: Path = Path("var/traces")
     traces_max_bytes: int = 20 * 1024 * 1024
 
