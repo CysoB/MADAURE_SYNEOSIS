@@ -125,3 +125,14 @@ def test_pdf_writes_chinese_japanese_and_korean() -> None:
     assert data.startswith(b"%PDF") and b"NotoSansSC" in data and b"NotoSansKR" in data
     plain = Report("Titre", "Note", datetime(2026, 12, 25, tzinfo=UTC))
     assert b"NotoSans" not in to_pdf(plain)
+
+
+def test_factory_explosion_is_an_accident_and_computer_attack_is_cyber() -> None:
+    from synoesis.enrich.extractive import trigger
+
+    cases = {
+        "Une explosion dans la mine de charbon a tué 42 mineurs": "accident",
+        "El presidente condena los ataques informáticos de octubre": "cyber",
+        "Une explosion a visé un convoi militaire près de Gao": "political_violence",
+    }
+    assert {text: (trigger(text) or ("",))[0] for text in cases} == cases

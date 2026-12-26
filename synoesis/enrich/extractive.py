@@ -162,7 +162,13 @@ _BY_SCRIPT = {
 # Read before the others: words that would otherwise fall in a neighbouring category.
 _FIRST = {
     "latin": _compile(
-        {"cyber": _LATIN["cyber"], "economy": r"bourses?|cac 40|wall street|stock markets?|shares"},
+        {
+            "cyber": _LATIN["cyber"]
+            + r"|attaques? informatiques?|ataques? (?:inform[aá]ticos?|cibern[eé]ticos?)",
+            # An explosion in a mine or a factory is an accident until someone claims it.
+            "accident": r"explosion\w*(?=[^.]{0,80}\b(?:mines?|usines?|factory|plant|gaz|gas)\b)",
+            "economy": r"bourses?|cac 40|wall street|stock markets?|shares",
+        },
         r"(?<!\w)(?:{})(?!\w)",
     ),
     "arabic": _compile(
@@ -170,7 +176,8 @@ _FIRST = {
         r"(?<!\w)(?:[وف]?(?:[بك]?(?:ال)?|لل?))?(?:{})\w{{0,4}}(?!\w)",
     ),
     "cjk": _compile({"cyber": _CJK["cyber"], "economy": "股市|股价|股價|株価|日経平均|증시|주가|코스피"}, "(?:{})"),
-    "cyrillic": _compile({"cyber": _CYRILLIC["cyber"]}, r"(?<!\w)(?:{})(?!\w)"),
+    "cyrillic": _compile(
+        {"cyber": _CYRILLIC["cyber"], "accident": r"взрыв\w* газа|вибух\w* газу"}, r"(?<!\w)(?:{})(?!\w)"),
 }  # fmt: skip
 # Everyday words of these subjects also appear in sentences where nothing happens.
 _WEAK = {"economy", "energy", "health", "defense"}
