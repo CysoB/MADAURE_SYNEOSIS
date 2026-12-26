@@ -139,6 +139,20 @@ def panel_key(store: ObjectStore, today: date | None = None) -> str | None:
     return None
 
 
+def newer_release(user_agent: str, key: str, today: date | None = None) -> bool:
+    """Has UCDP published a month that `key` does not hold? One HEAD request a release."""
+    with httpx.Client(timeout=30, follow_redirects=True, headers={"User-Agent": user_agent}) as c:
+        for year, month in _recent_releases(today or datetime.now(UTC).date()):
+            if key == PANEL_KEY.format(release=f"{year}_0_{month}"):
+                return False
+            try:
+                if c.head(CANDIDATE_CSV.format(year=year, month=month)).status_code == 200:
+                    return True
+            except httpx.HTTPError:
+                return False
+    return False
+
+
 @dataclass(frozen=True)
 class Panel:
     countries: tuple[str, ...]

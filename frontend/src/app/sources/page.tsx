@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { SheetEditor } from "@/components/sources/SheetEditor";
 import { PausePanel } from "@/components/sources/PausePanel";
-import { ProbationPanel } from "@/components/sources/ProbationPanel";
+import { ExitsPanel, ProbationPanel } from "@/components/sources/ProbationPanel";
 import { QuotaCell } from "@/components/sources/QuotaCell";
 import { Badge, Button, ExternalLink, Panel, Tip } from "@/components/ui/primitives";
 import { api, type SourceOut, unwrap } from "@/lib/api";
@@ -140,6 +140,7 @@ export default function Page() {
   return (
     <div className="h-full space-y-3 overflow-y-auto p-3">
       <AddSource onDone={() => void client.invalidateQueries({ queryKey: ["sources"] })} />
+      <ExitsPanel />
       <ProbationPanel />
         <PausePanel />
       <Panel title="Newsletters">

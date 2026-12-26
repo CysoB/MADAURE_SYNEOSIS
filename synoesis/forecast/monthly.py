@@ -17,7 +17,7 @@ import numpy as np
 from synoesis.forecast.models import MODELS, Pmf, brier, climatology, crps, negative_binomial
 from synoesis.forecast.panel import FIRST_YEAR, Panel
 
-VERSION = "ged-month-v1"
+VERSION = "ged-month-v2"  # v2: adaptive intervals
 THRESHOLD = 25
 HORIZONS = (1, 2, 3)
 WARM_UP = 24  # months of history before the first training row
@@ -249,12 +249,46 @@ def combine(found: dict[str, Member], shares: dict[str, float]) -> Member:
     return Member(Pmf(tuple(probs / probs.sum())), float(probability))
 
 
-def conformal(errors: Sequence[float], level: float = 0.9) -> float:
+LEVEL = 0.9
+RECENT = 36  # months: a war that grows makes older errors too small
+STEP = 0.05  # how fast the level answers to a miss (adaptive conformal inference)
+CALIBRATED = (0.85, 0.95)
+
+
+def conformal(errors: Sequence[float], level: float = LEVEL) -> float:
     """Quantile of the past errors that covers `level` of them (split conformal)."""
     if len(errors) < 20:
         return float("nan")
     ordered = sorted(errors)
-    return ordered[min(len(ordered) - 1, int(np.ceil(level * (len(ordered) + 1))) - 1)]
+    if level >= 1:
+        return ordered[-1] * 1.25
+    rank = int(np.ceil(level * (len(ordered) + 1))) - 1
+    return ordered[min(len(ordered) - 1, max(0, rank))]
+
+
+class AdaptiveMargin:
+    """Margin of one country and horizon. It only looks at the recent errors, and widens after
+    an outcome outside the interval, narrows after one inside (Gibbs and Candès, 2021). Both
+    settings were chosen on the years before `FIRST_SCORED`."""
+
+    def __init__(self, horizon: int) -> None:
+        self.horizon = horizon
+        self.errors: list[float] = []
+        self.margins: list[float] = []
+        self.miss = 1 - LEVEL
+
+    def next(self) -> float:
+        """Margin for the next origin, from the outcomes known at that origin only."""
+        known = len(self.margins) - self.horizon
+        if known >= 0 and not np.isnan(self.margins[known]):
+            outside = self.errors[known] > self.margins[known]
+            self.miss = float(np.clip(self.miss + STEP * (1 - LEVEL - outside), -0.05, 0.5))
+        margin = conformal(self.errors[: max(0, known + 1)][-RECENT:], 1 - self.miss)
+        self.margins.append(margin)
+        return margin
+
+    def seen(self, mean: float, outcome: float) -> None:
+        self.errors.append(abs(float(np.log1p(outcome) - np.log1p(mean))))
 
 
 def interval(mean: float, margin: float) -> tuple[float, float] | None:
@@ -296,9 +330,9 @@ def backtest(
         row = panel.row(country)
         for slot, h in enumerate(HORIZONS):
             history: list[tuple[dict[str, Member], int]] = []
-            errors: list[float] = []
+            margins = {n: AdaptiveMargin(h) for n in (*variants, "climatology")}
             kept: dict[str, list[tuple[Member, int]]] = {}
-            covered: list[bool] = []
+            covered: dict[str, list[bool]] = {n: [] for n in margins}
             for origin in range(first, panel.last - h + 1):
                 found = members(panel, means, shapes, row, origin, slot)
                 seen = int(panel.deaths[row, origin + h])
@@ -310,21 +344,25 @@ def backtest(
                     reliability.setdefault(str(h), []).append(
                         (round(mixed["ensemble"].probability, 4), int(seen >= THRESHOLD))
                     )
-                    past = errors[: max(0, len(errors) - h + 1)]
-                    if bounds := interval(mixed["ensemble"].pmf.mean, conformal(past)):
-                        covered.append(bounds[0] <= seen <= bounds[1] + 0.5)
-                errors.append(abs(np.log1p(seen) - np.log1p(mixed["ensemble"].pmf.mean)))
+                for name, margin in margins.items():
+                    mean = {**found, **mixed}[name].pmf.mean
+                    bounds = interval(mean, margin.next())
+                    if bounds and origin >= scored_from:
+                        covered[name].append(bounds[0] - 0.5 <= seen <= bounds[1] + 0.5)
+                    margin.seen(mean, seen)
                 history.append((found, seen))
             scores = {name: _score(rows) for name, rows in kept.items()}
             clim = scores["climatology"]
-            state[(country, h)] = {"history": history, "errors": errors}
+            state[(country, h)] = {"history": history, "margins": margins}
             countries.setdefault(country, {})[str(h)] = {
                 "n": len(kept["climatology"]),
                 "base_rate": round(
                     float(np.mean([y >= THRESHOLD for _, y in kept["climatology"]])), 3
                 ),
                 "scores": scores,
-                "coverage_90": round(float(np.mean(covered)), 3) if covered else None,
+                "coverage_90": {
+                    n: round(float(np.mean(c)), 3) if c else None for n, c in covered.items()
+                },
                 **{
                     f"{v}_beats_climatology": scores[v]["brier"] < clim["brier"]
                     and scores[v]["crps"] < clim["crps"]
@@ -374,7 +412,7 @@ def current(
                 found = members(panel, means, shapes, row, panel.last, slot)
                 shares = weights(state["history"], names)
                 issued, model = combine(found, shares), ensemble_name(names)
-                bounds = interval(issued.pmf.mean, conformal(state["errors"]))
+                name = variant
             else:
                 pmf = climatology([int(min(v, CAP)) for v in panel.deaths[row]], 1.0)
                 issued, model, shares = (
@@ -382,7 +420,9 @@ def current(
                     "climatology",
                     {"climatology": 1.0},
                 )
-                bounds = float(pmf.quantile(0.05)), float(pmf.quantile(0.95))
+                name = "climatology"
+            bounds = interval(issued.pmf.mean, state["margins"][name].next())
+            coverage = horizons[str(h)]["coverage_90"][name]
             out.append(
                 {
                     "country": country, "target": panel.last + h, "horizon": h, "model": model,
@@ -390,6 +430,9 @@ def current(
                     "expected": round(issued.pmf.mean, 2),
                     "interval": [round(b, 1) for b in bounds] if bounds else None,
                     "weights": {k: round(v, 3) for k, v in shares.items()},
+                    "coverage_90": coverage,
+                    "calibrated": coverage is not None
+                    and CALIBRATED[0] <= coverage <= CALIBRATED[1],
                 }
             )  # fmt: skip
     return out
@@ -398,6 +441,7 @@ def current(
 # --- one cycle --------------------------------------------------------------------------------
 
 PROVIDER = "synoesis"
+ISSUED_DETAIL = ("model", "horizon", "interval", "weights", "coverage_90", "calibrated")
 DEFINITION = (
     "Probabilité d'au moins 25 morts liées aux combats (conflit impliquant un État) dans le "
     "pays pendant le mois."
@@ -412,9 +456,17 @@ def run_monthly(store: Any, user_agent: str, force: bool = False) -> dict[str, A
     from synoesis.core.db import session_scope
     from synoesis.core.models import EvalRun, ExternalForecast
     from synoesis.forecast.data import UCDP_COUNTRIES
-    from synoesis.forecast.panel import load_panel, month_date, panel_key, refresh_panel
+    from synoesis.forecast.panel import (
+        load_panel,
+        month_date,
+        newer_release,
+        panel_key,
+        refresh_panel,
+    )
 
-    key = panel_key(store) or refresh_panel(store, user_agent)
+    key = panel_key(store)
+    if key is None or newer_release(user_agent, key):
+        key = refresh_panel(store, user_agent)
     panel = load_panel(store, key)
     run_id = f"{VERSION}_{month_date(panel.last):%Y_%m}"
     with session_scope(readonly=True) as session:
@@ -445,7 +497,7 @@ def run_monthly(store: Any, user_agent: str, force: bool = False) -> dict[str, A
             "target_month": month_date(f["target"]), "expected_fatalities": float(f["expected"]),
             "probability": float(f["probability"]), "definition": DEFINITION,
             "source_url": "https://ucdp.uu.se/downloads/",
-            "detail": {k: f[k] for k in ("model", "horizon", "interval", "weights")},
+            "detail": {k: f[k] for k in ISSUED_DETAIL},
         }
         for f in issued
     ]  # fmt: skip

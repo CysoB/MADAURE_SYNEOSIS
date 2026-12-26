@@ -8,6 +8,7 @@ from typing import Any
 import yaml
 
 from synoesis.core.config import Settings
+from synoesis.core.netguard import refuse_private_url
 from synoesis.ingest.core.health import check_source
 from synoesis.ingest.core.models import HealthStatus, SourceConfig, SourceStatus
 from synoesis.ingest.core.registry import RegistryError, load_registry, parse_entry
@@ -27,6 +28,12 @@ def add_sources(
     for entry in entries:
         entry = {**entry, "status": SourceStatus.probation.value}  # always enters in probation
         cfg = parse_entry(entry, into)
+        for url in (cfg.url, *(getattr(cfg, "start_urls", None) or [])):
+            if url:
+                try:
+                    refuse_private_url(url)
+                except ValueError as exc:
+                    raise RegistryError(f"{cfg.id}: {exc}") from exc
         if absent := missing(cfg):
             raise RegistryError(f"{into}: source {cfg.id!r} lacks {', '.join(absent)}")
         if cfg.id in known:

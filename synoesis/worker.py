@@ -148,6 +148,22 @@ def watch_novelty(settings: Settings) -> dict[str, Any]:
     return {**out, "imagery": sentinel.run(settings)}
 
 
+def end_probation(settings: Settings) -> list[str]:
+    """Sources whose history meets the criteria. Said at once: one click refuses the exit."""
+    from synoesis.alerts.system import raise_alert
+    from synoesis.ingest.core.probation_exit import release
+
+    with session_scope() as session:
+        done = release(session)
+        for source_id in done:
+            raise_alert(
+                session, settings, "probation_exit", f"{source_id} quitte la probation",
+                "Tous les critères sont remplis. Sources permet de refuser en un clic.",
+                "info", source_id, "sources",
+            )  # fmt: skip
+        return done
+
+
 def monthly_forecast(settings: Settings) -> dict[str, Any]:
     from synoesis.forecast.monthly import run_monthly
 
@@ -252,6 +268,9 @@ def main(settings: Settings | None = None) -> None:
         24 * 3600,
         heavy("monthly forecast", partial(monthly_forecast, settings)),
         immediate=False,
+    )
+    scheduler.schedule_interval(
+        "probation", 24 * 3600, lambda: log.info("probation ended: %s", end_probation(settings))
     )
     if settings.reliability_interval_s > 0:
         scheduler.schedule_interval(

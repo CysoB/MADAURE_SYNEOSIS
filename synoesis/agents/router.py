@@ -167,6 +167,16 @@ _SOURCES_WORD = re.compile(
 )
 
 
+# What the database can count by itself.
+_COLLECTION = re.compile(
+    r"\b(documents?|articles?|art[ií]culos?|artikel|dépêches?|dispatches|events?|événements?|"
+    r"evenements?|eventos?|ereignisse|sources?|fuentes?|quellen|médias?|outlets?|news|stories|"
+    r"earthquakes?|séismes?|attacks?|attaques?|protests?|manifestations?|incidents?|"
+    r"publications?|claims?|affirmations?|entit(y|ies|és?)|signals?|signaux|alertes?|alerts?)\b|"
+    r"記事|文書|文章|报道|報道|事件|기사|стат(ей|ьи)|событ|"
+    r"مقال|وثيق|وثايق|مصادر|مصدر|حدث|احداث|الاحداث|خبر|اخبار",
+    re.I,
+)
 # A stated position is looked up, whatever the subject.
 _POSITION = re.compile(
     r"\b(quelle est|what is|what's) .{0,30}\b(position|stance)\b|(ما|ماهو) (هو )?موقف", re.I
@@ -263,6 +273,9 @@ def route(question: str, include_probation: bool = False, now: datetime | None =
         if p >= threshold():
             reason = f"no rule, classifier {p:.2f} -> T2 investigation"
             return Route(tier=Tier.T2, intent=Intent.CORRELATION, reason=reason, filters=filters)
+    if intent == Intent.COUNT and not _COLLECTION.search(question):
+        # « Combien de victimes ? » is a fact to read, not a number of rows of the database.
+        intent = Intent.FACTUAL
     if intent == Intent.COUNT:
         group_by = next((g for g, p in _GROUP_BY if p.search(question)), None)
         return Route(

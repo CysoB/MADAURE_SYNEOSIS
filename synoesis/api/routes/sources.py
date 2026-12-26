@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from datetime import datetime
 from itertools import islice
 from typing import Any, Literal
 
@@ -20,6 +21,7 @@ from synoesis.ingest.connectors.base import build_context, quota_for
 from synoesis.ingest.core.admin import SourceExistsError, add_sources
 from synoesis.ingest.core.health import upsert_source
 from synoesis.ingest.core.probation import pauses, proposals
+from synoesis.ingest.core.probation_exit import CRITERIA, recent_exits, veto
 from synoesis.ingest.core.quota import QuotaState, quota_states
 from synoesis.ingest.core.registry import RegistryError, build_connector
 from synoesis.ingest.core.runner import config_from_row
@@ -192,6 +194,43 @@ def activate_sources(request: ActivationRequest) -> list[str]:
                 AuditLog(actor="analyst", action="source.status", target=source_id, details=details)
             )
         return request.source_ids
+
+
+class ProbationExit(BaseModel):
+    source_id: str
+    name: str
+    at: datetime
+    status: str
+    history: dict[str, Any]
+
+
+class ProbationExits(BaseModel):
+    criteria: list[str]
+    exits: list[ProbationExit]
+
+
+@router.get("/sources/exits")
+def probation_exits() -> ProbationExits:
+    """Sources that left probation by themselves in the last 30 days, and the criteria."""
+    with session_scope(readonly=True) as session:
+        rows = [
+            ProbationExit(
+                source_id=source.id, name=source.name, at=log.at, status=source.status,
+                history=log.details.get("history") or {},
+            )
+            for log, source in recent_exits(session)
+        ]  # fmt: skip
+    return ProbationExits(criteria=list(CRITERIA), exits=rows)
+
+
+@router.post("/sources/{source_id}/veto", status_code=204)
+def veto_exit(source_id: str) -> None:
+    """One click: back to probation, and never released again by the program."""
+    with session_scope() as session:
+        source = session.get(Source, source_id)
+        if source is None:
+            raise HTTPException(404, f"unknown source {source_id}")
+        veto(session, source)
 
 
 class PauseProposalOut(BaseModel):

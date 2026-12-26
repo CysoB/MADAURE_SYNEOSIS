@@ -280,24 +280,35 @@ def classify_llm_command(limit: int = typer.Option(0, help="0 uses classify_max_
 @heavy_command("translate")
 def translate_missing_command(
     minutes: float = typer.Option(20.0, help="Stop after this many minutes"),
+    redo: str = typer.Option("", help="Languages to translate again (older version), e.g. ko,uk"),
 ) -> None:
     """Queue the documents never translated, then run the local translation queue."""
-    from sqlalchemy import select
+    from sqlalchemy import delete, select
 
     from synoesis.core.db import session_scope
-    from synoesis.core.models import Document
+    from synoesis.core.models import Document, Translation
     from synoesis.enrich.runner import run_translations
     from synoesis.llm.queue import BACKLOG, enqueue_tasks
-    from synoesis.processing.mt import route
+    from synoesis.processing.mt import VERSION, base, route
 
+    again = {x.strip() for x in redo.split(",") if x.strip()}
     with session_scope() as session:
         rows = session.execute(select(Document.id, Document.language, Document.meta)).tuples()
         missing = [
             str(doc_id)
             for doc_id, language, meta in rows
-            if "version" not in (((meta or {}).get("translations") or {}).get("fr") or {})
-            and route(language, "fr")
+            if route(language, "fr")
+            and (
+                "version" not in (done := ((meta or {}).get("translations") or {}).get("fr") or {})
+                or (base(language) in again and done["version"] != VERSION)
+            )
         ]
+        if again:  # the cache answers with the old version otherwise
+            session.execute(
+                delete(Translation).where(
+                    Translation.source_language.in_(again), Translation.version != VERSION
+                )
+            )
         enqueue_tasks(session, "translate", missing, BACKLOG)
     console.print({"queued": len(missing)})
     console.print(run_translations(get_settings(), minutes * 60))

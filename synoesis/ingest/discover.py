@@ -22,6 +22,7 @@ import feedparser
 import httpx
 from bs4 import BeautifulSoup
 
+from synoesis.core.netguard import public_transport
 from synoesis.ingest.core.robots import RobotsCache
 
 COMMON_PATHS = ("/feed", "/rss", "/feed/", "/rss.xml", "/feed.xml", "/index.xml")
@@ -168,7 +169,9 @@ def discover_many(
     sites: list[str], user_agent: str, detect: Callable[[str], str | None], workers: int = 8
 ) -> list[dict[str, Any]]:
     """One worker per site: a host never receives two requests at once."""
-    with httpx.Client(headers={"User-Agent": user_agent}, timeout=12) as client:
+    with httpx.Client(
+        headers={"User-Agent": user_agent}, timeout=12, transport=public_transport()
+    ) as client:
         robots = RobotsCache(client, user_agent)
 
         def one(site: str) -> dict[str, Any]:

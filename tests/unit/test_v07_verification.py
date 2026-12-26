@@ -67,3 +67,10 @@ def test_the_reporter_reads_cited_passages_first_and_copies_once() -> None:
     }
     chosen = for_reporter(evidence, [_claim("x", "c")])
     assert [e.id for e in chosen] == ["c", "a"]
+
+
+def test_the_day_of_publication_is_read_with_the_passage() -> None:
+    proof = _evidence("a", "Missiles were fired this Wednesday.").model_copy(
+        update={"published_at": "2026-12-09T09:58:36+00:00"}
+    )
+    assert "Published on 9 December 2026. Missiles were fired this Wednesday." in readings([proof])

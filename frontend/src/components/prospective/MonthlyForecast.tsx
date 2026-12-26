@@ -61,7 +61,7 @@ function Months({ rows }: { rows: Month[] }) {
             <td className={TD}><span className="font-mono">{percent(m.probability)}</span> <span className="text-muted">{m.term}</span></td>
             <td className={TD}>
               <span className="font-mono">{formatNumber(m.expected ?? 0)}</span>
-              {m.interval && <span className="text-muted"> ({formatNumber(m.interval[0])} à {formatNumber(m.interval[1])}, 9 fois sur 10)</span>}
+              {m.interval && (m.calibrated ? <span className="text-muted"> ({formatNumber(m.interval[0])} à {formatNumber(m.interval[1])}, 9 fois sur 10)</span> : <span className="block text-[10px] text-amber">intervalle non calibré</span>)}
               {m.model && <span className="block text-[10px] text-faint">{m.model}</span>}
             </td>
           </tr>

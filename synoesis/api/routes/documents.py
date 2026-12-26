@@ -13,6 +13,7 @@ from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.jobs import enqueue_job, get_redis
 from synoesis.core.models import Document
+from synoesis.core.netguard import refuse_private_url
 
 router = APIRouter(tags=["documents"])
 
@@ -89,5 +90,9 @@ class ManualRequest(BaseModel):
 
 @router.post("/manual", status_code=202)
 def manual_upload(request: ManualRequest) -> dict[str, str]:
+    try:
+        refuse_private_url(str(request.url))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     job_id = enqueue_job(get_redis(get_settings().redis_url), "manual", {"url": str(request.url)})
     return {"job_id": job_id, "status": "queued"}

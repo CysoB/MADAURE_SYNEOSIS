@@ -11,7 +11,7 @@ import io
 import logging
 import re
 from collections import defaultdict
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pyarrow.parquet as pq
@@ -99,6 +99,18 @@ def collect_views(settings: Settings, client: Any, runs_wanted: int = 3) -> dict
 
 def monthly_deaths(store: ObjectStore) -> tuple[dict[tuple[str, date], int], date | None]:
     """State-based deaths per country and month (UCDP), and the last covered day."""
+    # The monthly panel follows the candidate releases; the older file may be months behind.
+    from synoesis.forecast.panel import load_panel, month_date, panel_key
+
+    if newest := panel_key(store):
+        panel = load_panel(store, newest)
+        found = {
+            (code, month_date(m)): int(panel.deaths[panel.row(code), m])
+            for code in UCDP_COUNTRIES
+            if code in panel.countries
+            for m in range(max(0, panel.last - 23), panel.last + 1)
+        }
+        return found, month_date(panel.last + 1) - timedelta(days=1)
     key = ucdp_key(store)
     if key is None:
         return {}, None

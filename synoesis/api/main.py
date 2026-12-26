@@ -10,7 +10,9 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 from prometheus_client import make_asgi_app
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from synoesis.api.limits import LimitsMiddleware
 from synoesis.api.routes import (
     admin,
     alerts,
@@ -85,6 +87,14 @@ app = FastAPI(
     lifespan=lifespan,
     generate_unique_id_function=_operation_id,
 )
+app.add_middleware(
+    LimitsMiddleware,
+    per_minute=get_settings().api_per_minute,
+    costly_per_minute=get_settings().api_costly_per_minute,
+    max_body=get_settings().api_max_body,
+)
+# A page elsewhere that points its own name at this machine is refused (DNS rebinding).
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=get_settings().allowed_hosts)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().cors_origins,

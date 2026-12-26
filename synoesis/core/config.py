@@ -196,6 +196,11 @@ class Settings(BaseSettings):
     # --- API / UI ----------------------------------------------------------------
     api_base_url: str = "http://localhost:28000"
     cors_origins: list[str] = ["http://localhost:3200", "http://127.0.0.1:3200"]
+    allowed_hosts: list[str] = ["127.0.0.1", "localhost", "api", "testserver"]
+    api_per_minute: int = 600  # a screen loads up to twenty routes at once
+    api_costly_per_minute: int = 30
+    api_max_body: int = 1_000_000
+    export_max_bytes: int = 20_000_000
     map_h3_threshold: int = 2000
     outbox_poll_interval_s: float = 5.0
     # Worker: incremental enrichment every N seconds (0 disables it).

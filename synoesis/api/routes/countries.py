@@ -13,6 +13,7 @@ from fastapi.responses import Response
 
 from synoesis.analysis.country import CountryProfile, CountrySummary, build_profile, summaries
 from synoesis.api.deps import light_verifier
+from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import AuditLog
 from synoesis.export import build
@@ -58,6 +59,8 @@ def export(
     except ValueError as exc:
         raise HTTPException(422, "invalid reference") from exc
     content = render(report, format)
+    if len(content) > get_settings().export_max_bytes:
+        raise HTTPException(413, "export trop volumineux")
     with session_scope() as session:
         session.add(
             AuditLog(

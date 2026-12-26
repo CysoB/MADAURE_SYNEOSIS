@@ -7,7 +7,7 @@ from datetime import date, datetime
 from typing import Any
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from synoesis.agents.foresight import forecast_pmf, forecast_threshold, kind_shares
@@ -268,6 +268,7 @@ class MonthlyForecast(BaseModel):
     term: str | None
     expected: float | None
     interval: list[float] | None
+    calibrated: bool = Field(description="The interval held 85 to 95 % of the past months")
     model: str | None
 
 
@@ -283,7 +284,7 @@ class BacktestCell(BaseModel):
     horizon: int
     n: int
     base_rate: float
-    coverage_90: float | None
+    coverage_90: float | None = Field(description="Of the model issued for this horizon")
     issued: bool
     scores: dict[str, dict[str, float]]
 
@@ -320,6 +321,7 @@ def _month(row: ExternalForecast) -> MonthlyForecast:
         month=row.target_month, probability=row.probability, expected=row.expected_fatalities,
         term=None if row.probability is None else term(row.probability),
         interval=detail.get("interval"), model=detail.get("model"),
+        calibrated=bool(detail.get("calibrated")),
     )  # fmt: skip
 
 
@@ -348,6 +350,12 @@ def _bins(pairs: dict[str, list[list[float]]], count: int = 10) -> list[Reliabil
                 )
             )  # fmt: skip
     return out
+
+
+def _coverage(found: float | dict[str, float | None] | None, ensemble: bool) -> float | None:
+    if isinstance(found, dict):  # since v0.7, one figure per model that can be issued
+        return found.get("ensemble" if ensemble else "climatology")
+    return found
 
 
 @router.get("/monthly")
@@ -393,7 +401,8 @@ def monthly_forecasts() -> MonthlyReport:
                     backtest=[
                         BacktestCell(
                             horizon=int(h), n=cell["n"], base_rate=cell["base_rate"],
-                            coverage_90=cell["coverage_90"], scores=cell["scores"],
+                            coverage_90=_coverage(cell["coverage_90"], int(h) in issued_h),
+                            scores=cell["scores"],
                             issued=int(h) in issued_h,
                         )
                         for h, cell in sorted(metrics.get("countries", {}).get(code, {}).items())

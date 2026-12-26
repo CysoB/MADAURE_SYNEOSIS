@@ -15,8 +15,9 @@ from pathlib import Path
 from typing import Any
 
 from synoesis.processing.facts import numbers
+from synoesis.processing.headlines import prepare
 
-VERSION = "mt-v1"
+VERSION = "mt-v2"
 NLLB = "nllb-200-distilled-600M"
 NLLB_REPO = "JustFrederik/nllb-200-distilled-600M-ct2-int8"
 FUGU = "fugumt-ja-en"
@@ -31,11 +32,24 @@ NLLB_CODES = {
     "ru": "rus_Cyrl", "uk": "ukr_Cyrl", "vi": "vie_Latn", "zh": "zho_Hans", "zh-hant": "zho_Hant",
     "tr": "tur_Latn", "fa": "pes_Arab", "nl": "nld_Latn",
 }  # fmt: skip
-NLLB_FIRST = {"ko", "vi"}
+NLLB_FIRST = {"ko", "vi", "uk"}
 OPUS_PAIRS = {
     "ar-en", "de-en", "en-fr", "es-en", "fr-en", "it-en", "pl-en",
     "ru-en", "uk-en", "vi-en", "zh-en",
 }  # fmt: skip
+# Least mean log-probability of a sentence, and least similarity between original and
+# translation: mean minus two standard deviations on 60 sentences of FLORES-200 (v0.7). Under
+# either, the translation is shown « à vérifier ». The first follows the real quality best
+# (correlation 0.3 to 0.6 with chrF++, against 0.1 to 0.4 for the second).
+CONFIDENCE = {
+    ("ko", NLLB): (-0.76, 0.67), ("uk", NLLB): (-0.66, 0.73), ("vi", NLLB): (-0.71, 0.75),
+    ("ja", FUGU): (-1.00, 0.70), ("ru", "opus-mt-ru-en"): (-0.79, 0.70),
+    ("ar", "opus-mt-ar-en"): (-0.67, 0.63), ("zh", "opus-mt-zh-en"): (-0.79, 0.78),
+    ("zh-hant", "opus-mt-zh-en"): (-1.01, 0.74), ("de", "opus-mt-de-en"): (-0.59, 0.76),
+    ("es", "opus-mt-es-en"): (-0.51, 0.80), ("it", "opus-mt-it-en"): (-0.54, 0.79),
+    ("pl", "opus-mt-pl-en"): (-0.73, 0.71), ("en", "opus-mt-en-fr"): (-0.57, 0.77),
+}  # fmt: skip
+UNSURE = "traduction peu sûre"
 _CJK_END = re.compile(r"(?<=[。！？!?])\s*|(?<=[.!?؟…])\s+|\n+")
 MAX_CHARS = 400
 
@@ -109,7 +123,7 @@ def route(source: str | None, target: str) -> list[tuple[str, str, str]] | None:
 
     Chosen on FLORES-200 devtest (docs/DECISIONS.md, D67): the Opus-MT pair of each language,
     through English to reach French, since the pivot beat the direct models. Two exceptions:
-    NLLB for Korean and Vietnamese (+7 chrF++; non-commercial licence only) and FuguMT for Japanese,
+    NLLB for Korean, Vietnamese and Ukrainian (+7 chrF++; non-commercial licence only) and FuguMT for Japanese,
     because Opus-MT invents sentences on Japanese headlines."""
     code = base(source)
     if not code or code == target or target not in ("en", "fr"):
@@ -166,9 +180,16 @@ class Engine:
 
     def step(self, name: str, sentences: list[str], source: str, target: str) -> list[str]:
         """One pass of one model over sentences of one language."""
+        return self.scored(name, sentences, source, target)[0]
+
+    def scored(
+        self, name: str, sentences: list[str], source: str, target: str
+    ) -> tuple[list[str], list[float]]:
+        """The same, with the mean log-probability of each sentence: how sure the model is."""
         if not sentences:
-            return []
+            return [], []
         self._load(name)
+        sentences = [prepare(s, source) or s for s in sentences]
         tokens = self._source.encode(sentences, out_type=str)
         prefix = None
         if name == NLLB:
@@ -184,9 +205,10 @@ class Engine:
             batch_type="tokens",
             max_decoding_length=256,
             repetition_penalty=1.1,
+            return_scores=True,
         )
         out = []
         for r in results:
             best = r.hypotheses[0][1 if name == NLLB else 0 :]
             out.append(self._target.decode([t for t in best if t != "</s>"]).strip())
-        return out
+        return out, [float(r.scores[0]) for r in results]

@@ -132,3 +132,14 @@ T1|爆炸发生在哪里？
 T1|누가 합의에 서명했습니까?
 T1|폭발은 어디서 일어났습니까?
 T1|Ai đã ký thỏa thuận?
+T1|Quel est l'objectif du programme lancé par le ministère ?
+T1|Comment le club compte-t-il former ses jeunes joueuses ?
+T1|Quelles difficultés rencontre l'hôpital de la ville ?
+T1|How does the agency plan to fund the project?
+T1|What challenges does the central bank face this quarter?
+T1|What is the aim of the new programme?
+T1|ما هدف البرنامج الجديد؟
+T1|كيف تعتزم الشركة تمويل المشروع؟
+T1|ما هي الصعوبات التي يواجهها المستشفى؟
+T1|¿Cuál es el objetivo del programa?
+T1|Welches Ziel verfolgt das neue Programm?

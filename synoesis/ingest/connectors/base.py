@@ -13,6 +13,7 @@ from typing import Any, ClassVar
 import httpx
 
 from synoesis.core.config import Settings
+from synoesis.core.netguard import public_transport
 from synoesis.core.storage import ObjectStore
 from synoesis.ingest.core.models import HealthStatus, QuarantinedItem, RawItem, SourceConfig
 from synoesis.ingest.core.quota import QuotaLimiter, SqlUsageStore, UsageStore
@@ -108,7 +109,8 @@ def build_http_client(
             "Accept-Language": "fr,en;q=0.8,ja;q=0.6",
         },
         timeout=httpx.Timeout(settings.http_timeout_s, connect=settings.http_connect_timeout_s),
-        transport=transport,
+        # Addresses come from sites, feeds and redirects: only the public internet is reached.
+        transport=transport or public_transport(),
     )
 
 

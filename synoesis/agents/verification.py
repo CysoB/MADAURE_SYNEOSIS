@@ -148,11 +148,21 @@ _SENTENCE = re.compile(r"(?<=[.!?؟。！？])\s*(?=\S)|\n+")
 WINDOW_FROM = 300
 
 
+def _day(value: str | None) -> str | None:
+    try:
+        moment = datetime.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+    return f"{moment.day} {moment:%B %Y}" if moment else None
+
+
 def readings(cited: list[Evidence]) -> list[str]:
     """What the entailment model reads: each passage, then its sentences two by two, since the
     model misses a fact stated far down a long passage; then the cited passages together, for a
     claim that sums up several of them."""
     out = [e.text for e in cited]
+    # « ce mercredi 9 décembre » only proves a full date once the day of publication is known.
+    out += [f"Published on {day}. {e.text}" for e in cited if (day := _day(e.published_at))]
     for e in cited:
         if len(e.text) > WINDOW_FROM:
             parts = [p for p in _SENTENCE.split(e.text) if p and len(p) > 15]

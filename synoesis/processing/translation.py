@@ -12,6 +12,7 @@ import re
 import threading
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -43,6 +44,18 @@ class Rendering:
 
 def digest(text: str) -> str:
     return hashlib.sha256(text.strip().encode("utf-8")).hexdigest()
+
+
+def save_rows(session: Session, rows: list[dict[str, Any]]) -> None:
+    """A newer version replaces the old one."""
+    statement = insert(Translation).values(rows)
+    names = ("source_language", "text", "model", "version", "status", "missing")
+    session.execute(
+        statement.on_conflict_do_update(
+            index_elements=[Translation.text_sha256, Translation.target],
+            set_={n: statement.excluded[n] for n in names},
+        )
+    )
 
 
 def lookup(session: Session, texts: Iterable[str], target: str) -> dict[str, Rendering]:
@@ -94,21 +107,27 @@ class TranslationService:
             return done
         parts = [mt.pieces(t) for t in todo]
         current = [s for p in parts for s in p]
+        sure = [True] * len(current)  # a doubt on the English step stays on the French one
         with self._lock:
             for name, src, dst in steps:
                 if dst == "en":
                     # The English step is kept too: it is the working language of the pipeline.
-                    current = self._pass(name, current, src, dst)
+                    current, sure = self._pass(name, current, src, dst, sure)
                     if target != "en":
-                        self._store(session, todo, parts, current, source, "en", [steps[0]])
+                        first = [steps[0]]
+                        self._store(session, todo, parts, current, source, "en", first, sure)
                 else:
-                    current = self._pass(name, current, src, dst)
-        return {**done, **self._store(session, todo, parts, current, source, target, steps)}
+                    current, sure = self._pass(name, current, src, dst, sure)
+        return {**done, **self._store(session, todo, parts, current, source, target, steps, sure)}
 
-    def _pass(self, name: str, sentences: list[str], source: str, target: str) -> list[str]:
-        return self.engine.step(name, sentences, source, target)
+    def _pass(
+        self, name: str, sentences: list[str], source: str, target: str, sure: list[bool]
+    ) -> tuple[list[str], list[bool]]:
+        out, scores = self.engine.scored(name, sentences, source, target)
+        least = mt.CONFIDENCE.get((source, name), (float("-inf"), 0.0))[0]
+        return out, [ok and s >= least for ok, s in zip(sure, scores, strict=True)]
 
-    def _far(self, texts: list[str], bodies: list[str]) -> set[int]:
+    def _far(self, texts: list[str], bodies: list[str], least: float) -> set[int]:
         """Translations whose meaning is far from the original: these models sometimes answer
         a headline with an unrelated, perfectly fluent sentence."""
         if self.embedder is None:
@@ -117,7 +136,7 @@ class TranslationService:
 
         a, b = (np.asarray(self.embedder.embed([t[:600] for t in x])) for x in (texts, bodies))
         norm = np.linalg.norm(a, axis=1) * np.linalg.norm(b, axis=1) + 1e-9
-        return set(np.flatnonzero((a * b).sum(axis=1) / norm < self.min_similarity).tolist())
+        return set(np.flatnonzero((a * b).sum(axis=1) / norm < least).tolist())
 
     def _store(
         self,
@@ -128,20 +147,28 @@ class TranslationService:
         source: str | None,
         target: str,
         steps: Sequence[tuple[str, str, str]],
+        sure: list[bool],
     ) -> dict[str, Rendering]:
         model = " + ".join(s[0] for s in steps)
         out: dict[str, Rendering] = {}
         rows = []
         bodies = []
         position = 0
+        doubts = []
         for pieces in parts:
-            bodies.append(" ".join(sentences[position : position + len(pieces)]).strip())
+            span = slice(position, position + len(pieces))
+            bodies.append(" ".join(sentences[span]).strip())
+            # A long text may hold one odd sentence; a headline has only one.
+            doubts.append(sum(not ok for ok in sure[span]) * 3 > len(pieces))
             position += len(pieces)
-        far = self._far(texts, bodies)
+        calibrated = mt.CONFIDENCE.get((mt.base(source), steps[0][0]), (0.0, 0.0))[1]
+        far = self._far(texts, bodies, max(self.min_similarity, calibrated))
         for index, (text, body) in enumerate(zip(texts, bodies, strict=True)):
             missing = mt.check(text, body, _names(text))
             if index in far:
                 missing.append("sens éloigné de l'original")
+            if doubts[index]:
+                missing.append(mt.UNSURE)
             status = "to_check" if missing else "ok"
             out[text] = Rendering(body, model, mt.VERSION, status, missing)
             rows.append(
@@ -153,7 +180,5 @@ class TranslationService:
             )  # fmt: skip
         unique = list({r["text_sha256"]: r for r in rows}.values())
         for start in range(0, len(unique), 500):
-            session.execute(
-                insert(Translation).values(unique[start : start + 500]).on_conflict_do_nothing()
-            )
+            save_rows(session, unique[start : start + 500])
         return out

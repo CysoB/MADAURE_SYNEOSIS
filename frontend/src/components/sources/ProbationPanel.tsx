@@ -6,8 +6,53 @@ import { toast } from "sonner";
 
 import { Badge, Button, Panel } from "@/components/ui/primitives";
 import { api, unwrap } from "@/lib/api";
+import { formatUtc } from "@/lib/format";
 
-/** Proposals only: a source leaves probation when someone clicks, never by itself. */
+/** Sources that met every criterion and were activated by the program. One click refuses. */
+export function ExitsPanel() {
+  const client = useQueryClient();
+  const exits = useQuery({ queryKey: ["probation-exits"], queryFn: () => unwrap(api.GET("/sources/exits")) });
+  const veto = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await api.POST("/sources/{source_id}/veto", { params: { path: { source_id: id } } });
+      if (error) throw new Error("Le refus n’a pas été enregistré");
+      return id;
+    },
+    onSuccess: (id) => {
+      toast.success(`${id} revient en probation`);
+      void client.invalidateQueries({ queryKey: ["probation-exits"] });
+      void client.invalidateQueries({ queryKey: ["probation"] });
+      void client.invalidateQueries({ queryKey: ["sources"] });
+    },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const rows = exits.data?.exits ?? [];
+  return (
+    <Panel title={`Sorties automatiques · ${rows.length} en 30 jours`}>
+      {exits.isError && <p className="p-3 text-xs text-red">{(exits.error as Error).message}</p>}
+      <details className="px-3 py-1.5 text-xs text-muted">
+        <summary className="cursor-pointer">Critères appliqués</summary>
+        <ul className="list-disc pl-4">{(exits.data?.criteria ?? []).map((c) => <li key={c}>{c}</li>)}</ul>
+      </details>
+      {exits.isSuccess && !rows.length && <p className="px-3 pb-3 text-xs text-muted">Aucune source n’a encore rempli tous les critères.</p>}
+      <ul className="max-h-60 divide-y divide-line/60 overflow-y-auto text-xs">
+        {rows.map((r) => (
+          <li key={r.source_id} className="flex flex-wrap items-center gap-2 px-3 py-1.5">
+            <span className="min-w-52">{r.name}</span>
+            <span className="font-mono text-[11px] text-muted">
+              {formatUtc(r.at)} · {String(r.history.successes ?? "—")}/{String(r.history.runs ?? "—")} collectes · {String(r.history.documents ?? "—")} docs
+            </span>
+            <Button tone="ghost" className="ml-auto" disabled={veto.isPending} onClick={() => veto.mutate(r.source_id)}>
+              Refuser
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+/** Proposals only: outside the automatic criteria, a source is activated by a click. */
 export function ProbationPanel() {
   const client = useQueryClient();
   const [left, setLeft] = useState<Set<string>>(new Set()); // unticked by the user

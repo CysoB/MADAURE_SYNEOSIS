@@ -56,14 +56,10 @@ def build_enrich_services(
 
     return EnrichServices(
         settings=settings,
-        ner=build_ner(settings)
-        if settings.ner_backend == "gliner"
-        else None,
+        ner=build_ner(settings) if settings.ner_backend == "gliner" else None,
         embedder=embedder,
         extractor=ClaimExtractor(provider, model_label),
-        nli=build_nli(settings)
-        if settings.nli_backend == "transformers"
-        else None,
+        nli=build_nli(settings) if settings.nli_backend == "transformers" else None,
         linker=linker,
         geocoder=lambda session: Geocoder(PostgresGazetteer(session)),
         link_budget=lambda: wikidata.requests < settings.wikidata_max_requests_per_run,
@@ -84,6 +80,7 @@ def queue_handlers(
         "claims": tasks.claims_handler(enricher, stats),
         "classify": tasks.classify_handler(provider),
         "label": tasks.label_handler(provider),
+        "retitle": tasks.retitle_handler(provider, enricher.s.embedder),
         "narrative": tasks.narrative_handler(provider),
         "brief.watchlist": living_brief_handler(settings, provider),
     }
