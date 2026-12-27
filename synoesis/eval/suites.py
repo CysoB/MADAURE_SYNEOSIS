@@ -400,11 +400,15 @@ def run_investigations(settings: Settings) -> SuiteResult:
             }
         )
         log.info("investigation %s: %s", item.id, rows[-1])
-    drafted = [r for r in rows if r["kept"] + r["removed"]]
+    # A provider that did not answer says nothing on the quality of the reports.
+    down = [r for r in rows if "ProviderUnavailable" in (r["partial_reason"] or "")]
+    drafted = [r for r in rows if r["kept"] + r["removed"] and r not in down]
     return SuiteResult(
         {
             "mean_faithfulness": mean(r["faithfulness"] for r in drafted),
-            "without_claims": len(rows) - len(drafted),
+            "measured": len(drafted),
+            "provider_failures": len(down),
+            "without_claims": len(rows) - len(drafted) - len(down),
             "kept_claims": sum(r["kept"] for r in rows),
             "tokens": sum(r["tokens"] for r in rows),
             "latency_p50_s": percentile([r["seconds"] for r in rows], 0.5),

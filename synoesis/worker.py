@@ -223,7 +223,7 @@ def main(settings: Settings | None = None) -> None:
     schedule_all(scheduler, services)
     scheduler.schedule_interval("registry-refresh", 600, lambda: schedule_all(scheduler, services))
     scheduler.schedule_interval(
-        "outbox", settings.outbox_poll_interval_s, lambda: drain_outbox(settings)
+        "outbox", settings.outbox_poll_interval_s, lambda: drain_outbox(settings), light=True
     )
     scheduler.schedule_interval(
         "reconcile", 24 * 3600, lambda: log.info("reconcile: %s", reconcile_projection(settings))
@@ -253,7 +253,9 @@ def main(settings: Settings | None = None) -> None:
             settings.backup_interval_s,
             heavy("backup", partial(scheduled_backup, settings)),
         )
-    scheduler.schedule_interval("journal", 300, lambda: journal(settings), immediate=False)
+    scheduler.schedule_interval(
+        "journal", 300, lambda: journal(settings), immediate=False, light=True
+    )
     scheduler.schedule_interval(
         "clean", 24 * 3600, lambda: log.info("disk limits: %s", apply_caps(settings))
     )
@@ -264,6 +266,7 @@ def main(settings: Settings | None = None) -> None:
             "alerts",
             settings.alert_interval_s,
             lambda: log.info("alerts: %s", run_alerts(settings)),
+            light=True,
         )
         scheduler.schedule_interval(
             "alert-digest",

@@ -19,8 +19,9 @@ log = logging.getLogger(__name__)
 class Scheduler(Protocol):
     def schedule_source(self, cfg: SourceConfig, job: Callable[[], object]) -> None: ...
     def schedule_interval(
-        self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True
-    ) -> None: ...
+        self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True,
+        light: bool = False,
+    ) -> None: ...  # fmt: skip
     def start(self) -> None: ...
     def shutdown(self) -> None: ...
 
@@ -30,7 +31,11 @@ class APSchedulerScheduler:
         self._scheduler = BackgroundScheduler(
             timezone="UTC",
             job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 300},
-            executors={"default": {"type": "threadpool", "max_workers": max_workers}},
+            executors={
+                "default": {"type": "threadpool", "max_workers": max_workers},
+                # Never waits for the place of the heavy tasks: the watch goes on meanwhile.
+                "light": {"type": "threadpool", "max_workers": 2},
+            },
         )
 
     def schedule_source(self, cfg: SourceConfig, job: Callable[[], object]) -> None:
@@ -42,8 +47,9 @@ class APSchedulerScheduler:
         )
 
     def schedule_interval(
-        self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True
-    ) -> None:
+        self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True,
+        light: bool = False,
+    ) -> None:  # fmt: skip
         # None would add the job paused, and it would never run.
         next_run = datetime.now(UTC) + timedelta(seconds=0 if immediate else seconds)
         self._scheduler.add_job(
@@ -53,6 +59,7 @@ class APSchedulerScheduler:
             id=name,
             replace_existing=True,
             next_run_time=next_run,
+            executor="light" if light else "default",
         )
 
     def start(self) -> None:
