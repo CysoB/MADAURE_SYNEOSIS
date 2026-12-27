@@ -138,8 +138,14 @@ def test_firms_never_leaks_its_key_in_an_error() -> None:
 
 
 def test_ucdp_takes_the_latest_release_once() -> None:
-    header = "id,type_of_violence,dyad_name,side_a,side_b,where_coordinates,country,date_start,best,latitude,longitude"
-    row = "7,1,Government - JNIM,Government of Mali,JNIM,Gao,Mali,2026-11-03 00:00:00.000,4,16.2,-0.04"
+    header = (
+        "id,type_of_violence,dyad_name,side_a,side_b,where_coordinates,country,"
+        "date_start,best,latitude,longitude"
+    )
+    row = (
+        "7,1,Government - JNIM,Government of Mali,JNIM,Gao,Mali,"
+        "2026-11-03 00:00:00.000,4,16.2,-0.04"
+    )
     web = FakeWeb()
     web.add("https://ucdp.uu.se/downloads/candidateged/GEDEvent_v26_0_10.csv", f"{header}\n{row}\n")
     connector = build_connector(_source("ucdp", params={"countries": ["ML"]}), context(web))

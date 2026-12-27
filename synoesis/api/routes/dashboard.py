@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from collections import Counter, defaultdict
 from collections.abc import Callable, Container
 from datetime import UTC, date, datetime, timedelta
@@ -258,10 +259,8 @@ def dashboard(
         for alert in alerts:
             raw = (alert.payload or {}).get("event_id")
             if isinstance(raw, str):
-                try:
+                with contextlib.suppress(ValueError):
                     alert_event_ids.append(__import__("uuid").UUID(raw))
-                except ValueError:
-                    pass
         alert_events = {
             row.id: row
             for row in session.scalars(
@@ -392,7 +391,8 @@ def dashboard(
     high_alerts = [row for row in alert_rows if row["severity"] in {"critical", "high", "warning"}]
     return {
         "period_start": since.isoformat(),
-        "note": "Les chiffres viennent du corpus collecté. Une donnée absente est indiquée, elle n'est pas remplacée.",
+        "note": "Les chiffres viennent du corpus collecté. Une donnée absente est indiquée, "
+        "elle n'est pas remplacée.",
         "kpis": {
             "documents": documents,
             "events": len(events),

@@ -115,7 +115,8 @@ def _start(name: str, command: list[str], folder: Path) -> str:
     RUN.mkdir(parents=True, exist_ok=True)
     LOGS.mkdir(parents=True, exist_ok=True)
     log = LOGS / f"{name}.out"  # errors at start only: the log itself is {name}.log, rotated
-    env = {**os.environ, "PYTHONUTF8": "1", "SYNOESIS_LOG_FILE": str((LOGS / f"{name}.log").resolve())}  # fmt: skip
+    log_file = str((LOGS / f"{name}.log").resolve())
+    env = {**os.environ, "PYTHONUTF8": "1", "SYNOESIS_LOG_FILE": log_file}
     flags = 0
     if sys.platform == "win32":
         flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW

@@ -21,5 +21,7 @@ def setup_logging(level: str = "INFO") -> None:
         handlers=[handler],
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    # Its warnings only say that a short job is still running when its next turn comes.
+    logging.getLogger("apscheduler.scheduler").setLevel(logging.ERROR)
     for noisy in ("httpx", "httpcore", "urllib3", "trafilatura", "apscheduler.executors"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

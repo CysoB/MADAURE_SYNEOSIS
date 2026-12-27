@@ -145,12 +145,16 @@ class AnswerCache:
         if best is None:
             return None
         score, row = best
-        if score >= HOT and compatible(question, row.get("question") or ""):
-            if row.get("version") == PROMPT_VERSION and self._fresh(question, row, corpus_stamp):
-                self._bump("hot_near_hit")
-                row["cache"] = "hot"
-                row["similarity"] = round(score, 3)
-                return row
+        if (
+            score >= HOT
+            and compatible(question, row.get("question") or "")
+            and row.get("version") == PROMPT_VERSION
+            and self._fresh(question, row, corpus_stamp)
+        ):
+            self._bump("hot_near_hit")
+            row["cache"] = "hot"
+            row["similarity"] = round(score, 3)
+            return row
         if COLD <= score < HOT:
             self._bump("cold_candidate")
             if not compatible(question, row.get("question") or ""):

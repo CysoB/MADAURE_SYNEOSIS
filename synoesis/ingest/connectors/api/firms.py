@@ -54,7 +54,8 @@ class FIRMSConnector(Connector):
             seen = datetime.strptime(last, "%Y-%m-%d %H%M").replace(tzinfo=UTC)
             yield self.item(
                 url=f"{HOST}/map/?cell={lat}_{lon}&day={day}",
-                title=f"Active fires: {len(rows)} detections near {center_lat:.1f}, {center_lon:.1f}",
+                title=f"Active fires: {len(rows)} detections near {center_lat:.1f}, "
+                f"{center_lon:.1f}",
                 summary=(
                     f"{len(rows)} high-confidence MODIS hot spots on {day} in the one-degree cell "
                     f"{lat}, {lon} (total radiative power {power:.0f} MW). Satellite detection, "

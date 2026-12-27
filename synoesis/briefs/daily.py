@@ -357,7 +357,10 @@ def build(
     facts, removed, model = write_facts(candidates, provider, verifier)
     note = None
     if len(facts) < settings.brief_min_facts:
-        note = f"{len(facts)} fait(s) vérifiable(s) seulement sur la période : rien n'est ajouté pour compléter."
+        note = (
+            f"{len(facts)} fait(s) vérifiable(s) seulement sur la période : "
+            "rien n'est ajouté pour compléter."
+        )
     return BriefOut(
         status="ready" if facts else "empty",
         generated_at=until,

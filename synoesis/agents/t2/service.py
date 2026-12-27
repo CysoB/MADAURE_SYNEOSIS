@@ -130,7 +130,7 @@ def _run(
     values: dict[str, Any]
     place = heavy_task(
         "enquête", urgent=True, on_wait=waits,
-        min_available_mb=get_settings().heavy_min_available_mb,
+        min_available_mb=get_settings().heavy_need("investigation"),
     )  # fmt: skip
     try:
         place.__enter__()

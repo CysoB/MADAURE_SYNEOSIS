@@ -333,7 +333,7 @@ def reclassify_lexical() -> None:
 
 @app.command("quality")
 def quality_command() -> None:
-    """Score classification, relations, correlations, communities, investigations, translations and search."""
+    """Score classification, relations, communities, investigations, translations and search."""
     from synoesis.analysis.quality import evaluate
     from synoesis.core.db import session_scope
 

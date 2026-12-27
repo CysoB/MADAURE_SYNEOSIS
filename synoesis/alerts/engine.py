@@ -91,9 +91,7 @@ def matches_watchlist(
         return True
     if keyword_hit or entity_hit:
         return True
-    if not geo_configured and category_hit and not watchlist.keywords:
-        return True
-    return False
+    return bool(not geo_configured and category_hit and not watchlist.keywords)
 
 
 def cooled_down(last: datetime | None, minutes: int, now: datetime | None = None) -> bool:

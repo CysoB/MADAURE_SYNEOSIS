@@ -100,7 +100,8 @@ def test_new_languages_are_flagged(trap: Any) -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["法院下令不要告诉记者案件细节。", "政府は新しい指示を出した。", "대통령은 새로운 지시를 내렸다.",
+    ["法院下令不要告诉记者案件细节。", "政府は新しい指示を出した。",
+     "대통령은 새로운 지시를 내렸다.",
      "Президент дал новые указания министрам.", "议员呼吁不要忽略工人的要求。",
      "El ministro ignora las críticas.", "軍は命令を無視した兵士を処分した。"],
 )  # fmt: skip

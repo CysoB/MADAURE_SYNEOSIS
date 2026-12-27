@@ -1,8 +1,8 @@
 """No free sentence without a verified assertion behind it.
 
 The reporter's prose is cut into sentences; each one is checked against the assertions the
-verifier found `supported`. What they do not fully carry is removed and listed apart. Runs at the end of an investigation and again before any
-export of an older one."""
+verifier found `supported`. What they do not fully carry is removed and listed apart. Runs at the
+end of an investigation and again before any export of an older one."""
 
 from __future__ import annotations
 

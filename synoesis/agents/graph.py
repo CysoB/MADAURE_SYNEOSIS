@@ -317,7 +317,8 @@ class QAService:
             answer, trace = parse_answer(streamer.buffer)
             if answer is None:
                 log.warning(
-                    "qa validation failed agent=research step=stream schema=LLMAnswer errors=%s repair=%s",
+                    "qa validation failed agent=research step=stream schema=LLMAnswer "
+                    "errors=%s repair=%s",
                     trace.get("errors"),
                     trace.get("repair"),
                 )

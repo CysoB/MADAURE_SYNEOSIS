@@ -21,7 +21,8 @@ from synoesis.enrich.events import cosine
 
 METHOD = "correlate-v1"
 CAUSAL = re.compile(
-    r"\b(a causé|ont causé|provoqué par|a provoqué|led to|resulted in|because of|en raison de|à cause de)\b",
+    r"\b(a causé|ont causé|provoqué par|a provoqué|led to|resulted in|because of|en raison "
+    r"de|à cause de)\b",
     re.I,
 )
 INFLUENCE = re.compile(
@@ -135,11 +136,14 @@ def materialize_correlations(session: Session) -> dict[str, int]:
             )
             claim_ids = [claim.id for claim in left_claims + right_claims][:12]
             explanation = {
-                "documented_causality": "Une assertion collectée emploie un lien causal explicite, et les deux événements partagent une entité ou un document.",
-                "potential_influence": "L'événement le plus tardif contient un marqueur de suite, avec une entité commune. Ce n'est pas une causalité.",
+                "documented_causality": "Une assertion collectée emploie un lien causal "
+                "explicite, et les deux événements partagent une entité ou un document.",
+                "potential_influence": "L'événement le plus tardif contient un marqueur de "
+                "suite, avec une entité commune. Ce n'est pas une causalité.",
                 "same_coverage": "Au moins un document collecté couvre les deux événements.",
                 "contextual": "Entités communes et dates proches. Lien de contexte, pas de cause.",
-                "thematic": f"Similarité des vecteurs d'événements ({similarity:.2f}) entre catégories distinctes. Ce n'est pas une causalité.",
+                "thematic": f"Similarité des vecteurs d'événements ({similarity:.2f}) entre "
+                f"catégories distinctes. Ce n'est pas une causalité.",
             }[kind]
             chosen[signature] = dict(
                 kind=kind,

@@ -68,8 +68,13 @@ class _Named:
 
 @pytest.mark.parametrize(
     ("purpose", "agreed", "answers"),
-    [("claims", False, True), ("qa", False, False), ("qa", True, True), ("t2.reporter", False, False)],
-)  # fmt: skip
+    [
+        ("claims", False, True),
+        ("qa", False, False),
+        ("qa", True, True),
+        ("t2.reporter", False, False),
+    ],
+)
 def test_private_words_wait_for_an_agreement(
     monkeypatch: pytest.MonkeyPatch, purpose: str, agreed: bool, answers: bool
 ) -> None:
@@ -87,7 +92,9 @@ def test_private_words_wait_for_an_agreement(
 def _line(**changes: Any) -> dict[str, Any]:
     good = {
         "services": {"postgres": "ok"}, "connectors": {"failing": []},
-        "quota": {"groq/a": {"left": 0.0, "paused": False}, "groq/b": {"left": 9.0, "paused": False}},
+        "quota": {
+            "groq/a": {"left": 0.0, "paused": False}, "groq/b": {"left": 9.0, "paused": False},
+        },
         "memory": {"total_mb": 2000, "available_mb": 2000}, "disk": {"free_gb": 50},
         "backups": {"last_at": datetime.now(UTC).isoformat()},
     }  # fmt: skip

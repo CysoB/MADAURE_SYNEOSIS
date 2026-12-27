@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import uuid
 from datetime import datetime
 
@@ -128,7 +129,8 @@ def list_correlations(
                     "historical_context" if left_old or right_old else "analysis_window"
                 ),
                 "temporal_note": (
-                    "Un des événements est antérieur au 1er septembre 2026. Le lien est un contexte historique, pas un événement de la période analysée."
+                    "Un des événements est antérieur au 1er septembre 2026. Le lien est un "
+                    "contexte historique, pas un événement de la période analysée."
                     if left_old or right_old
                     else "Les deux événements appartiennent à la période analysée."
                 ),
@@ -138,7 +140,8 @@ def list_correlations(
             break
     items.sort(key=lambda item: item["left"]["time"] or "")
     return {
-        "note": "Une similarité thématique n'est pas une causalité. La causalité n'apparaît que si une assertion collectée l'énonce.",
+        "note": "Une similarité thématique n'est pas une causalité. La causalité n'apparaît "
+        "que si une assertion collectée l'énonce.",
         "items": items,
     }
 
@@ -249,7 +252,7 @@ def entity_history(
             by_key.setdefault(row.edge_key, []).append(row)
     for versions in by_key.values():
         versions.sort(key=lambda row: row.recorded_from)
-        for before, after in zip(versions, versions[1:]):
+        for before, after in itertools.pairwise(versions):
             if before.label != after.label:
                 stance_changes.append(
                     {

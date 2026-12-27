@@ -115,7 +115,8 @@ def _role(raw) -> dict:
         return {
             "role": "mentioned" if raw == "cité" else raw,
             "confidence": None,
-            "justification": "Rôle hérité d'une version antérieure, sans justification d'assertion.",
+            "justification": "Rôle hérité d'une version antérieure, sans justification "
+            "d'assertion.",
             "claim_id": None,
             "quote": None,
         }
@@ -311,7 +312,8 @@ def _pack(
         profile["central_names"] = [names.get(item, item) for item in profile["central"]]
         profile["label"] = ", ".join(profile["member_names"][:4])
         profile["centrality_note"] = (
-            "La place centrale compte les co-citations répétées. Elle ne mesure pas une importance stratégique."
+            "La place centrale compte les co-citations répétées. Elle ne mesure pas une "
+            "importance stratégique."
         )
         groups.append(profile)
     structural = []
@@ -335,7 +337,8 @@ def _pack(
         limits.append("Aucune interaction collective à trois entités ou plus dans ce filtre.")
     elif specific_roles == 0:
         limits.append(
-            "Aucune assertion de ce filtre ne justifie un rôle plus précis que la mention ou l'indéterminé."
+            "Aucune assertion de ce filtre ne justifie un rôle plus précis que la mention "
+            "ou l'indéterminé."
         )
     visible = {member["id"] for edge in edges for member in edge["members"]}
     stance_rows = []
@@ -383,11 +386,13 @@ def _pack(
             member["home"] = linked["homes"].get(member["id"])
     if edges and not linked["country_links"]:
         limits.append(
-            "Aucune hyperarête de ce filtre ne cite deux pays à la fois. Les cercles restent séparés."
+            "Aucune hyperarête de ce filtre ne cite deux pays à la fois. Les cercles "
+            "restent séparés."
         )
     if edges and not linked["entity_links"]:
         limits.append(
-            "Aucune posture dont la citation porte encore l'indice n'est tracée entre les entités de ce filtre."
+            "Aucune posture dont la citation porte encore l'indice n'est tracée entre les "
+            "entités de ce filtre."
         )
     bridges = bridge_actors(groups, memberships)
     several = members_in_several_groups(groups)
@@ -400,7 +405,8 @@ def _pack(
         edge.pop("_documents", None)
     return {
         "note": (
-            "Une hyperarête relie les entités citées ensemble dans les assertions d'un même événement. "
+            "Une hyperarête relie les entités citées ensemble dans les assertions d'un même "
+            "événement. "
             "Un rôle n'est affiché que si un verbe d'assertion le justifie. "
             "Les groupes restent des hypothèses : aucun n'est une faction."
         ),

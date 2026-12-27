@@ -662,7 +662,7 @@ Le contrat d'un connecteur tient en quelques lignes ; les nouveaux types sont dÃ
 
 ```python
 class Connector(ABC):
-    kind: ClassVar[str]                      # "rss", "scrape", "imap_newsletter"...
+    kind: ClassVar[str]  # "rss", "scrape", "imap_newsletter"...
 
     def __init__(self, cfg: SourceConfig, ctx: IngestContext) -> None: ...
 
@@ -671,6 +671,7 @@ class Connector(ABC):
         """Retourne les nouveaux items depuis `since`, sans traitement aval."""
 
     def healthcheck(self) -> HealthStatus: ...
+
 
 # pyproject.toml
 # [project.entry-points."synoesis.connectors"]

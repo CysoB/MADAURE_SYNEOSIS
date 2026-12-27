@@ -352,7 +352,8 @@ def generate(
         try:
             result = provider.generate(
                 SYSTEM.format(nonce=nonce),
-                f"{json.dumps(issued, ensure_ascii=False)}\n\n<data-{nonce}>\n{titles}\n</data-{nonce}>",
+                f"{json.dumps(issued, ensure_ascii=False)}\n\n"
+                f"<data-{nonce}>\n{titles}\n</data-{nonce}>",
                 ForesightOutput,
                 "large",
                 Budget(max_tokens=8_000, max_calls=1, max_seconds=90),

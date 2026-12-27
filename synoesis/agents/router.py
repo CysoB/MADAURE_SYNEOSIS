@@ -269,10 +269,9 @@ def route(question: str, include_probation: bool = False, now: datetime | None =
         intent == Intent.FACTUAL
         and not lookup
         and (p := investigate_probability(original)) is not None
-    ):
-        if p >= threshold():
-            reason = f"no rule, classifier {p:.2f} -> T2 investigation"
-            return Route(tier=Tier.T2, intent=Intent.CORRELATION, reason=reason, filters=filters)
+    ) and p >= threshold():
+        reason = f"no rule, classifier {p:.2f} -> T2 investigation"
+        return Route(tier=Tier.T2, intent=Intent.CORRELATION, reason=reason, filters=filters)
     if intent == Intent.COUNT and not _COLLECTION.search(question):
         # « Combien de victimes ? » is a fact to read, not a number of rows of the database.
         intent = Intent.FACTUAL

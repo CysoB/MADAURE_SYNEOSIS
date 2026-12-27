@@ -69,9 +69,11 @@ def classify_batch(session: Session, settings: Settings, limit: int | None = Non
                 "Classify the news item into exactly one category from this list: "
                 + ", ".join(sorted(ALLOWED))
                 + ". Definitions: political_violence is an attack, armed clash or offensive; "
-                "protest is a demonstration or strike; diplomacy is talks or agreements between states; "
+                "protest is a demonstration or strike; diplomacy is talks or agreements "
+                "between states; "
                 "domestic_politics is a government, mayor or party decision inside one country; "
-                "defense is military posture without a described attack; economy is markets, prices or regulation; "
+                "defense is military posture without a described attack; economy is "
+                "markets, prices or regulation; "
                 "natural_disaster is an earthquake, flood or storm; sport is a match or bout; "
                 "other only if none of these is established by the text. "
                 "A factory blast is not political_violence unless the text says it was an attack. "

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
@@ -79,7 +80,8 @@ def _out(row: Alert, event: Event | None = None, entities: list[str] | None = No
                 "urgency": urgency_of(event.last_reported_at or event.first_reported_at),
                 "entities": entities or [],
                 "reason": payload.get("reason")
-                or "Alerte reliée à un événement déjà collecté. La gravité vient de la catégorie, de la confirmation et des origines, pas du vocabulaire.",
+                or "Alerte reliée à un événement déjà collecté. La gravité vient de la "
+                "catégorie, de la confirmation et des origines, pas du vocabulaire.",
                 "rule_severity": row.severity,
             }
         )
@@ -112,10 +114,8 @@ def list_alerts(
         for row in rows:
             raw = (row.payload or {}).get("event_id")
             if isinstance(raw, str):
-                try:
+                with contextlib.suppress(ValueError):
                     event_ids.append(uuid.UUID(raw))
-                except ValueError:
-                    pass
         events = {
             item.id: item
             for item in session.scalars(

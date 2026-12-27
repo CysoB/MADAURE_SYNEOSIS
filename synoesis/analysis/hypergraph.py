@@ -177,7 +177,8 @@ def assign_roles(
                     {
                         "role": "undetermined",
                         "confidence": _cap(0.25, claim["confidence"]),
-                        "justification": "L'entité est le sujet ou l'objet de l'assertion, mais le verbe ne désigne pas un rôle de la liste.",
+                        "justification": "L'entité est le sujet ou l'objet de l'assertion, "
+                        "mais le verbe ne désigne pas un rôle de la liste.",
                         "claim_id": claim["id"],
                         "quote": claim["quote"],
                     }
@@ -187,7 +188,8 @@ def assign_roles(
                     {
                         "role": "mentioned",
                         "confidence": _cap(0.35, claim["confidence"]),
-                        "justification": "Le nom apparaît dans le passage, sans rôle de sujet ou d'objet.",
+                        "justification": "Le nom apparaît dans le passage, sans rôle de "
+                        "sujet ou d'objet.",
                         "claim_id": claim["id"],
                         "quote": claim["quote"],
                     }
@@ -197,7 +199,8 @@ def assign_roles(
                     {
                         "role": "undetermined",
                         "confidence": _cap(0.15, claim["confidence"]),
-                        "justification": "L'entité est liée à l'assertion sans ancrage du nom dans le texte.",
+                        "justification": "L'entité est liée à l'assertion sans ancrage du "
+                        "nom dans le texte.",
                         "claim_id": claim["id"],
                         "quote": claim["quote"],
                     }
@@ -222,7 +225,8 @@ def _resolve_role(candidates: list[dict[str, Any]]) -> dict[str, Any]:
         return {
             "role": "undetermined",
             "confidence": round(min(item["confidence"] for item in specific), 2),
-            "justification": f"Les assertions donnent des rôles différents ({listed}). Aucun n'est retenu.",
+            "justification": f"Les assertions donnent des rôles différents ({listed}). "
+            f"Aucun n'est retenu.",
             "claim_id": specific[0]["claim_id"],
             "quote": specific[0]["quote"],
             "alternatives": specific[:3],
@@ -251,7 +255,8 @@ def classify_interaction(category: str | None, claims: list[Any]) -> dict[str, A
                         "interaction_type": name,
                         "type_basis": "claim",
                         "type_claim_id": claim["id"],
-                        "type_reading": f"Type lu dans une assertion ({field}) : {claim['predicate'] or claim['quote'][:80]}.",
+                        "type_reading": f"Type lu dans une assertion ({field}) : "
+                        f"{claim['predicate'] or claim['quote'][:80]}.",
                     }
     fallback = _CATEGORY_TYPE.get(category or "")
     if fallback:
@@ -425,7 +430,8 @@ def recurrent_groups(
                 continue
             kind = "repeated_cooccurrence"
             reading = (
-                "Des paires se recroisent dans plusieurs couvertures distinctes, sans qu'un même trio "
+                "Des paires se recroisent dans plusieurs couvertures distinctes, sans qu'un "
+                "même trio "
                 "soit cité ensemble deux fois. Ce n'est pas une coalition."
             )
         degree = dict(graph.subgraph(members).degree(weight="weight"))
@@ -548,7 +554,9 @@ def bridge_actors(
 
 
 def members_in_several_groups(groups: list[dict[str, Any]]) -> list[str]:
-    """Entities listed in more than one hypothetical group. Structural communities are usually disjoint."""
+    """Entities listed in more than one hypothetical group.
+
+    Structural communities are usually disjoint."""
     seen: dict[str, int] = Counter()
     for group in groups:
         if group.get("kind") == "media_reprint":
@@ -638,7 +646,9 @@ def evolve_groups(
     right: list[dict[str, Any]],
     volume_ratio: float | None,
 ) -> dict[str, Any]:
-    """Match hypothetical groups across two windows. A new group during a coverage surge is not a formation."""
+    """Match hypothetical groups across two windows.
+
+    A new group during a coverage surge is not a formation."""
     left_sets = [set(group.get("members") or []) for group in left]
     right_sets = [set(group.get("members") or []) for group in right]
     pairs: list[tuple[float, int, int]] = []
@@ -780,7 +790,8 @@ def role_changes(left: list[dict[str, Any]], right: list[dict[str, Any]]) -> lis
                 "to": later["role"],
                 "claim_id": later.get("claim_id"),
                 "quote": later.get("quote"),
-                "reading": "Les deux fenêtres documentent un rôle explicite, et ce rôle n'est pas le même.",
+                "reading": "Les deux fenêtres documentent un rôle explicite, et ce rôle "
+                "n'est pas le même.",
             }
         )
     return changes
@@ -988,7 +999,7 @@ def ensemble_links(edges: list[dict], stances: list[dict]) -> dict:
             continue
         if not quote_supports_stance(stance.get("quote"), label):
             continue
-        marker = tuple(sorted((source, target)) + [label])
+        marker = tuple([*sorted((source, target)), label])
         if marker in seen_stance:
             continue
         seen_stance.add(marker)
@@ -1074,7 +1085,8 @@ def ensemble_links(edges: list[dict], stances: list[dict]) -> dict:
                 "reading": (
                     f"{left} et {right} sont cités dans la même interaction collective"
                     + (
-                        f", sur {story_count} couverture{'s' if story_count > 1 else ''} distincte{'s' if story_count > 1 else ''}"
+                        f", sur {story_count} couverture{'s' if story_count > 1 else ''} "
+                        f"distincte{'s' if story_count > 1 else ''}"
                         if story_count
                         else ""
                     )

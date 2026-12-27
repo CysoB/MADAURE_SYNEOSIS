@@ -303,7 +303,8 @@ def scenario_map() -> dict[str, Any]:
                 }
             )
     return {
-        "note": "Une zone n'est affichée que si le scénario ou une preuve collectée la nomme. L'exposition reste une hypothèse.",
+        "note": "Une zone n'est affichée que si le scénario ou une preuve collectée la "
+        "nomme. L'exposition reste une hypothèse.",
         "zones": zones,
         "arcs": arcs,
     }

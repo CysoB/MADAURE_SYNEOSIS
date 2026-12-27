@@ -56,7 +56,8 @@ def diagnose_investigation(item: Investigation) -> dict:
         "faithfulness": item.faithfulness,
         "kept_claims": len(result.get("claims") or []),
         "removed": claims,
-        "rule": "faithfulness = part des assertions du brouillon dont le verdict est supported. Une assertion retirée compte comme un échec.",
+        "rule": "faithfulness = part des assertions du brouillon dont le verdict est "
+        "supported. Une assertion retirée compte comme un échec.",
     }
 
 

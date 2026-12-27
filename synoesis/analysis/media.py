@@ -166,7 +166,8 @@ def compare_event(session: Session, event_id: uuid.UUID) -> dict | None:
     return {
         "event_id": str(event.id),
         "title": event.title,
-        "note": "La comparaison porte sur les textes collectés. Elle n'attribue aucune orientation politique aux médias.",
+        "note": "La comparaison porte sur les textes collectés. Elle n'attribue aucune "
+        "orientation politique aux médias.",
         "sources": sources,
         "shared_facts": shared_facts[:12],
         "framing": framing[:16],

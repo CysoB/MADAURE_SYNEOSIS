@@ -153,9 +153,10 @@ def discover(
         stale = stale or result
     for url in [u for u in robots.sitemaps(site) if "news" in u.lower()][:2]:
         response = get(url)
-        if response is not None and response.status_code < 400:
-            if found := read_news_sitemap(response.content, detect):
-                return Discovery(site, "ok", url, "sitemap", blocked=out.blocked, **found)
+        if response is None or response.status_code >= 400:
+            continue
+        if found := read_news_sitemap(response.content, detect):
+            return Discovery(site, "ok", url, "sitemap", blocked=out.blocked, **found)
     if stale:
         return stale
     if out.blocked:

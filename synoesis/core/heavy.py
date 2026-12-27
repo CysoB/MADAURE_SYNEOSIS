@@ -101,8 +101,10 @@ def _acquire(
                 log.warning("%s waits: %s", name, reason)
                 if on_wait:
                     on_wait(reason)
-            sign.parent.mkdir(exist_ok=True)
-            sign.touch()
+            # Without the memory to start, asking the others to leave would only slow them down.
+            if urgent or reason != LOW_MEMORY:
+                sign.parent.mkdir(exist_ok=True)
+                sign.touch()
             time.sleep(0.5 if urgent else 1.0)
     finally:
         sign.unlink(missing_ok=True)
@@ -161,7 +163,7 @@ def heavy_command[**P, R](name: str) -> Callable[[Callable[P, R]], Callable[P, R
     def wrap(function: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(function)
         def run(*args: P.args, **kwargs: P.kwargs) -> R:
-            with heavy_task(name, min_available_mb=get_settings().heavy_min_available_mb):
+            with heavy_task(name, min_available_mb=get_settings().heavy_need(name)):
                 return function(*args, **kwargs)
 
         return run

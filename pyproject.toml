@@ -33,10 +33,10 @@ dependencies = [
     "langgraph>=0.2.60",
     "langchain-groq>=0.2",
     "langchain-openai>=0.2",
-    "opentelemetry-api==1.43.0",
-    "opentelemetry-sdk==1.43.0",
-    "opentelemetry-exporter-otlp-proto-http==1.43.0",
-    "opentelemetry-semantic-conventions==0.64b0",
+    "opentelemetry-api==1.45.2",
+    "opentelemetry-sdk==1.45.2",
+    "opentelemetry-exporter-otlp-proto-http==1.45.2",
+    "opentelemetry-semantic-conventions==0.66b2",
     "typer>=0.15",
     "rich>=13.9",
     "h3>=4.1",
@@ -72,6 +72,8 @@ ml = [
     "sentencepiece>=0.2",
     "protobuf>=7.36",
 ]
+# Only to rebuild the light models of var/models (`python -m synoesis.ops models`).
+models = ["onnx>=1.17", "onnx-ir>=0.1"]
 
 [dependency-groups]
 dev = [
@@ -154,6 +156,9 @@ ignore = ["RUF001", "RUF002", "RUF003", "B008", "B027"]
 "synoesis/ingest/core/ownership.py" = ["E501"]
 "synoesis/processing/language.py" = ["E501"]
 "synoesis/processing/mt.py" = ["E501"]
+"synoesis/processing/headlines.py" = ["E501"]
+# One variable per line: name, use, where to get it, limits, test.
+"synoesis/envcheck.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"

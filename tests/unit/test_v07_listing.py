@@ -41,7 +41,10 @@ def _connector(state: dict[str, Any], page: str = "https://site.example/list/") 
 
 def test_only_the_articles_of_the_site() -> None:
     found = article_links(PAGE, "https://site.example/list/", r"/a/\d{8}/\w+\.html$")
-    assert found == ["https://site.example/a/20261226/one.html", "https://site.example/a/20261225/two.html"]  # fmt: skip
+    assert found == [
+        "https://site.example/a/20261226/one.html",
+        "https://site.example/a/20261225/two.html",
+    ]
 
 
 def test_an_article_is_read_once_and_robots_are_kept() -> None:

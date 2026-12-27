@@ -17,16 +17,19 @@ from synoesis.core.geo import detect_countries
 
 Relation = Literal["new", "follow", "clarify"]
 _NEW = re.compile(
-    r"\b(nouveau sujet|autre sujet|oublie|nouvelle question|changeons de sujet|à la place|au lieu)\b",
+    r"\b(nouveau sujet|autre sujet|oublie|nouvelle question|changeons de sujet|à la place|"
+    r"au lieu)\b",
     re.I,
 )
 _FOLLOW = re.compile(
-    r"^(et |aussi |maintenant |compare|ajoute|approfondis|quels |quelles |quelle |qui |cela|ça |cette |ce |les principaux|précise)\b",
+    r"^(et |aussi |maintenant |compare|ajoute|approfondis|quels |quelles |quelle |qui |cela|"
+    r"ça |cette |ce |les principaux|précise)\b",
     re.I,
 )
 _ADD = re.compile(r"\b(compare|ajoute|également|aussi|avec le|avec la|avec les)\b", re.I)
 _ANAPHORA = re.compile(
-    r"\b(ça|cela|celui-ci|celui-là|cette situation|le deuxième|les principaux acteurs|approfondis)\b",
+    r"\b(ça|cela|celui-ci|celui-là|cette situation|le deuxième|les principaux acteurs|"
+    r"approfondis)\b",
     re.I,
 )
 _DAY_WORDS = {"sept": 7, "quinze": 15, "trente": 30, "soixante": 60}

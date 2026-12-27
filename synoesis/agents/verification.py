@@ -264,7 +264,8 @@ class Verifier:
             checked = claim.model_copy(
                 update={
                     "verdict": "unsupported",
-                    "note": f"{state}: cited evidence was not collected ({', '.join(missing) or 'none'})",
+                    "note": f"{state}: cited evidence was not collected "
+                    f"({', '.join(missing) or 'none'})",
                 }
             )
             return ClaimCheck(checked, "unsupported", 0, [checked.note or state])

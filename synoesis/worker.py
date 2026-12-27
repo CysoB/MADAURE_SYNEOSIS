@@ -48,7 +48,7 @@ def safe_run(
 ) -> bool:
     with _ingest_lock:
         try:
-            with heavy_task("collecte", min_available_mb=get_settings().heavy_min_available_mb):
+            with heavy_task("collecte", min_available_mb=get_settings().heavy_need("collecte")):
                 run_source(cfg, services, manual_urls)
         except Exception as exc:
             log.warning("source %s failed: %s", cfg.id, exc)
@@ -118,7 +118,7 @@ def heavy(name: str, job: Callable[[], object]) -> Callable[[], None]:
     """One heavy job at a time. A job that finds the place taken waits for its turn."""
 
     def run() -> None:
-        least = get_settings().heavy_min_available_mb
+        least = get_settings().heavy_need(name)
         with _heavy, heavy_task(name, min_available_mb=least):
             log.info("%s: %s", name, job())
 

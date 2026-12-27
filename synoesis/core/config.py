@@ -78,6 +78,16 @@ class Settings(BaseSettings):
     model_threads: int = 4
     # A heavy task does not start under this amount of available memory (0: never checked).
     heavy_min_available_mb: int = 1500
+    # What a task was measured to add once the shared models are loaded, and a margin.
+    heavy_needs_mb: dict[str, int] = {
+        "collecte": 600, "enrich": 700, "translate": 1000, "backup": 300, "novelty": 700,
+        "daily brief": 700, "investigation": 900,
+    }  # fmt: skip
+
+    def heavy_need(self, task: str) -> int:
+        """Available memory a task waits for. The setting above is the most it asks."""
+        return min(self.heavy_min_available_mb, self.heavy_needs_mb.get(task, 10**6))
+
     prompt_guard_enabled: bool = True
     prompt_guard_model: str = "meta-llama/Llama-Prompt-Guard-2-86M"
     hf_token: SecretStr = SecretStr("")

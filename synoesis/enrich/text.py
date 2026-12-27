@@ -11,7 +11,9 @@ _PUNCT = re.compile(r"[\s\-‐-―_'’`´.,;:()\[\]\"«»]+")
 
 
 def norm_name(text: str) -> str:
-    """Lowercase, strip accents and punctuation, one Arabic spelling, collapse spaces ("Al-Qaïda" -> "al qaida")."""
+    """Lowercase, no accents nor punctuation, one Arabic spelling, single spaces.
+
+    "Al-Qaïda" -> "al qaida"."""
     decomposed = unicodedata.normalize("NFKD", text.strip().lower())
     folded = "".join(c for c in decomposed if not unicodedata.combining(c))
     return _PUNCT.sub(" ", normalize_arabic(folded)).strip()[:200]
