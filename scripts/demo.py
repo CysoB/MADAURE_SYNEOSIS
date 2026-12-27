@@ -127,7 +127,8 @@ def forecast(client: httpx.Client, fresh: bool) -> None:
     both = monthly["overall"]
     check("mieux que le taux de base sur le passé",
           both["ensemble"]["brier"] < both["climatology"]["brier"],
-          f"Brier {both['ensemble']['brier']:.3f} contre {both['climatology']['brier']:.3f}")  # fmt: skip
+          f"Brier {both['ensemble']['brier']:.3f} contre "
+          f"{both['climatology']['brier']:.3f}")  # fmt: skip
     print(f"   à l'écran : {FRONT}/prospective et {FRONT}/countries?country=BF")
 
 

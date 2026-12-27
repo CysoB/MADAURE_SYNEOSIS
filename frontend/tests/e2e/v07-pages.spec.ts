@@ -23,7 +23,7 @@ for (const { href, label } of NAV) {
       if (r.url().startsWith(API) && r.status() >= 500) broken.push(`${r.status()} ${new URL(r.url()).pathname}`);
     });
     await page.goto(href);
-    await expect(page.getByRole("navigation").getByRole("link", { name: label, exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("navigation").getByRole("link", { name: new RegExp(`^${label}( ⌥\\d)?$`) }).first()).toBeVisible();
     await page.waitForTimeout(2500);
     expect(broken, "routes in error").toEqual([]);
   });

@@ -82,7 +82,7 @@ test("alerts: details, links to the event, severity filter", async ({ page, writ
   const first = panel(page, "Que s'est-il passé").getByRole("listitem").first();
   await first.getByRole("button").click();
   const details = panel(page, "Pourquoi, et où lire");
-  await expect(details.getByText("Gravité")).toBeVisible();
+  await expect(details.getByText("Gravité", { exact: true })).toBeVisible();
   await expect(
     details.getByText(/Ouvrir la fiche événement|n'est pas reliée à un événement/),
   ).toBeVisible();
@@ -125,7 +125,8 @@ test("investigations: a finished one replays with verified claims", async ({ pag
   await expect(answer.getByRole("listitem")).toHaveCount(detail.result.claims?.length ?? 0);
   await expect(answer.getByRole("article")).toHaveCount(detail.result.removed_claims?.length ?? 0);
   await expect(panel(page, "Preuves").getByRole("listitem").first()).toBeVisible();
-  expect(writes).toEqual([]); // reading never starts a new investigation
+  // Reading asks for stored translations (POST /translations/lookup), and never starts an investigation.
+  expect(writes.filter((w) => !w.path.startsWith("/translations/"))).toEqual([]);
 });
 
 test("watchlists: list, matches and creation form", async ({ page, writes }) => {
