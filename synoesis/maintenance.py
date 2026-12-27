@@ -63,6 +63,10 @@ def dump_database(
     return target
 
 
+def newest_automatic(directory: Path = BACKUP_DIR) -> Path | None:
+    return max(directory.glob(f"{AUTO_PREFIX}*.dump"), default=None)
+
+
 RESTORED = "synoesis_restore_test"
 
 

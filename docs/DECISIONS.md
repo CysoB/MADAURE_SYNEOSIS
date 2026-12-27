@@ -435,3 +435,46 @@ Format : **contexte** / **choix** / **conséquence**.
 ## D87 — Langues nouvelles : version lue par chaque étape
 - Mesure sur 66 titres (six environ par langue, non validés) : la langue est reconnue à 95 % ; la catégorie est juste à 71 % sur l'original et à 67 % sur la traduction anglaise. L'original fait mieux ou aussi bien partout, sauf en allemand (67 contre 83 %) et en coréen (17 contre 50 %).
 - Choix : la classification lit l'original. L'échantillon est trop petit pour basculer l'allemand et le coréen ; c'est la première chose à revoir quand des titres validés existeront. La lecture en français et la recherche utilisent la traduction.
+
+## D88 — Modèles locaux : un service commun, en ONNX 8 bits
+- Contexte : l'API, le worker et chaque commande chargeaient leur propre copie des modèles. Une investigation montait à 3 180 Mo.
+- Choix : un service (`synoesis/models/server.py`, 127.0.0.1:28010) sert les vecteurs, le reclassement, le vérificateur, les entités et le détecteur d'injections. Les modèles sont convertis ici depuis leurs poids publiés (`ops models`), le moins utilisé est libéré au-delà de 1 000 Mo. La traduction tourne dans un programme court, à part, fermé après chaque lot.
+- Mesure : vérificateur 2 061 → 441 Mo, entités 3 756 → 1 183 Mo (97 % des mêmes entités), vecteurs 1 240 → 503 Mo.
+
+## D89 — Mémoire : attendre plutôt que déborder
+- Choix : une tâche lourde ne part que si la mémoire disponible couvre le besoin mesuré de cette tâche (`HEAVY_NEEDS_MB`), et non un seuil unique de 1 500 Mo qui bloquait la collecte pendant des heures. Une enquête de l'analyste passe devant.
+- Limites Docker : leur somme, services par défaut et profil `app` compris, vaut 4 096 Mo.
+
+## D90 — Routage : règles, puis petit classifieur, puis plus aucun réglage
+- Les 36 questions de test de la v0.5 ont servi au réglage jusqu'à la v0.6 : leur score est affiché « contaminé ». Trois jeux neufs (`routing_fresh`, `routing_blind`, phrases d'entraînement séparées) mesurent la suite. Le classifieur choisit entre T1 et T2 seulement ; un refus, un comptage et les outils restent décidés par du code.
+
+## D91 — Traduction : une confiance propre à chaque langue
+- Choix : NLLB pour le coréen, le vietnamien et l'ukrainien ; FuguMT pour le japonais ; Opus-MT ailleurs. Les seuils de confiance viennent des phrases de FLORES, par langue et par modèle. Sous le seuil : « à vérifier », et le titre est repris par le modèle de langage quand le quota le permet. Le doute d'une étape anglaise suit la version française.
+
+## D92 — Intervalles de prévision : marge adaptative
+- Contexte : les intervalles à 90 % ne contenaient que 64 à 70 % des mois au Mali et au Burkina Faso.
+- Choix : la marge suit les erreurs des 36 derniers mois. Un intervalle n'est dit « calibré » que si sa couverture mesurée est entre 85 et 95 %. Résultat depuis 2014 : 89 à 95 % selon le pays.
+
+## D93 — Affirmations : écarter ce qui n'a pas eu lieu
+- Choix : une phrase niée, redoutée, conditionnelle, une tendance ou un commentaire n'est pas un événement (`extractive-v3`). La lecture se fait sur le texte d'origine dans toutes les langues : la catégorie y est juste à 77 %, contre 69 % sur la traduction (260 phrases).
+
+## D94 — Probation : sortie automatique, veto humain
+- Choix : une source sort seule quand elle remplit tous les critères écrits (`probation_exit.py`) ; l'écran Sources liste ces sorties et un clic les annule. L'accord d'origine demandait un clic pour chaque sortie : 239 sources attendaient.
+- Une source qui refuse la collecte (403, robots.txt) est remplacée par une autre du même pays, jamais contournée.
+
+## D95 — Contenu envoyé aux fournisseurs gratuits
+- Choix : seuls des textes déjà publics partent (extraction, classement, traduction, récit). Les questions, notes et annotations de l'analyste demandent un accord dans Administration, éteint par défaut. Groq, fournisseur principal choisi par l'utilisateur, n'est pas concerné.
+
+## D96 — Clés : trois états et rien d'autre
+- Choix : `ops env-check` et Administration affichent « présente », « absente » ou « invalide » après un appel réel minimal. Le message d'une exception n'est jamais repris : il peut contenir une adresse avec la clé.
+- `gen-secrets` ne remplit que des secrets locaux vides. Un mot de passe déjà utilisé par une base existante n'est pas changé.
+
+## D97 — API ouverte à cette machine seulement
+- Choix : noms d'hôte connus, taille de demande et d'export bornée, 600 requêtes par minute et 30 vers les routes coûteuses. Une adresse saisie par l'utilisateur ou découverte ne peut pas viser un réseau privé, redirection et résolution DNS comprises (`core/netguard.py`). Métriques du worker et serveur MCP écoutent sur 127.0.0.1.
+
+## D98 — Traces : seulement vers un vrai Langfuse
+- Contexte : le 27/12/2026, un autre projet de la machine occupait le port 23000. Le contrôle acceptait toute réponse sous 500 : des traces lui ont été envoyées, il les a refusées (401).
+- Choix : la réponse doit être celle de Langfuse (200, version annoncée). Sinon les traces restent dans `var/traces/`.
+
+## D99 — Coupure du 27/12/2026 à 01 h 21
+- Le PC s'est arrêté sans écran bleu ni appui sur le bouton ; au retour, la batterie était à 5 %. Cause probable : batterie vide. La base est revenue intacte. Les conteneurs repartent seuls, pas les programmes : `make up` après un redémarrage. L'essai d'endurance a repris de zéro.

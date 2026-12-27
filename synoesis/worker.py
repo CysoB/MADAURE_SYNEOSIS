@@ -6,6 +6,7 @@ from __future__ import annotations
 import logging
 import signal
 import threading
+import time
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -173,8 +174,12 @@ def monthly_forecast(settings: Settings) -> dict[str, Any]:
 
 def scheduled_backup(settings: Settings) -> str:
     from synoesis.alerts.system import raise_alert
-    from synoesis.maintenance import dump_database
+    from synoesis.maintenance import dump_database, newest_automatic
 
+    # Each start of the worker comes here: a few restarts must not push out a week of backups.
+    last = newest_automatic()
+    if last and time.time() - last.stat().st_mtime < settings.backup_interval_s * 0.8:
+        return f"{last.name} (récente)"
     try:
         return dump_database(settings).name
     except Exception as exc:
@@ -209,7 +214,7 @@ def main(settings: Settings | None = None) -> None:
     settings = settings or get_settings()
     setup_logging(settings.log_level)
     setup_telemetry("synoesis-worker", settings)
-    start_http_server(settings.worker_metrics_port)
+    start_http_server(settings.worker_metrics_port, settings.worker_metrics_host)
     ensure_service()
     services = build_services(settings, MinioObjectStore(settings))
     redis_client = get_redis(settings.redis_url)
@@ -303,7 +308,6 @@ def main(settings: Settings | None = None) -> None:
         "signals",
         min(settings.opensky_interval_s, settings.ioda_interval_s),
         lambda: log.info("signals: %s", run_signals(settings)),
-        immediate=False,
     )
     scheduler.start()
 

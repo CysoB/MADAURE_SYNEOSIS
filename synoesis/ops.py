@@ -85,6 +85,9 @@ def _commands() -> dict[str, tuple[list[str], Path]]:
     s = get_settings()
     front = FRONT / "node_modules/next/dist/bin/next"
     here = Path.cwd()
+    # Read-only access for another assistant, on this machine: only with a token in .env.
+    token = s.mcp_token.get_secret_value()
+    mcp = {"mcp": ([_python(), "-m", "synoesis.cli", "mcp"], here)} if len(token) >= 24 else {}
     return {
         "models": ([_python(), "-m", "synoesis.models.server"], here),
         "api": (
@@ -96,6 +99,7 @@ def _commands() -> dict[str, tuple[list[str], Path]]:
             [shutil.which("node") or "node", str(front.resolve()), "start", "--hostname",
              "127.0.0.1", "--port", "3200"], here / FRONT,
         ),
+        **mcp,
     }  # fmt: skip
 
 
@@ -163,7 +167,9 @@ def _docker_answers() -> bool:
 
 
 @app.command()
-def up(only: str = typer.Option("", help="models, api, worker, front (all by default)")) -> None:
+def up(
+    only: str = typer.Option("", help="models, api, worker, front, mcp (all by default)"),
+) -> None:
     """Start the data containers, then the programs that are not running yet."""
     if not _docker_answers():
         console.print("[red]Docker ne répond pas : le démarrer, puis relancer cette commande.[/]")
@@ -181,7 +187,7 @@ def up(only: str = typer.Option("", help="models, api, worker, front (all by def
 
 @app.command()
 def down(
-    only: str = typer.Option("", help="models, api, worker, front (all by default)"),
+    only: str = typer.Option("", help="models, api, worker, front, mcp (all by default)"),
     data: bool = typer.Option(False, help="Also stop the data containers of this project"),
 ) -> None:
     """Stop the programs started by `up`. The other containers of the machine are not touched."""

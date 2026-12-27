@@ -82,7 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
           {!collapsed && (
             <span className="leading-tight">
               <span className="block text-xs font-semibold tracking-[0.2em]">SYNOESIS</span>
-              <span className="block font-mono text-[10px] text-faint">MADAURE · v0.6</span>
+              <span className="block font-mono text-[10px] text-faint">MADAURE · v0.7</span>
             </span>
           )}
         </div>

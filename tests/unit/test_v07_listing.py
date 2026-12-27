@@ -11,6 +11,7 @@ from synoesis.core.config import Settings
 from synoesis.core.storage import MemoryObjectStore
 from synoesis.ingest.connectors.base import build_context
 from synoesis.ingest.connectors.listing import article_links, day_in_address
+from synoesis.ingest.connectors.scrape import printed_day
 from synoesis.ingest.core.registry import build_connector, parse_entry
 
 PAGE = """<a href="/a/20261226/one.html">1</a><a class='x' href='../a/20261225/two.html'>2</a>
@@ -62,3 +63,13 @@ def test_a_page_without_articles_is_a_failure() -> None:
 
 def test_no_day_is_invented() -> None:
     assert day_in_address("https://x.example/a/20269999/b") is None
+
+
+@pytest.mark.parametrize(
+    ("page", "day"),
+    [('<span class="date">26/December/2026 03:32 PM</span>', 26), ("<p>nothing</p>", None),
+     ('<span class="date">soon</span>', None)],
+)  # fmt: skip
+def test_the_day_printed_in_a_page(page: str, day: int | None) -> None:
+    found = printed_day(page, 'date">([^<]+)<')
+    assert (found.day if found else None) == day

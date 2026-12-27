@@ -1,4 +1,4 @@
-# MADAURE SYNOESIS — v0.5
+# MADAURE SYNOESIS — v0.7
 
 Plateforme OSINT multi-agentique et prospective (prototype de portfolio, **sans usage commercial**).
 
@@ -6,6 +6,10 @@ Plateforme OSINT multi-agentique et prospective (prototype de portfolio, **sans 
 - **v0.2 (R4, R5, R7)** : les documents deviennent des **entités** (GLiNER, Wikidata), des **assertions** (LLM léger, sortie typée) et des **événements géolocalisés** (GeoNames hors ligne), avec niveau de confirmation indépendante et contradictions (NLI). Un **graphe temporel** bi-temporel relie entités et événements. L'API les expose, et un **front Next.js** remplace Streamlit : globe, carte animée dans le temps, explorateur d'événements, graphe, question en streaming, santé des sources.
 - **v0.3** : investigations T2 (plan figé, outils en liste blanche, enveloppes HMAC, vérificateur), Forecast Engine déterministe et scénarios Foresight, watchlists, alertes ntfy, signaux OpenSky / AIS / IODA / PortWatch. Le front ajoute Investigations, Prospective, Watchlists et Alertes.
 
+- **v0.4 à v0.6** : brief du jour, couverture comparée, hypothèses concurrentes, traduction locale, affirmations lues sans modèle de langage, prévisions mensuelles à côté de VIEWS, signaux faibles, serveur MCP.
+- **v0.7** : mise en service. Toute la plateforme tient dans 4 Go, se lance en une commande, se surveille (écran Santé), se sauvegarde et se restaure.
+
+Utiliser : [docs/GUIDE.md](docs/GUIDE.md). Exploiter : [docs/RUNBOOK.md](docs/RUNBOOK.md). Comprendre : [DOCUMENTATION.md](DOCUMENTATION.md).
 Architecture de référence : [docs/architecture.md](docs/architecture.md).
 Écarts assumés : [docs/DECISIONS.md](docs/DECISIONS.md). Tests reportés : [docs/TODO_FINAL_TESTS.md](docs/TODO_FINAL_TESTS.md).
 
@@ -13,25 +17,33 @@ Architecture de référence : [docs/architecture.md](docs/architecture.md).
 
 - Docker Desktop (Compose v2). La VM n'héberge que les services de données.
 - Python 3.12 et [uv](https://docs.astral.sh/uv/) ; Node.js 22 et [pnpm](https://pnpm.io/) 9.
-- `make` (sous Windows : Git Bash + `choco install make`, ou les commandes du `Makefile` à la main).
-- Une clé [Groq](https://console.groq.com/) pour de vraies réponses et l'extraction d'assertions. Sans clé, `LLM_PROVIDER=fake` : réponses et assertions simulées, marquées comme telles.
-- Environ 2 Go de RAM libre sur l'hôte pour l'enrichissement (GLiNER puis NLI, chargés à tour de rôle ; `NER_DTYPE=bfloat16` divise leur empreinte par deux).
+- `make`, facultatif : chaque cible du `Makefile` est une commande `uv run …` que l'on peut taper à la main.
+- 16 Go de mémoire : la plateforme en prend 4 au plus. 10 Go de disque.
+- Une clé [Groq](https://console.groq.com/keys), gratuite, pour les réponses rédigées et les investigations. Sans elle, la collecte, la recherche, la carte et les prévisions marchent quand même.
 
-## Démarrage hybride (Docker pour les données, Windows pour le reste)
+## Premier démarrage (moins de 15 minutes)
+
+Docker Desktop doit être ouvert.
 
 ```bash
-cp .env.example .env            # renseigner GROQ_API_KEY, CONTACT_EMAIL, HF_TOKEN…
-uv sync --extra ml              # dépendances Python, modèles locaux compris
-make up                         # Postgres/PostGIS, MinIO, Redis, Weaviate (Docker)
-make migrate                    # schéma (Alembic)
-make seed                       # registre de sources (tout en probation)
-make geonames                   # télécharge et charge le dump GeoNames (une fois)
-make ingest-once                # collecte, traitement, projection Weaviate
-make enrich                     # entités, assertions, événements, graphe (incrémental)
-make api                        # API sur http://127.0.0.1:28000 (autre terminal)
-cd frontend && pnpm install && cd ..
-make front                      # front sur http://127.0.0.1:3200 (autre terminal)
+uv sync --extra ml                                   # 1. dépendances Python
+pnpm --dir frontend install                          #    et de l'interface
+uv run python -m synoesis.ops gen-secrets --replace-examples   # 2. crée .env, mots de passe locaux au hasard
+                                                     # 3. mettre GROQ_API_KEY (et HF_TOKEN) dans .env
+echo NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:28000 > frontend/.env.local
+pnpm --dir frontend build                            # 4. interface
+make up                                              # 5. base, modèles, API, collecte, interface
+make seed && make geonames                           # 6. registre des sources, noms de lieux (une fois)
+make env-check                                       # 7. chaque clé : présente, absente ou invalide
 ```
+
+Ouvrir <http://127.0.0.1:3200>. Les premiers articles arrivent en quelques minutes, les premiers événements après la première passe de lecture. Les modèles locaux publiés sont téléchargés au premier usage (environ 1 Go). `python -m synoesis.ops models` construit des versions plus légères : une fois, 4 Go de disque temporaire, une dizaine de minutes ; ce n'est pas nécessaire pour commencer.
+
+Ensuite : `make up`, `make down`, `make status`.
+
+### Développer
+
+Services de données seuls : `make up-data`. API, worker et interface à la main : `make api`, `make worker`, `make front`.
 
 `frontend/.env.local` ne contient que `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:28000` : aucune clé n'atteint le navigateur.
 
@@ -66,7 +78,7 @@ make front                      # front sur http://127.0.0.1:3200 (autre termina
 
 ## Le front
 
-Dix pages (raccourcis `Alt+1` … `Alt+9` et `Alt+0`) et un panneau de question ancré partout :
+Vingt écrans, décrits dans [docs/GUIDE.md](docs/GUIDE.md), et un panneau de question ancré partout. Les principaux :
 
 | Page | Contenu |
 |---|---|
@@ -91,7 +103,7 @@ Après un changement de l'API : `make openapi` régénère `frontend/src/lib/api
 
 1. Créer un compte Gmail réservé à la collecte (jamais un compte personnel).
 2. Activer la **validation en deux étapes** (Compte Google → Sécurité).
-3. Créer un **mot de passe d'application** (Sécurité → Mots de passe des applications) et le mettre dans `IMAP_PASSWORD` ; `IMAP_USER` = l'adresse.
+3. Créer un **mot de passe d'application** (Sécurité → Mots de passe des applications) et le mettre dans `IMAP_APP_PASSWORD` ; `IMAP_USER` = l'adresse.
 4. Vérifier que l'accès IMAP est activé dans les paramètres Gmail.
 5. Créer un libellé par source, `synoesis/<source_id>`, et un filtre Gmail qui y range les e-mails de l'expéditeur.
 6. Renseigner `allowed_senders` dans `synoesis/ingest/sources/newsletters.yaml`.
@@ -126,7 +138,7 @@ Une source qui échoue 3 fois de suite passe en `degraded` et bascule sur son re
 - `python -m synoesis.eval run --suite all --tag <version> --compare v0.4` : bancs d'essai, avec un code de sortie 1 en cas de régression.
 - Avant une migration : `python -m synoesis.cli backup`.
 
-Un connecteur ou un fournisseur dont la clé manque dans `.env` reste désactivé et le dit dans la page Administration. Les choix de conception sont dans `docs/DECISIONS.md` (D53 à D66 pour la v0.5).
+Un connecteur ou un fournisseur dont la clé manque dans `.env` reste désactivé et le dit dans la page Administration. Les choix de conception sont dans `docs/DECISIONS.md` (D88 à D99 pour la v0.7).
 
 ## Tests
 

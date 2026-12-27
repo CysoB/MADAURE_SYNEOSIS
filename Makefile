@@ -75,7 +75,7 @@ openapi:  ## Export the OpenAPI schema and regenerate the TypeScript client
 front:  ## Next.js front in development mode (http://127.0.0.1:3200)
 	$(FRONT) dev
 
-demo:  ## Three prepared questions plus one out of scope
+demo:  ## Three scenarios on the real data, each step checked
 	$(UV) python scripts/demo.py
 
 test:  ## Fast suite: no network, no Docker

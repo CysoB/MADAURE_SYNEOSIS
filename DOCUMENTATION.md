@@ -32,7 +32,7 @@ Réponse affichée : texte, assertions, sources, abstention si les preuves manqu
 
 Autour de ce chemin :
 
-- **Embeddings locaux** (`paraphrase-multilingual-MiniLM-L12-v2`) pour l’index vectoriel et le cache sémantique, suivis d’un reclassement léger des vingt premiers passages.
+- **Embeddings locaux** (`paraphrase-multilingual-MiniLM-L12-v2`) pour l’index vectoriel et le cache sémantique, suivis d’un reclassement léger des dix premiers passages. Un service commun de modèles les sert à tous les programmes.
 - **Traduction locale** vers le français et l’anglais, sans clé ni quota, toujours à côté de l’original.
 - **Une rotation de modèles de langage** via Groq : `openai/gpt-oss-20b` (léger), `openai/gpt-oss-120b` (lourd), `qwen/qwen3.8-27b` et `openai/gpt-oss-safeguard-20b` (textes courts). Un modèle n’entre dans la rotation d’une tâche qu’après un examen de cette tâche. Cerebras, Gemini et OpenRouter servent de renfort si leur clé est remplie.
 - **Un vérificateur indépendant** (NLI local, puis juge LLM seulement en cas de doute) qui peut retirer une affirmation ou abaisser son statut, jamais l’élever.
@@ -75,6 +75,7 @@ Le modèle de langage ne décide pas de la route, ne choisit pas les outils hors
 - Chaque fournisseur a un coupe-circuit (`breaker_failures`, `breaker_reset_s`). Trois échecs ouvrent le circuit ; les appels suivants sont sautés jusqu’à la réinitialisation.
 - Les limites réelles de chaque modèle sont lues dans les en-têtes de réponse et affichées en Administration. Chaque tâche a sa liste ordonnée de modèles (`Settings.routes()`), que `LLM_ROUTES` peut remplacer.
 - Les tâches attendent dans une file (`synoesis/llm/queue.py`) : questions de l’analyste, briefs, documents nouveaux, arriéré, puis lots d’entraînement. Une part du quota du jour est réservée aux tâches urgentes.
+- Les fournisseurs de secours gratuits (Cerebras, Gemini, OpenRouter) ne reçoivent que des textes publics. Les questions, notes et annotations de l’analyste demandent un accord en Administration, éteint par défaut (`synoesis/llm/consent.py`).
 - Un limiteur traite les réponses HTTP 429 avant de compter un échec définitif (`llm_max_retries_429`).
 - Chaque appel enregistre les tokens d’entrée et de sortie. Le budget quotidien par défaut est de 2 000 000 tokens.
 
@@ -86,7 +87,7 @@ Le modèle de langage ne décide pas de la route, ne choisit pas les outils hors
 
 Il extrait d’abord des filtres : pays reconnus par `detect_countries`, et une fenêtre de dates si la question dit « cette semaine », « 30 derniers jours », « aujourd’hui », etc.
 
-Puis il choisit un palier :
+Puis il choisit un palier. Quand les règles hésitent entre une question simple et une enquête, un petit classifieur local tranche (`route_model.py`) ; un comptage, un refus et la liste des outils restent décidés par du code.
 
 | Palier | Condition | Suite |
 | --- | --- | --- |
@@ -115,7 +116,7 @@ Le modèle reçoit la question courte plus le sujet (240 caractères au plus), p
 
 Le graphe T1 enchaîne trois étapes.
 
-**Recherche.** `hybrid_search` mélange BM25 et vecteurs (part des vecteurs 0,85, et 0,65 pour une question en français). Il demande 24 candidats (`retrieval_k`), en garde 8 pour le contexte (`context_k`), et limite à 2 passages par origine (`max_chunks_per_origin`). Les passages suspects d’injection sont exclus. Les sources en probation sont exclues sauf demande explicite. Un reclassement léger (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, 41 Mo de plus) relit les 20 premiers passages. Le modèle lourd `BAAI/bge-reranker-v2-m3` reste **désactivé** (`rerank_enabled=false`) : il ne tient pas dans la mémoire de la machine. L’index contient aussi les traductions, ce qui permet à une question en français de trouver un article coréen ; le passage renvoie à l’article d’origine. Les messages de réseaux sociaux sont exclus sauf demande, et portent toujours leur drapeau.
+**Recherche.** `hybrid_search` mélange BM25 et vecteurs (part des vecteurs 0,85, et 0,65 pour une question en français). Il demande 24 candidats (`retrieval_k`), en garde 8 pour le contexte (`context_k`), et limite à 2 passages par origine (`max_chunks_per_origin`). Les passages suspects d’injection sont exclus. Les sources en probation sont exclues sauf demande explicite. Un reclassement léger (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`) relit les 10 premiers passages ; un passage récent reçoit un petit bonus, divisé par deux en trente jours. Le modèle lourd `BAAI/bge-reranker-v2-m3` reste **désactivé** (`rerank_enabled=false`) : il ne tient pas dans la mémoire de la machine. L’index contient aussi les traductions, ce qui permet à une question en français de trouver un article coréen ; le passage renvoie à l’article d’origine. Les messages de réseaux sociaux sont exclus sauf demande, et portent toujours leur drapeau.
 
 **Génération.** Le prompt système (`prompts.py`) place les extraits entre `<data-{nonce}>` et `</data-{nonce}>`. Le nonce change à chaque appel. Le modèle doit traiter ce bloc comme des données, jamais comme des instructions. Chaque affirmation doit citer des `chunk_id` copiés tels quels. Le statut épistémique autorisé est `reported_claim`, `verified_fact`, `inference` ou `hypothesis`. `prediction` est interdit sur ce palier. La sortie doit être un `LLMAnswer` : `answer`, `claims`, `missing_information`, `sources`.
 
@@ -158,7 +159,7 @@ Le worker de prospective lit les prévisions **déjà émises**. Il ne recalcule
 Pour chaque affirmation :
 
 1. Chaque identifiant de preuve doit exister dans les pièces collectées. Une référence manquante donne `unsupported`.
-2. Le modèle NLI compare le texte de la preuve et l’affirmation. Au-dessus de 0,70 d’implication : `supported`. Au-dessus de 0,70 de contradiction : `contradicted`. Sous 0,35 des deux côtés : `unsupported`. Entre les deux, le juge LLM est appelé, avec son propre prompt et son propre nonce. Sans juge (mode léger), le doute reste `weak`.
+2. Le modèle NLI compare le texte de la preuve et l’affirmation. La preuve est lue de plusieurs façons (phrase seule, phrase datée, passage), et la plus favorable compte, sauf si une autre contredit. Au-dessus de 0,70 d’implication : `supported`. Au-dessus de 0,70 de contradiction : `contradicted`. Sous 0,35 des deux côtés : `unsupported`. Entre les deux, le juge LLM est appelé, avec son propre prompt et son propre nonce. Sans juge (mode léger), le doute reste `weak`.
 3. Des sources uniquement de fiabilité E ou F abaissent un `supported` en `weak`. Une date future aussi.
 4. `verified_fact` avec moins de deux origines indépendantes, ou avec une contradiction ouverte, redevient `reported_claim`. Le vérificateur n’élève jamais un statut.
 
@@ -180,7 +181,7 @@ Les trois scénarios d’un pays (escalade, désescalade, poursuite) sont trois 
 
 L’indicateur « prévision active » affiche cette part ponctuelle, la même que la carte. Un modèle de langage peut rédiger le narratif, les hypothèses et les indicateurs, dans les bornes des prévisions émises. S’il n’est pas appelé, `fallback_scenarios` écrit un texte à partir du nombre d’événements observés et de la part calculée, puis `assign_kind_probabilities` remplace les anciennes plages par ces parts.
 
-**Prévision mensuelle** (`synoesis/forecast/monthly.py`). La question est celle de VIEWS : au moins 25 morts liées aux combats dans le pays pendant le mois, à un, deux et trois mois. Un modèle LightGBM (loi de Tweedie) apprend sur les données UCDP depuis 1989 : mois précédents, moyennes glissantes, pays voisins, saison, temps depuis le dernier pic. Il est combiné aux quatre modèles statistiques, avec des poids appris sur le passé, puis calibré. L’intervalle vient d’une méthode conforme. L’ensemble n’est émis que pour les pays et les horizons où il bat la climatologie ; ailleurs, la climatologie est émise et l’écran le dit. La recherche de formes semblables (Shape Finder) a été testée et écartée. Quand UCDP publie un mois, les prévisions de SYNOESIS et de VIEWS sont notées côte à côte (Brier, CRPS).
+**Prévision mensuelle** (`synoesis/forecast/monthly.py`). La question est celle de VIEWS : au moins 25 morts liées aux combats dans le pays pendant le mois, à un, deux et trois mois. Un modèle LightGBM (loi de Tweedie) apprend sur les données UCDP depuis 1989 : mois précédents, moyennes glissantes, pays voisins, saison, temps depuis le dernier pic. Il est combiné aux quatre modèles statistiques, avec des poids appris sur le passé, puis calibré. L’intervalle vient d’une méthode conforme, dont la marge suit les erreurs des 36 derniers mois. Il est dit « calibré » si sa couverture mesurée est entre 85 et 95 %, sinon l’écran affiche « intervalle non calibré ». L’ensemble n’est émis que pour les pays et les horizons où il bat la climatologie ; ailleurs, la climatologie est émise et l’écran le dit. La recherche de formes semblables (Shape Finder) a été testée et écartée. Quand UCDP publie un mois, les prévisions de SYNOESIS et de VIEWS sont notées côte à côte (Brier, CRPS).
 
 ### 10. Ce que l’interface montre
 
@@ -188,17 +189,17 @@ Le panneau **Conversation** (`QuestionPanel`) envoie `session_id` à `POST /ask/
 
 ### 11. Affirmations sans modèle de langage — `synoesis/enrich/extractive.py`
 
-Le document est découpé en phrases. Une phrase est retenue, mot pour mot, si elle contient un déclencheur d’événement et une entité ou un pays. L’attribution (« selon », « قال », « と述べ ») dit qui parle. Le statut est toujours `reported_claim`, la méthode `extractive-v2`. Une légende de photo ou une remarque générale est écartée. Le modèle de langage ne lit que les documents prioritaires. Le classifieur local relit ensuite chaque phrase : il corrige la catégorie quand il est sûr, et écarte la phrase quand il ne voit pas le sujet. Précision mesurée sur 80 phrases neuves : 76 % (88 % sont bien des événements).
+Le document est découpé en phrases. Une phrase est retenue, mot pour mot, si elle contient un déclencheur d’événement et une entité ou un pays. L’attribution (« selon », « قال », « と述べ ») dit qui parle. Le statut est toujours `reported_claim`, la méthode `extractive-v3`. Une phrase niée, redoutée ou conditionnelle, une tendance ou un commentaire n’est pas retenue. Une légende de photo ou une remarque générale est écartée. Le modèle de langage ne lit que les documents prioritaires. Le classifieur local relit ensuite chaque phrase : il corrige la catégorie quand il est sûr, et écarte la phrase quand il ne voit pas le sujet. Précision mesurée sur 75 phrases jamais vues : 83 % (76 % en v0.6).
 
 ### 12. Traduction — `synoesis/processing/mt.py`
 
-Un modèle local par langue, choisi sur le jeu FLORES : Opus-MT en général, NLLB pour le coréen et le vietnamien, FuguMT pour le japonais. Le français passe par l’anglais. À la collecte, le titre et les premières phrases sont traduits ; « Traduire tout » demande le reste. Le code compare les nombres et les noms des deux textes. En cas d’écart, la traduction est marquée « à vérifier » et l’original sert à l’analyse. Une traduction ne relève jamais une confiance. Les modèles et leurs licences sont dans `synoesis/core/model_registry.py`.
+Un modèle local par langue, choisi sur le jeu FLORES : Opus-MT en général, NLLB pour le coréen, le vietnamien et l’ukrainien, FuguMT pour le japonais. Le français passe par l’anglais. À la collecte, le titre et les premières phrases sont traduits ; « Traduire tout » demande le reste. Le code compare les nombres et les noms des deux textes, le sens (vecteurs) et la confiance du modèle, avec des seuils propres à chaque langue. En cas d’écart, la traduction est marquée « à vérifier » et l’original sert à l’analyse. Une traduction ne relève jamais une confiance. Les modèles et leurs licences sont dans `synoesis/core/model_registry.py`.
 
 ### 13. Couverture et contradictions — `synoesis/analysis/coverage.py`, `disputes.py`
 
 Pour un événement, les affirmations des sources sont alignées : faits communs, faits d’un seul groupe, faits qui se contredisent. Une contradiction de nombre, de date, de lieu, de rôle ou de négation est trouvée par du code. Deux langues différentes sont comparées après traduction. Un angle mort n’est annoncé qu’après un test statistique, à partir de huit documents. Les groupes viennent du registre des sources : jamais d’un modèle, jamais une étiquette politique. Les contradictions « de sens » trouvées par le modèle NLI sont une option expérimentale, désactivée par défaut (`CONTRADICTION_NLI_ENABLED`).
 
-**Une seule tâche lourde à la fois.** Enrichissement, traduction, réindexation, prévisions et banc partagent un verrou de fichier (`core/heavy.py`) : la deuxième tâche attend la fin de la première, quel que soit le programme qui la lance. `var/heavy.jsonl` note la durée et le pic de mémoire de chacune.
+**Une seule tâche lourde à la fois**, et seulement si la mémoire suffit. Chaque tâche a son besoin mesuré (`HEAVY_NEEDS_MB`) ; une enquête de l’analyste passe devant. Enrichissement, traduction, réindexation, prévisions et banc partagent un verrou de fichier (`core/heavy.py`) : la deuxième tâche attend la fin de la première, quel que soit le programme qui la lance. `var/heavy.jsonl` note la durée et le pic de mémoire de chacune.
 
 La carte des médias (`media_map.py`) place les sources selon leurs sujets et leurs angles sur 30 jours. La position est relative, sans orientation politique.
 
@@ -212,17 +213,29 @@ Chaque source porte une note de fiabilité (A à F) et chaque information une no
 
 ### 16. Banc d’évaluation — `synoesis/eval/`
 
-`python -m synoesis.eval run --suite all --tag v0.6` mesure le vrai pipeline ; `compare` met deux versions côte à côte et signale une régression. Suites : routage, recherche, NLI, catégories, abstention, investigations, injections, couverture, contradictions, extraction, fusion d’entités, prévisions, signaux, exports, hypothèses concurrentes. Chaque score est donné à part pour la mise au point et le test, et pour les étiquettes validées ou non. L’empreinte du jeu de test est figée.
+`python -m synoesis.eval run --suite all --tag v0.7` mesure le vrai pipeline ; `compare` met deux versions côte à côte et signale une régression. Suites : routage, recherche, NLI, catégories, abstention, investigations, injections, couverture, contradictions, extraction, fusion d’entités, prévisions, signaux, exports, hypothèses concurrentes. Chaque score est donné à part pour la mise au point et le test, et pour les étiquettes validées ou non. L’empreinte du jeu de test est figée.
 
 ### 17. Serveur MCP — `synoesis/mcp_server.py`
 
-`python -m synoesis.cli mcp` ouvre un serveur en lecture seule sur cette machine : recherche citée, entité, événement, prévisions émises, brief. Il demande `MCP_TOKEN`, limite les appels et inscrit chacun dans le journal d’audit.
+`make up` (ou `python -m synoesis.cli mcp`) ouvre un serveur en lecture seule sur cette machine : recherche citée, entité, événement, prévisions émises, brief. Il demande `MCP_TOKEN`, limite les appels et inscrit chacun dans le journal d’audit.
+
+### 18. Modèles locaux — `synoesis/models/`
+
+Un service (127.0.0.1:28010) charge une seule copie des modèles pour l’API, le worker et la ligne de commande : vecteurs, reclassement, vérificateur, entités, détecteur d’injections. Les poids sont en ONNX 8 bits. Le modèle le moins utilisé est libéré au-delà de `MODEL_SERVICE_MAX_MB`. La traduction tourne dans un programme court, à part.
+
+### 19. Exploitation — `synoesis/ops.py`, `system.py`, `envcheck.py`
+
+`make up`, `down` et `status` gèrent toute la plateforme sans toucher aux autres projets de la machine. Le worker écrit un relevé toutes les cinq minutes (`var/journal.jsonl`) : services, collectes, files, quotas, mémoire, disque, durée d’une recherche. Un problème crée une alerte. Une sauvegarde part chaque jour ; `ops restore-test` la restaure à côté et compte ses lignes. `ops env-check` teste chaque variable et n’affiche que « présente », « absente » ou « invalide ». Procédures : `docs/RUNBOOK.md`.
+
+### 20. Sécurité de la collecte et de l’API — `core/netguard.py`, `api/limits.py`
+
+Une adresse saisie ou découverte ne peut pas viser le réseau privé, même après une redirection. L’API ne répond qu’à cette machine, limite les demandes et leur taille. Un texte collecté est contrôlé avant et après traduction ; un passage suspect est marqué et n’atteint pas le modèle. Les traces ne partent que vers un vrai Langfuse, sinon elles restent en fichier local.
 
 ---
 
 ## L’application
 
-L’interface est une application Next.js. Elle occupe toute la hauteur de l’écran, fond `#05070D`, filet cyan, typographie Geist. Le fond porte une grille fine. Les panneaux sont des surfaces `#0A0F1B`, les accents cyan, ambre, rouge, vert et violet servent à distinguer un état, pas à décorer. Les libellés de navigation existent en français et en anglais ; le reste des écrans est en français. Le badge de version affiché est `MADAURE · v0.6`.
+L’interface est une application Next.js. Elle occupe toute la hauteur de l’écran, fond `#05070D`, filet cyan, typographie Geist. Le fond porte une grille fine. Les panneaux sont des surfaces `#0A0F1B`, les accents cyan, ambre, rouge, vert et violet servent à distinguer un état, pas à décorer. Les libellés de navigation existent en français et en anglais ; le reste des écrans est en français. Le badge de version affiché est `MADAURE · v0.7`.
 
 Le plancher analytique est le **1er septembre 2026**. Si l’URL n’a pas de date de début, ou une date antérieure, le bandeau la ramène à ce jour. Les documents plus anciens restent en base ; la chronologie de l’interface ne les explore pas comme période courante.
 
@@ -301,11 +314,13 @@ Le panneau **Fusionner ou séparer** réunit deux fiches d’un même acteur, ou
 
 **Alertes** (`/alerts`). Filtres par statut (non lue, lue, traitée, archivée), gravité et pays, tri par gravité. Le détail donne le motif, le corps, le nombre d’occurrences et le lien vers l’événement. Actions : marquer lue ou non lue, archiver. La page indique si la notification ntfy est configurée. La gravité affichée est celle de la règle ; elle ne mesure pas la confiance dans l’information.
 
-**Sources** (`/sources`). Tableau des collecteurs : statut, fiabilité, nombre de documents, âge du dernier succès, échecs consécutifs, dernière erreur. On ajoute une source (RSS par défaut, planification toutes les 30 minutes, plein texte en métadonnées seulement), on la teste, on l’active ou on la met en pause. Une source sans clé apparaît « désactivée, clé absente ». Une source neuve entre en probation. Un panneau propose les sorties de probation justifiées par l’historique, à valider en un clic ; un autre propose de mettre en pause les sources arabes redondantes. Rien ne change sans clic.
+**Sources** (`/sources`). Tableau des collecteurs : statut, fiabilité, nombre de documents, âge du dernier succès, échecs consécutifs, dernière erreur. On ajoute une source (RSS par défaut, planification toutes les 30 minutes, plein texte en métadonnées seulement), on la teste, on l’active ou on la met en pause. Une source sans clé apparaît « désactivée, clé absente ». Une source neuve entre en probation. Elle en sort seule quand elle remplit tous les critères ; un panneau liste ces sorties et un clic les annule. Un autre propose les sorties que l’historique justifie sans remplir tous les critères  ; un troisième propose de mettre en pause les sources arabes redondantes, ce qui demande toujours un clic.
 
 **Annotation** (`/annotation`). Files d’étiquettes à valider pour le banc : routage, NLI, catégories, couverture, contradictions, extraction. Une touche par réponse, une touche pour annuler. Le jeu de test passe d’abord, puis les cas où les modèles hésitent le plus.
 
-**Administration** (`/admin`). Choix de la langue de navigation : les titres et citations des sources restent dans leur langue d’origine. Quatre tuiles : jetons consommés depuis minuit UTC, budget quotidien restant, réponses 429 sur sept jours, délai médian du premier jeton mesuré dans le navigateur. Un graphique empilé (cyan pour l’entrée, violet pour la sortie) et un tableau par jour, modèle et usage (appels, jetons, latence p50/p95, TTFT, 429, erreurs). Le panneau Qualité analytique affiche la précision lexicale, la précision du modèle lorsqu’un lot existe, et la fidélité moyenne des investigations. Les panneaux de capacité montrent les modèles en rotation, leurs limites mesurées, la file et l’heure prévue pour la vider, les connecteurs désactivés faute de clé, le banc d’évaluation, et les modèles locaux avec leur licence. Les traces récentes listent le nom, le service, la durée et le statut, ou indiquent qu’aucune trace locale n’est disponible.
+**Santé** (`/health`). Ce qui demande attention, puis services, mémoire par programme, files, quotas, connecteurs en échec, sauvegardes et test de restauration. Courbes de mémoire, de durée de recherche, de files et d’échecs sur 6 heures à 7 jours.
+
+**Administration** (`/admin`). Un panneau donne l’état de chaque variable de `.env`, jamais sa valeur, et l’accord pour envoyer des textes privés à un fournisseur de secours. Choix de la langue de navigation : les titres et citations des sources restent dans leur langue d’origine. Quatre tuiles : jetons consommés depuis minuit UTC, budget quotidien restant, réponses 429 sur sept jours, délai médian du premier jeton mesuré dans le navigateur. Un graphique empilé (cyan pour l’entrée, violet pour la sortie) et un tableau par jour, modèle et usage (appels, jetons, latence p50/p95, TTFT, 429, erreurs). Le panneau Qualité analytique affiche la précision lexicale, la précision du modèle lorsqu’un lot existe, et la fidélité moyenne des investigations. Les panneaux de capacité montrent les modèles en rotation, leurs limites mesurées, la file et l’heure prévue pour la vider, les connecteurs désactivés faute de clé, le banc d’évaluation, et les modèles locaux avec leur licence. Les traces récentes listent le nom, le service, la durée et le statut, ou indiquent qu’aucune trace locale n’est disponible.
 
 ### Visualisations
 

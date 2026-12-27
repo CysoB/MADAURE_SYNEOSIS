@@ -20,6 +20,7 @@ x-app: &app
     API_BASE_URL: http://api:8000
     MODEL_SERVICE_URL: http://models:28010
     MODEL_SERVICE_HOST: 0.0.0.0
+    WORKER_METRICS_HOST: 0.0.0.0
   volumes:
     - hf-cache:/models
     - ./var:/app/var

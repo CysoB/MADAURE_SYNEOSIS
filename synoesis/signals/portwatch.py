@@ -28,7 +28,7 @@ def paginate(
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
-    offset, waited = 0, False
+    offset, waited = 0, 0
     while True:
         response = client.get(
             url,
@@ -45,9 +45,9 @@ def paginate(
         payload = response.json()
         if "error" in payload:
             code = (payload["error"] or {}).get("code")
-            if code == 429 and not waited:  # ArcGIS throttles inside a 200 response
-                waited = True
-                sleep(RETRY_AFTER_S)
+            if code == 429 and waited < 3:  # ArcGIS throttles inside a 200 response
+                waited += 1
+                sleep(RETRY_AFTER_S + 13 * waited)  # not at the same second as the others
                 continue
             raise RuntimeError(f"PortWatch query error {code}")
         features = payload.get("features") or []

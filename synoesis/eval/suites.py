@@ -242,6 +242,8 @@ def run_nli(settings: Settings) -> SuiteResult:
         },
         len(items),
         settings.nli_model,
+        # 1: the model hesitates between two readings of the pair; 0: it is sure.
+        doubt={k: round(1 - max(s.values()), 3) for k, s in scores.items() if s},
     )
 
 
