@@ -118,3 +118,17 @@ def test_nothing_to_say_when_all_is_well() -> None:
 )
 def test_each_problem_is_said_once(change: dict[str, Any], rule: str) -> None:
     assert [r for r, _, _ in system.problems(_line(**change))] == [rule]
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "langfuse"),
+    [(200, '{"status":"OK","version":"3.1"}', True), (401, "{}", False),
+     (200, "<html></html>", False), (200, '{"status":"ok"}', False)],
+)  # fmt: skip
+def test_traces_only_go_to_langfuse(
+    status: int, body: str, langfuse: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from synoesis.core import telemetry
+
+    monkeypatch.setattr(telemetry.httpx, "get", lambda *a, **k: httpx.Response(status, text=body))
+    assert telemetry._langfuse_reachable("http://localhost:23000") is langfuse

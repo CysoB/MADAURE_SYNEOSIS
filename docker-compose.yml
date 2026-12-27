@@ -5,7 +5,8 @@ x-app: &app
   image: synoesis-app:0.2
   # Optional (profile `app`): by default the Python services run on the Windows host.
   profiles: [app]
-  mem_limit: 3g
+  # All limits of the default services and of the profile `app` add up to 4 GB.
+  mem_limit: 512m
   env_file: .env
   environment: &app-env
     DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -17,8 +18,11 @@ x-app: &app
     WEAVIATE_GRPC_PORT: "50051"
     LANGFUSE_HOST: http://langfuse-web:3000
     API_BASE_URL: http://api:8000
+    MODEL_SERVICE_URL: http://models:28010
+    MODEL_SERVICE_HOST: 0.0.0.0
   volumes:
     - hf-cache:/models
+    - ./var:/app/var
   restart: unless-stopped
 
 services:
@@ -28,7 +32,7 @@ services:
     # `docker exec` is adopted by the postmaster; its exit code 2 reads as a crashed backend
     # and restarts the whole server (see D53).
     init: true
-    mem_limit: 768m
+    mem_limit: 512m
     shm_size: 128m
     # Server logs go to files inside the volume, not to the Docker log pipe: under engine
     # load a broken stderr pipe killed backends with SIGPIPE (see D40).
@@ -43,7 +47,7 @@ services:
       - -c
       - max_connections=60
       - -c
-      - effective_cache_size=512MB
+      - effective_cache_size=384MB
       - -c
       - jit=off
       - -c
@@ -71,7 +75,7 @@ services:
     image: ${MINIO_IMAGE:-pgsty/minio:RELEASE.2026-08-04T00-00-00Z}
     command: server /data --console-address ":9001"
     init: true
-    mem_limit: 384m
+    mem_limit: 256m
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
@@ -90,7 +94,7 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     init: true
-    mem_limit: 128m
+    mem_limit: 64m
     volumes: [redisdata:/data]
     ports: ["127.0.0.1:${REDIS_HOST_PORT:-26379}:6379"]
     healthcheck:
@@ -103,9 +107,9 @@ services:
   weaviate:
     image: cr.weaviate.io/semitechnologies/weaviate:1.35.3
     init: true
-    mem_limit: 768m
+    mem_limit: 400m
     environment:
-      GOMEMLIMIT: 600MiB
+      GOMEMLIMIT: 320MiB
       QUERY_DEFAULTS_LIMIT: "25"
       # Bound to 127.0.0.1 only; authentication arrives with Keycloak (R10).
       AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
@@ -132,6 +136,16 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
 
+  models:
+    <<: *app
+    mem_limit: 1200m
+    command: ["python", "-m", "synoesis.models.server"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:28010/state', timeout=5)"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
   api:
     <<: *app
     command: ["uvicorn", "synoesis.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
@@ -151,7 +165,7 @@ services:
 
   frontend:
     profiles: [app]
-    mem_limit: 384m
+    mem_limit: 152m
     build:
       context: ./frontend
       args:
@@ -170,6 +184,7 @@ services:
 
   worker:
     <<: *app
+    mem_limit: 1000m
     command: ["python", "-m", "synoesis.worker"]
     depends_on:
       postgres: {condition: service_healthy}

@@ -49,10 +49,13 @@ _configured = False
 
 
 def _langfuse_reachable(host: str) -> bool:
+    """Langfuse itself, not whatever program holds its port: traces carry questions."""
     try:
-        return httpx.get(f"{host}/api/public/health", timeout=2.0).status_code < 500
-    except httpx.HTTPError:
+        r = httpx.get(f"{host}/api/public/health", timeout=2.0)
+        body = r.json()
+    except (httpx.HTTPError, ValueError):
         return False
+    return r.status_code == 200 and isinstance(body, dict) and "version" in body
 
 
 class JsonlSpanExporter(SpanExporter):

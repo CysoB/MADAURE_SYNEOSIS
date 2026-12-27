@@ -136,9 +136,14 @@ def apply_caps(settings: Settings) -> dict[str, Any]:
 
     var = Path("var")
     removed = 0
-    for old in [*var.glob("logs/*.log.[5-9]"), *var.glob("backups/*.partial")]:
-        old.unlink(missing_ok=True)
-        removed += 1
+    # A partial backup of the last hour is being written.
+    cut = [p for p in var.glob("backups/*.partial") if time.time() - p.stat().st_mtime > 3600]
+    for old in [*var.glob("logs/*.log.[5-9]"), *cut]:
+        try:
+            old.unlink(missing_ok=True)
+            removed += 1
+        except PermissionError:  # still open somewhere: next day
+            continue
     with session_scope() as session:
         keep = session.scalars(
             select(LLMCache.created_at)

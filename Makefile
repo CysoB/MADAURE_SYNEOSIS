@@ -1,16 +1,32 @@
 # MADAURE SYNOESIS - common tasks. Hybrid layout: data services in Docker, Python services
 # and the front on the host (uv, pnpm). Requires Docker Compose v2, uv and pnpm.
 COMPOSE := docker compose
+OPS     := uv run python -m synoesis.ops
 UV      := uv run
 FRONT   := pnpm --dir frontend
 
-.PHONY: up up-obs up-graph up-app down migrate seed ingest-once health enrich geonames doctor \
+.PHONY: up down status up-data up-obs up-graph up-app down-app restore-test env-check migrate seed ingest-once health enrich geonames doctor \
 	graph-sync api worker front openapi demo test test-integration test-front test-e2e lint logs
 
 .env:
 	cp .env.example .env
 
-up: .env  ## Data services only (Postgres, MinIO, Redis, Weaviate)
+up: .env  ## Everything: data containers, models, api, worker, front
+	$(OPS) up
+
+down:  ## Stop the programs of SYNOESIS, then its data containers. No other project is touched
+	$(OPS) down --data
+
+status:  ## Services, queues, memory, disk, last backup
+	$(OPS) status
+
+restore-test:  ## Restore the last backup beside the database, count its rows, drop the copy
+	$(OPS) restore-test
+
+env-check:  ## Every variable of .env: present, absent or invalid. Never its value
+	$(OPS) env-check
+
+up-data: .env  ## Data services only (Postgres, MinIO, Redis, Weaviate)
 	$(COMPOSE) up -d --wait postgres minio redis weaviate
 
 up-obs: .env  ## Plus Langfuse, ClickHouse, Prometheus and Grafana (profile observability)
@@ -22,7 +38,7 @@ up-graph: .env  ## Plus the optional Neo4j projection (profile graph)
 up-app: .env  ## api and worker in Docker instead of the host (profile app)
 	$(COMPOSE) --profile app up -d --build --wait
 
-down:
+down-app:  ## Containers of every profile
 	$(COMPOSE) --profile observability --profile graph --profile app down
 
 migrate:
