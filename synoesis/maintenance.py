@@ -142,7 +142,9 @@ def apply_caps(settings: Settings) -> dict[str, Any]:
     removed = 0
     # A partial backup of the last hour is being written.
     cut = [p for p in var.glob("backups/*.partial") if time.time() - p.stat().st_mtime > 3600]
-    for old in [*var.glob("logs/*.log.[5-9]"), *cut]:
+    # Signs left by programs that were cut while they waited for their turn.
+    dead = [p for p in var.glob("heavy.wait/*") if time.time() - p.stat().st_mtime > 3600]
+    for old in [*var.glob("logs/*.log.[5-9]"), *cut, *dead]:
         try:
             old.unlink(missing_ok=True)
             removed += 1

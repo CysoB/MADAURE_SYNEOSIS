@@ -81,7 +81,8 @@ class Settings(BaseSettings):
     # What a task was measured to add once the shared models are loaded, and a margin.
     heavy_needs_mb: dict[str, int] = {
         "collecte": 600, "enrich": 700, "translate": 1000, "backup": 300, "novelty": 700,
-        "daily brief": 700, "investigation": 900,
+        "daily brief": 700, "investigation": 900, "bench": 900, "monthly forecast": 700,
+        "forecast": 700, "relocate": 400, "reindex": 900,
     }  # fmt: skip
 
     def heavy_need(self, task: str) -> int:

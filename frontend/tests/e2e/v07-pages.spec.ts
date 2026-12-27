@@ -73,7 +73,7 @@ test("weak signals keep their warning, annotation offers keys", async ({ page })
   await page.goto("/signals");
   await expect(page.getByText(/ni un fait|n’est pas un fait|pas un fait/).first()).toBeVisible();
   await page.goto("/annotation");
-  await expect(page.getByText(/validé/).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Files à valider" })).toBeVisible();
 });
 
 test("monthly forecast shows an interval beside VIEWS", async ({ page }) => {
