@@ -373,8 +373,8 @@ def run_abstention(settings: Settings) -> SuiteResult:
 
 
 def run_investigations(settings: Settings) -> SuiteResult:
-    from synoesis.agents.t2.investigation import Investigator
-    from synoesis.agents.t2.service import build_deps
+    from synoesis.agents.t2.investigation import Investigator, QuotaPause
+    from synoesis.agents.t2.service import MAX_RESUMES, build_deps
 
     items = load_items("investigations", InvestigationItem)
     rows = []
@@ -385,7 +385,22 @@ def run_investigations(settings: Settings) -> SuiteResult:
         )
         started = time.perf_counter()
         deps = build_deps(settings, prospective=found.intent == Intent.FORECAST)
-        result = Investigator(deps, lambda kind, data: None).run(item.question, filters)
+        done: dict[str, Any] = {}
+        resumes, waited = 0, 0.0
+        while True:  # as the service does: a spent minute of quota is waited for, then resumed
+            try:
+                result = Investigator(deps, lambda kind, data: None, done, done.update).run(
+                    item.question, filters
+                )
+                break
+            except QuotaPause as pause:
+                resumes += 1
+                left = (pause.until - datetime.now(UTC)).total_seconds()
+                if resumes >= MAX_RESUMES or left > 600:
+                    deps.quota_wait = lambda: None
+                else:
+                    time.sleep(max(left, 0) + 2)
+                    waited += max(left, 0) + 2
         rows.append(
             {
                 "id": item.id,
@@ -396,7 +411,9 @@ def run_investigations(settings: Settings) -> SuiteResult:
                 "partial": result.partial,
                 "partial_reason": result.partial_reason,
                 "tokens": result.tokens,
-                "seconds": round(time.perf_counter() - started, 1),
+                "seconds": round(time.perf_counter() - started - waited, 1),
+                "waited_s": round(waited),
+                "resumes": resumes,
             }
         )
         log.info("investigation %s: %s", item.id, rows[-1])
@@ -516,9 +533,11 @@ def run_extractive(settings: Settings) -> SuiteResult:
     )
     from synoesis.processing.embeddings import embedder_from_settings
 
-    items = load_items("extractive", ExtractiveItem) + load_items(
-        "extractive_fresh", ExtractiveItem
-    )
+    fresh = load_items("extractive_fresh", ExtractiveItem)
+    items = load_items("extractive", ExtractiveItem) + fresh
+    if len({i.id for i in items}) < len(items):
+        raise ValueError("two sentences share an id")
+    unseen = {i.id for i in fresh if i.split == "test"}
     kept = {i.id: (trigger(i.text) or ("", ""))[0] for i in items}
     kept = {
         i.id: kept[i.id]
@@ -547,6 +566,10 @@ def run_extractive(settings: Settings) -> SuiteResult:
             "precision": rate(int(sum(good.values())), len(taken)),
             "event_precision": rate(len(event), len(taken)),
             "still_taken": len(taken),
+            # Sentences read once, after the last change of the rules.
+            "unseen_precision": rate(
+                int(sum(good[i] for i in unseen & set(good))), len(unseen & set(good))
+            ),
             "by_language": {"precision": by_language(taken, lambda i: good[i.id])},
             **labels(taken, good),
         },
