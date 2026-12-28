@@ -485,7 +485,7 @@ Format : **contexte** / **choix** / **conséquence**.
 
 ## D101 — Tour des tâches lourdes
 - Contexte : pendant l'essai d'endurance, la veille s'est tue 34 minutes derrière un banc de mesure, l'enrichissement n'obtenait jamais son tour face aux collectes, et une collecte en retard de plus de 5 minutes était perdue.
-- Choix : veille, index et alertes ont leur propre file, qui n'attend jamais. La tâche qui attend depuis le plus longtemps passe d'abord ; une enquête passe avant tout. Une longue tâche travaille 30 secondes avant de céder, et reprend avec 300 Mo libres puisque ses modèles sont déjà chargés. Une collecte en retard est encore lancée pendant 3 heures, une seule fois.
+- Choix : veille, index et alertes ont leur propre file, qui n'attend jamais. La tâche qui attend depuis le plus longtemps passe d'abord ; une enquête passe avant tout. Une longue tâche travaille 30 secondes avant de céder, et reprend avec 300 Mo libres puisque ses modèles sont déjà chargés. La traduction, dont la passe dure 4 minutes au plus, ne cède qu'à une enquête : recharger ses modèles à chaque collecte prenait plus de temps que traduire. Une collecte en retard est encore lancée pendant 3 heures, une seule fois.
 
 ## D102 — Enrichissement par passes courtes
 - Choix : une longue passe lisait toutes les entités avant la première affirmation, et les événements n'avançaient pas. `ENRICH_INTERVAL_S` règle le rythme ; 300 secondes résorbe un retard, 1 800 est la valeur courante.

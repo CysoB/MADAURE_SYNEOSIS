@@ -75,3 +75,4 @@ def test_a_long_task_does_not_give_way_after_each_document(
         assert not heavy.give_way()
         monkeypatch.setattr(heavy, "TURN_S", 0.0)
         assert heavy.give_way()
+        assert not heavy.give_way(lambda: None)  # models to load again: only for an investigation

@@ -166,7 +166,9 @@ def give_way(before: Callable[[], None] | None = None) -> bool:
     if place is None or not _waiting(place[2]):
         return False
     short_turn = time.monotonic() - getattr(_held, "since", 0.0) < TURN_S
-    if short_turn and not _waiting(place[2], urgent_only=True):
+    # A task that must empty its memory to give way has a short pass: only an investigation
+    # stops it. Loading its models again for each collection took more time than its work.
+    if (short_turn or before) and not _waiting(place[2], urgent_only=True):
         return False
     if before:
         before()
