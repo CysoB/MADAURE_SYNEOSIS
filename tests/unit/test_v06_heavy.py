@@ -40,3 +40,23 @@ def test_two_programs_never_hold_the_place_together(tmp_path: Path) -> None:
         pass
     row = json.loads((tmp_path / JOURNAL).read_text(encoding="utf-8").splitlines()[-1])
     assert row["task"] == "mine" and row["peak_mb"] > 0
+
+
+def test_the_task_that_waits_for_longer_goes_first(tmp_path: Path) -> None:
+    import time
+
+    import pytest
+    from filelock import Timeout
+
+    from synoesis.core.heavy import WAITERS, heavy_task
+
+    (tmp_path / WAITERS).mkdir()
+    sign = tmp_path / WAITERS / "1-1.normal"
+    sign.write_text(repr(time.time() - 60), encoding="utf-8")
+    with pytest.raises(Timeout), heavy_task("collecte", tmp_path, wait=0):
+        pass
+    with heavy_task("enquête", tmp_path, wait=0, urgent=True):
+        pass
+    sign.write_text(repr(time.time() + 60), encoding="utf-8")  # it came later
+    with heavy_task("collecte", tmp_path, wait=0):
+        pass

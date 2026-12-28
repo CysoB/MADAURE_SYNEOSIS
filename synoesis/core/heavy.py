@@ -73,12 +73,24 @@ def _waiting(folder: Path, urgent_only: bool = False) -> bool:
     return False
 
 
+def _older(folder: Path, since: float) -> bool:
+    """Has another task been waiting for longer? Many short collections would starve it."""
+    for sign in (folder / WAITERS).glob("*.normal"):
+        try:
+            fresh = time.time() - sign.stat().st_mtime < FRESH_S
+            if fresh and float(sign.read_text(encoding="utf-8") or "inf") < since:
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
+
+
 def _acquire(
     lock: FileLock, name: str, folder: Path, wait: float, urgent: bool,
     min_available_mb: int, on_wait: Callable[[str], None] | None,
 ) -> None:  # fmt: skip
     """Take the place when it is free, when memory allows it, and after an urgent task."""
-    started, told = time.monotonic(), set[str]()
+    started, since, told = time.monotonic(), time.time(), set[str]()
     suffix = "urgent" if urgent else "normal"
     sign = folder / WAITERS / f"{os.getpid()}-{threading.get_ident()}.{suffix}"
     try:
@@ -88,6 +100,8 @@ def _acquire(
                 reason = LOW_MEMORY
             elif not urgent and _waiting(folder, urgent_only=True):
                 reason = "une enquête attend"
+            elif not urgent and _older(folder, since):
+                reason = "une tâche attend depuis plus longtemps"
             else:
                 try:
                     lock.acquire(timeout=0)
@@ -104,7 +118,9 @@ def _acquire(
             # Without the memory to start, asking the others to leave would only slow them down.
             if urgent or reason != LOW_MEMORY:
                 sign.parent.mkdir(exist_ok=True)
-                sign.touch()
+                sign.write_text(repr(since), encoding="utf-8")
+            else:
+                sign.unlink(missing_ok=True)
             time.sleep(0.5 if urgent else 1.0)
     finally:
         sign.unlink(missing_ok=True)
