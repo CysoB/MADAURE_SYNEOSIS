@@ -478,3 +478,18 @@ Format : **contexte** / **choix** / **conséquence**.
 
 ## D99 — Coupure du 27/12/2026 à 01 h 21
 - Le PC s'est arrêté sans écran bleu ni appui sur le bouton ; au retour, la batterie était à 5 %. Cause probable : batterie vide. La base est revenue intacte. Les conteneurs repartent seuls, pas les programmes : `make up` après un redémarrage. L'essai d'endurance a repris de zéro.
+
+## D100 — Réponse rapide : abstention quand rien ne tient
+- Contexte : le vérificateur léger retirait toutes les affirmations d'une réponse, mais le texte restait affiché.
+- Choix : plus aucune affirmation valable, plus de réponse. L'écran montre une abstention, les affirmations retirées et les sources.
+
+## D101 — Tour des tâches lourdes
+- Contexte : pendant l'essai d'endurance, la veille s'est tue 34 minutes derrière un banc de mesure, l'enrichissement n'obtenait jamais son tour face aux collectes, et une collecte en retard de plus de 5 minutes était perdue.
+- Choix : veille, index et alertes ont leur propre file, qui n'attend jamais. La tâche qui attend depuis le plus longtemps passe d'abord ; une enquête passe avant tout. Une collecte en retard est encore lancée pendant 3 heures, une seule fois.
+
+## D102 — Enrichissement par passes courtes
+- Choix : une longue passe lisait toutes les entités avant la première affirmation, et les événements n'avançaient pas. `ENRICH_INTERVAL_S` règle le rythme ; 300 secondes résorbe un retard, 1 800 est la valeur courante.
+
+## D103 — Bancs de mesure et limites des fournisseurs
+- Contexte : une première mesure des enquêtes donnait une fidélité de 1,0 parce que 3 enquêtes sur 5 avaient été coupées par la limite de débit et n'étaient pas comptées.
+- Choix : le banc reprend une enquête en pause comme le fait le service, et publie le nombre d'enquêtes mesurées, de reprises et d'échecs.
