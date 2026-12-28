@@ -44,8 +44,10 @@ MIN_TOKENS_PER_DOCUMENT = 2500
 
 
 def build_enrich_services(
-    settings: Settings, provider: LLMProvider | None = None
+    settings: Settings, provider: LLMProvider | None = None, online: bool = False
 ) -> EnrichServices:
+    """`online`: names unknown so far are asked to Wikidata, one a second. The reading leaves
+    that to `link_queue`."""
     provider = provider or build_provider(settings, sql_recorder())
     embedder = embedder_from_settings(settings)
     contact = settings.user_agent + (
@@ -57,7 +59,9 @@ def build_enrich_services(
     def linker(session: Any) -> EntityLinker | None:
         if not settings.wikidata_enabled:
             return None
-        return EntityLinker(CachedSearch(session, wikidata), embedder, settings.link_threshold)
+        return EntityLinker(
+            CachedSearch(session, wikidata if online else None), embedder, settings.link_threshold
+        )
 
     return EnrichServices(
         settings=settings,
@@ -126,10 +130,11 @@ def run_enrichment(
             give_way()
             with _timed(stats, "entities"):
                 _entities_of(enricher, stats, doc_id)
-        if settings.wikidata_enabled and entity_ids:
+        # The worker does these two apart, once an hour and outside of the heavy place.
+        if model_queue and settings.wikidata_enabled and entity_ids:
             with _timed(stats, "aliases"):
                 _aliases(settings)
-        if entity_ids:
+        if model_queue and entity_ids:
             with _timed(stats, "merge"):
                 _merge(stats)
         if not claims or expired():
@@ -259,6 +264,21 @@ def _aliases(settings: Settings) -> None:
             sync_wikidata_aliases(session, SparqlClient(settings.user_agent + contact))
     except Exception as exc:
         log.warning("Wikidata aliases not refreshed: %s", type(exc).__name__)
+
+
+def tidy_entities(settings: Settings) -> str:
+    """Names in the other languages, then the entities that are one."""
+    if settings.wikidata_enabled:
+        _aliases(settings)
+    stats = EnrichStats()
+    _merge(stats)
+    return "; ".join(stats.errors) or "ok"
+
+
+def link_entities(settings: Settings, services: EnrichServices) -> dict[str, int]:
+    from synoesis.enrich.link_queue import link_pending
+
+    return link_pending(settings, services.linker) if settings.wikidata_enabled else {}
 
 
 def _merge(stats: EnrichStats) -> None:

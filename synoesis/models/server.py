@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
+from synoesis.core import heartbeat
 from synoesis.core.config import get_settings
 from synoesis.models.engine import ModelHouse
 
@@ -28,7 +29,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             house.sweep()
 
     threading.Thread(target=sweep, daemon=True, name="idle-models").start()
+    beat = heartbeat.start("models")
     yield
+    beat.set()
     stop.set()
 
 

@@ -40,6 +40,7 @@ from synoesis.api.routes import (
     stream,
     watchlists,
 )
+from synoesis.core import heartbeat
 from synoesis.core.config import get_settings
 from synoesis.core.logging import setup_logging
 from synoesis.core.metrics import HTTP_LATENCY
@@ -70,7 +71,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         threading.Thread(target=warm, daemon=True, name="embedder-warm").start()
         stop = threading.Event()
         threading.Thread(target=dispatcher, args=(stop,), daemon=True, name="t2-queue").start()
+        beat = heartbeat.start("api")
         yield
+        beat.set()
         stop.set()
         return
     yield

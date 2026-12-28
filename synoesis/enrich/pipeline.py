@@ -66,7 +66,7 @@ from synoesis.enrich.geocode import (
     near,
 )
 from synoesis.enrich.known_names import is_actor_name, shared_identity
-from synoesis.enrich.linking import EntityLinker, LinkResult
+from synoesis.enrich.linking import EntityLinker, LinkResult, NotKnownYetError
 from synoesis.enrich.names import find_by_alias, find_by_transliteration
 from synoesis.enrich.ner import PLACE_LABELS, NerModel
 from synoesis.enrich.nli import NliModel
@@ -331,6 +331,8 @@ class Enricher:
                         text, context_window(chunk_text, start, end), language, label, countries
                     )
                     self._link_memo[local_key] = result
+                except NotKnownYetError:
+                    self._link_memo[local_key] = None  # `link_queue` will ask
                 except httpx.HTTPError as exc:
                     # Refused or unreachable: entities stay local and can be linked later.
                     log.warning("Wikidata unavailable, linking stopped for this run: %s", exc)

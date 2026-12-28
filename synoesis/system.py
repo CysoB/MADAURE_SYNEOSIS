@@ -30,9 +30,13 @@ PROGRAMS = {
     "synoesis.api.main": "api",
     "synoesis.worker": "worker",
     "next": "interface",
+    "synoesis.cli mcp": "mcp",
+    "synoesis.enrich.cli translate": "traduction",
     "synoesis.": "tâche",
 }
+BOXES = [f"synoesis-{n}-1" for n in ("postgres", "redis", "minio", "weaviate")]
 MEMORY_BUDGET_MB = 4096
+RESERVED_BUDGET_MB = 5120
 MIN_AVAILABLE_MB = 500
 MAX_RESERVED_MB = 3000  # of one program: above, it leaks
 MIN_DISK_GB = 10
@@ -58,7 +62,7 @@ def programs() -> tuple[dict[str, int], dict[str, int]]:
             info = process.memory_info()
             resident[kind] = resident.get(kind, 0) + info.rss // 2**20
             private = int(getattr(info, "private", None) or info.rss) // 2**20
-            reserved[kind] = max(reserved.get(kind, 0), private)
+            reserved[kind] = reserved.get(kind, 0) + private
         except (psutil.Error, StopIteration, OSError):
             continue
     return resident, reserved
@@ -68,8 +72,9 @@ def containers() -> dict[str, int]:
     """Memory of the containers of this project only, in MB."""
     try:
         text_out = subprocess.run(
-            ["docker", "stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}"],
-            capture_output=True, text=True, timeout=20, check=True,
+            # Named: the figures of every container of the machine took more than two minutes.
+            ["docker", "stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}", *BOXES],
+            capture_output=True, text=True, timeout=30, check=True,
         ).stdout  # fmt: skip
     except (OSError, subprocess.SubprocessError):
         return {}
@@ -91,7 +96,9 @@ def memory() -> dict[str, Any]:
         "reserved": reserved,
         "containers": boxes,
         "total_mb": sum(ours.values()) + sum(boxes.values()),
+        "reserved_mb": sum(reserved.values()) + sum(boxes.values()),
         "budget_mb": MEMORY_BUDGET_MB,
+        "reserved_budget_mb": RESERVED_BUDGET_MB,
         "available_mb": psutil.virtual_memory().available // 2**20,
     }
 

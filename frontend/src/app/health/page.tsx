@@ -22,6 +22,7 @@ type State = {
   disk: { free_gb?: number; folders_mb?: Record<string, number> };
   backups: { count?: number; last?: string | null; last_at?: string | null; last_mb?: number | null; restore_test?: { ok: boolean; at: string; tables: number; rows: number } | null };
 };
+type Availability = { programs: Record<string, { share: number; hours: number } | null>; restarts: { at: string; name: string; cause: string }[] };
 type Sample = { at: string } & Record<string, number | null>;
 
 const CURVES = [
@@ -30,6 +31,7 @@ const CURVES = [
   { key: "llm_queue", title: "Tâches en attente d’un modèle", unit: "tâches" },
   { key: "failed_runs", title: "Collectes en échec par relevé", unit: "collectes" },
 ];
+const PROGRAMS: Record<string, string> = { worker: "worker", models: "modèles", api: "api", front: "interface", mcp: "mcp" };
 const SOURCE_STATES: Record<string, string> = { probation: "en probation", active: "actives", degraded: "dégradées", retired: "retirées", paused: "en pause" };
 const TASKS: Record<string, string> = { translate: "traductions", retitle: "titres à relire", claims: "extractions", classify: "classements", label: "étiquettes", narrative: "récits", "brief.watchlist": "briefs" };
 
@@ -61,6 +63,11 @@ export default function Page() {
     queryKey: ["system-journal", hours],
     queryFn: () => unwrap(api.GET("/health/journal", { params: { query: { hours } } })) as Promise<unknown> as Promise<Sample[]>,
     refetchInterval: 300_000,
+  });
+  const uptime = useQuery({
+    queryKey: ["system-availability", hours],
+    queryFn: () => unwrap(api.GET("/health/availability", { params: { query: { hours } } })) as Promise<unknown> as Promise<Availability>,
+    refetchInterval: 60_000,
   });
   const s = state.data;
   if (state.isError) return <Empty>État indisponible : l’API ne répond pas. Lancer « python -m synoesis.ops up ».</Empty>;
@@ -96,6 +103,13 @@ export default function Page() {
         <Panel title="Connecteurs">
           <Rows rows={Object.entries(s?.connectors.states ?? {}).map(([n, v]) => [SOURCE_STATES[n] ?? n, formatNumber(v)])} />
           <ul className="px-3 pb-2 text-[11px] text-amber">{s?.connectors.failing?.map((f) => <li key={f.id} title={f.error}>{f.id} : {f.failures} échecs de suite</li>)}</ul>
+        </Panel>
+        <Panel title={`Disponibilité, ${hours < 48 ? `${hours} h` : `${hours / 24} j`}`}>
+          <Rows rows={Object.entries(uptime.data?.programs ?? {}).map(([n, p]): [string, string, Tone?] => [PROGRAMS[n] ?? n, p ? `${formatNumber(Math.round(p.share * 1000) / 10)} % sur ${formatNumber(p.hours)} h` : "pas encore mesurée", p ? (p.share > 0.99 ? "green" : "amber") : undefined])} />
+          <ul className="space-y-0.5 px-3 pb-2 text-[11px] text-muted" data-testid="restarts">
+            {uptime.data?.restarts.length === 0 && <li>aucune relance automatique</li>}
+            {uptime.data?.restarts.slice(-6).reverse().map((r) => <li key={r.at + r.name}>{formatUtc(r.at)} · {PROGRAMS[r.name] ?? r.name} : {r.cause}</li>)}
+          </ul>
         </Panel>
         <Panel title="Sauvegardes et disque">
           <Rows rows={[

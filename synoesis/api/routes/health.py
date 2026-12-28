@@ -63,6 +63,14 @@ def system_state() -> dict[str, Any]:
     return {**found, "problems": [sentence for _, _, sentence in problems(found)]}
 
 
+@router.get("/health/availability")
+def system_availability(hours: float = Query(24, gt=0, le=720)) -> dict[str, Any]:
+    """Share of the time each program was beating, and its restarts with their cause."""
+    from synoesis.core.heartbeat import availability
+
+    return availability(hours)
+
+
 @router.get("/health/journal")
 def system_journal(hours: float = Query(24, gt=0, le=720)) -> list[dict[str, Any]]:
     """The samples of the worker, thinned out to a few hundred points."""

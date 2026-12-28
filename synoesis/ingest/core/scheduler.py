@@ -35,8 +35,8 @@ class APSchedulerScheduler:
                 "default": {"type": "threadpool", "max_workers": max_workers},
                 # Never waits for the place of the heavy tasks: the watch goes on meanwhile.
                 "light": {"type": "threadpool", "max_workers": 2},
-                # Waits for the language models: one thread, no local model.
-                "network": {"type": "threadpool", "max_workers": 1},
+                # Waits for the language models and Wikidata: no local model of its own.
+                "network": {"type": "threadpool", "max_workers": 2},
             },
         )
 

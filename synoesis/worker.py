@@ -17,6 +17,7 @@ from prometheus_client import start_http_server
 from synoesis.alerts.runner import run_cycle as run_alerts
 from synoesis.alerts.runner import send_digest
 from synoesis.analysis.admiralty import recompute as recompute_ratings
+from synoesis.core import heartbeat
 from synoesis.core.config import Settings, get_settings
 from synoesis.core.db import session_scope
 from synoesis.core.heavy import heavy_task
@@ -86,6 +87,7 @@ def handle_job(job: dict[str, Any], services: IngestServices) -> str:
 
 _enrich_services: list[Any] = []
 _queue_services: list[Any] = []
+_link_services: list[Any] = []
 
 
 def enrich_once(settings: Settings) -> None:
@@ -109,6 +111,21 @@ def model_queue_once(settings: Settings) -> None:
     stats = run_model_queue(settings, _queue_services[0])
     if stats.calls or stats.errors:
         log.info("model queue: %s", stats)
+
+
+def link_once(settings: Settings) -> None:
+    from synoesis.enrich.runner import build_enrich_services, link_entities
+
+    if not _link_services:
+        _link_services.append(build_enrich_services(settings, online=True))
+    if found := link_entities(settings, _link_services[0]):
+        log.info("Wikidata: %s", found)
+
+
+def tidy_once(settings: Settings) -> None:
+    from synoesis.enrich.runner import tidy_entities
+
+    log.info("entities tidied: %s", tidy_entities(settings))
 
 
 def translate_once(settings: Settings) -> str:
@@ -283,6 +300,10 @@ def main(settings: Settings | None = None) -> None:
             immediate=False, pool="network",
         )  # fmt: skip
         scheduler.schedule_interval(
+            "wikidata", 900, partial(link_once, settings), immediate=False, pool="network"
+        )
+        scheduler.schedule_interval("entities", 3600, partial(tidy_once, settings), immediate=False)
+        scheduler.schedule_interval(
             "translate",
             settings.translate_interval_s,
             lambda: log.info("translate: %s", translate_once(settings)),
@@ -362,11 +383,14 @@ def main(settings: Settings | None = None) -> None:
     scheduler.start()
 
     stop = threading.Event()
+    # Beats while the main loop lives: the other threads go on for a while without it.
+    beat = heartbeat.start("worker", threading.main_thread().is_alive)
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     log.info("worker ready")
     while not stop.is_set():
         serve_one(redis_client, services, settings, stop)
+    beat.set()
     scheduler.shutdown()
 
 

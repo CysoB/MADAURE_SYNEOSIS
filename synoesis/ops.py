@@ -15,10 +15,12 @@ from pathlib import Path
 
 import psutil
 import typer
+from filelock import FileLock
 from rich.console import Console
 from rich.table import Table
 
 from synoesis.core.config import get_settings
+from synoesis.supervisor import want
 
 app = typer.Typer(help="Run and maintain SYNOESIS", no_args_is_help=True)
 console = Console()
@@ -78,7 +80,10 @@ def models(
 
 
 def _python() -> str:
-    return sys.executable
+    """The scheduled task runs without a window (pythonw); the programs it starts do not."""
+    return str(
+        Path(sys.executable).with_name(Path(sys.executable).name.replace("pythonw", "python"))
+    )
 
 
 def _commands() -> dict[str, tuple[list[str], Path]]:
@@ -118,6 +123,14 @@ def _start(name: str, command: list[str], folder: Path) -> str:
         return "déjà en marche"
     RUN.mkdir(parents=True, exist_ok=True)
     LOGS.mkdir(parents=True, exist_ok=True)
+    # Two starts at once (a command and the supervisor) must not give two programs.
+    with FileLock(RUN / f"{name}.lock", timeout=60):
+        return _launch(name, command, folder)
+
+
+def _launch(name: str, command: list[str], folder: Path) -> str:
+    if _started(name):
+        return "déjà en marche"
     log = LOGS / f"{name}.out"  # errors at start only: the log itself is {name}.log, rotated
     log_file = str((LOGS / f"{name}.log").resolve())
     env = {**os.environ, "PYTHONUTF8": "1", "SYNOESIS_LOG_FILE": log_file}
@@ -181,6 +194,7 @@ def up(
         if name == "front" and not (FRONT / ".next/BUILD_ID").exists():
             console.print("front : pas encore construit (pnpm --dir frontend build)")
             continue
+        want([name], True)
         console.print(f"{name} : {_start(name, command, folder)}")
         time.sleep(2 if name == "models" else 0)
 
@@ -191,6 +205,7 @@ def down(
     data: bool = typer.Option(False, help="Also stop the data containers of this project"),
 ) -> None:
     """Stop the programs started by `up`. The other containers of the machine are not touched."""
+    want(_names(only), False)  # first: the supervisor must not start them again
     for name in reversed(_names(only)):
         console.print(f"{name} : {_stop(name)}")
     if data:
@@ -218,6 +233,35 @@ def status() -> None:
     console.print(table)
     for _, _, sentence in problems(found):
         console.print(f"[yellow]- {sentence}[/]")
+
+
+@app.command("supervise")
+def supervise_command() -> None:
+    """Start again the programs that no longer beat (scheduled task, every five minutes)."""
+    from synoesis.core.logging import setup_logging
+    from synoesis.supervisor import supervise
+
+    os.environ.setdefault("SYNOESIS_LOG_FILE", str((LOGS / "supervisor.log").resolve()))
+    setup_logging("INFO")
+    for name, why in supervise(get_settings()):
+        console.print(f"{name} relancé : {why}")
+
+
+@app.command()
+def supervisor(
+    remove: bool = typer.Option(False, help="Take the scheduled task away"),
+) -> None:
+    """Install the scheduled task of Windows that keeps the platform running."""
+    from synoesis import supervisor as task
+
+    if sys.platform != "win32":
+        raise typer.BadParameter("tâche planifiée Windows seulement ; ailleurs, voir le RUNBOOK")
+    if remove:
+        task.remove()
+        console.print("superviseur retiré")
+        return
+    task.install(Path(sys.executable), Path.cwd())
+    console.print("superviseur installé : à l'ouverture de session, puis toutes les 5 minutes")
 
 
 # --- backups ------------------------------------------------------------------------------------

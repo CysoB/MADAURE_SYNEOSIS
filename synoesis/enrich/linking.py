@@ -114,10 +114,14 @@ class WikidataClient:
         ]
 
 
+class NotKnownYetError(LookupError):
+    """No answer kept for this name: it is looked for later (`link_queue`)."""
+
+
 class CachedSearch:
     """Postgres cache in front of any search (one row per language + normalized text)."""
 
-    def __init__(self, session: Session, inner: CandidateSearch) -> None:
+    def __init__(self, session: Session, inner: CandidateSearch | None) -> None:
         self.session = session
         self.inner = inner
 
@@ -126,6 +130,8 @@ class CachedSearch:
         row = self.session.get(WikidataCache, key)
         if row is not None:
             return [_candidate(c) for c in row.payload]
+        if self.inner is None:
+            raise NotKnownYetError(key)
         candidates = self.inner.search(text, language)
         self.session.add(WikidataCache(key=key, payload=[c.__dict__ for c in candidates]))
         self.session.flush()
