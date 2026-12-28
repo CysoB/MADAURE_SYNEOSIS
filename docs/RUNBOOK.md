@@ -96,3 +96,7 @@ Des tâches restées « running » après une coupure sont remises en attente pa
 ## Alertes d'exploitation
 
 Le worker surveille les services, les sources, les quotas, la mémoire, le disque et l'âge de la sauvegarde. Un problème crée une alerte dans l'écran **Alertes**. L'envoi sur téléphone demande `NTFY_ENABLED=true` : le message dit seulement qu'il y a une alerte, sans contenu.
+
+## Essai d'endurance
+
+`make up`, puis `make soak HOURS=24`. La commande observe la plateforme sans rien démarrer ni redémarrer. Elle s'arrête en erreur si le worker disparaît ou si son journal se tait 15 minutes, et finit par un résumé. Garder le PC branché et hors veille. Dernier essai : 28/12/2026, arrêté à 17 h, cause corrigée (Redis), non relancé.

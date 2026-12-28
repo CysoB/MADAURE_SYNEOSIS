@@ -37,6 +37,7 @@ MIN_AVAILABLE_MB = 500
 MAX_RESERVED_MB = 3000  # of one program: above, it leaks
 MIN_DISK_GB = 10
 LATE_BACKUP = timedelta(hours=48)
+SOAK_SILENCE = timedelta(minutes=15)
 
 
 def programs() -> tuple[dict[str, int], dict[str, int]]:
@@ -282,6 +283,18 @@ def read_journal(hours: float, points: int = 300, path: Path = JOURNAL) -> list[
         rows = [r for line in lines if line.strip() and (r := json.loads(line))["at"] >= since]
     step = max(1, len(rows) // points)
     return rows[::step]
+
+
+def soak_failure(
+    worker: bool, elapsed_s: float, rows: list[dict[str, Any]], now: datetime | None = None
+) -> str:
+    """Why an endurance test ends early, or nothing."""
+    if not worker:
+        return "le worker s'est arrêté"
+    now = now or datetime.now(UTC)
+    last = datetime.fromisoformat(rows[-1]["at"]) if rows else None
+    silent = last is None or now - last > SOAK_SILENCE
+    return "journal muet depuis 15 minutes" if silent and elapsed_s > 900 else ""
 
 
 def problems(line: dict[str, Any], now: datetime | None = None) -> list[tuple[str, str, str]]:

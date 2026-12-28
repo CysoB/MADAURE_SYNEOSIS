@@ -6,7 +6,7 @@ UV      := uv run
 FRONT   := pnpm --dir frontend
 
 .PHONY: up down status up-data up-obs up-graph up-app down-app restore-test env-check migrate seed ingest-once health enrich geonames doctor \
-	graph-sync api worker front openapi demo test test-integration test-front test-e2e lint logs
+	graph-sync api worker front openapi demo soak test test-integration test-front test-e2e lint logs
 
 .env:
 	cp .env.example .env
@@ -74,6 +74,10 @@ openapi:  ## Export the OpenAPI schema and regenerate the TypeScript client
 
 front:  ## Next.js front in development mode (http://127.0.0.1:3200)
 	$(FRONT) dev
+
+HOURS ?= 24
+soak:  ## Endurance test of the running platform: make soak HOURS=24. Watches, restarts nothing
+	$(OPS) soak --hours $(HOURS)
 
 demo:  ## Three scenarios on the real data, each step checked
 	$(UV) python scripts/demo.py

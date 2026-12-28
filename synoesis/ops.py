@@ -250,5 +250,33 @@ def journal() -> None:
     console.print(f"{datetime.now(UTC):%H:%M} {write(get_settings())['memory']}")
 
 
+@app.command()
+def soak(
+    hours: float = typer.Option(24.0, min=0.01, help="Length of the endurance test"),
+    every_s: float = typer.Option(60.0, min=1.0, help="Seconds between two looks"),
+) -> None:
+    """Endurance test: watch the running platform. It starts, stops and restarts nothing. The
+    test ends at the first failure: the worker is gone, or its journal is silent for 15 minutes."""
+    from synoesis.system import read_journal, soak_failure
+
+    began = time.monotonic()
+    failure = "" if _started("worker") else "le worker ne tourne pas : make up d'abord"
+    while not failure and time.monotonic() - began < hours * 3600:
+        time.sleep(min(every_s, max(0.0, hours * 3600 - (time.monotonic() - began))))
+        elapsed = time.monotonic() - began
+        failure = soak_failure(_started("worker") is not None, elapsed, read_journal(1.0))
+    reached = (time.monotonic() - began) / 3600
+    rows = read_journal(reached, points=10**6)
+    down = sorted({n for r in rows for n, v in r["services"].items() if v != "ok"})
+    console.print(f"{reached:.1f} h sur {hours:g}, {len(rows)} mesures")
+    console.print(f"services tombés : {', '.join(down) or 'aucun'}")
+    if rows:
+        console.print(f"documents : {rows[0]['documents']} puis {rows[-1]['documents']}")
+        console.print(f"mémoire résidente max : {max(r['memory']['total_mb'] for r in rows)} Mo")
+    if failure:
+        console.print(f"[red]arrêt : {failure}[/]")
+        raise typer.Exit(1)
+
+
 if __name__ == "__main__":
     app()

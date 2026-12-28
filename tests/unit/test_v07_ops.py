@@ -148,3 +148,17 @@ def test_the_worker_survives_a_queue_that_does_not_answer() -> None:
     stop = threading.Event()
     stop.set()  # no real waiting in the test
     serve_one(Silent(), None, None, stop)  # type: ignore[arg-type]
+
+
+def test_the_endurance_test_ends_with_the_worker_or_a_silent_journal() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from synoesis.system import soak_failure
+
+    now = datetime(2026, 12, 28, 18, tzinfo=UTC)
+    fresh = [{"at": (now - timedelta(minutes=4)).isoformat()}]
+    old = [{"at": (now - timedelta(minutes=20)).isoformat()}]
+    assert soak_failure(True, 7200, fresh, now) == ""
+    assert "worker" in soak_failure(False, 7200, fresh, now)
+    assert "muet" in soak_failure(True, 7200, old, now)
+    assert soak_failure(True, 60, [], now) == ""  # the first sample is still to come

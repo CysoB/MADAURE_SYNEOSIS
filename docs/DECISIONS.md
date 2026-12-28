@@ -496,4 +496,4 @@ Format : **contexte** / **choix** / **conséquence**.
 
 ## D104 — Le worker survit à une file qui ne répond pas
 - Contexte : le 28/12/2026 à 16 h 00 UTC, après 17 heures d'essai, un seul délai dépassé vers Redis a arrêté le worker. Base, API et modèles ont continué.
-- Choix : la boucle principale note l'incident, attend 5 secondes et redemande. L'essai d'endurance est reparti de zéro.
+- Choix : la boucle principale note l'incident, attend 5 secondes et redemande. L'essai d'endurance n'est pas relancé ; `make soak HOURS=24` le permet.
