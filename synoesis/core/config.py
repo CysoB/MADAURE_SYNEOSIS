@@ -177,7 +177,9 @@ class Settings(BaseSettings):
     wikidata_max_requests_per_run: int = 600
     link_threshold: float = 0.55
     geonames_dir: Path = Path("var/geonames")
-    claims_docs_per_run: int = 200
+    # Bounds of one pass: its size follows what waits and the memory left (`pass_size`).
+    docs_per_run_min: int = 60
+    claims_docs_per_run: int = 1000
     claims_lookback_days: int = 7
     # Local classifier: under this confidence the language model decides.
     classifier_threshold: float = 0.55
@@ -217,7 +219,9 @@ class Settings(BaseSettings):
     map_h3_threshold: int = 2000
     outbox_poll_interval_s: float = 5.0
     # Worker: incremental enrichment every N seconds (0 disables it).
-    enrich_interval_s: float = 600.0
+    enrich_interval_s: float = 120.0
+    enrich_seconds: float = 480.0  # longest pass
+    llm_queue_interval_s: float = 60.0
 
     # --- T2 investigations (R6) ------------------------------------------------------
     agent_hmac_key: SecretStr = SecretStr("")
@@ -291,7 +295,7 @@ class Settings(BaseSettings):
     unusual_min_events: int = 3
 
     # --- Newsletters (Kill the Newsletter Atom feeds; URLs are semi-private) --------------
-    rules_docs_per_run: int = 300  # documents read by rules in one run (no quota)
+    rules_docs_per_run: int = 1500  # most documents read by rules in one pass (no quota)
     translate_seconds: float = 240.0  # local translation: longest batch
     translate_interval_s: int = 600
     translate_threads: int = 6

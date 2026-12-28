@@ -123,7 +123,7 @@ def _acquire(
                 sign.write_text(repr(since), encoding="utf-8")
             else:
                 sign.unlink(missing_ok=True)
-            time.sleep(0.5 if urgent else 1.0)
+            time.sleep(0.5)
     finally:
         sign.unlink(missing_ok=True)
 
@@ -136,7 +136,9 @@ def heavy_task(
     """Wait for the running heavy task to end, then hold the place."""
     folder.mkdir(parents=True, exist_ok=True)
     lock = FileLock(folder / LOCK)
+    asked = time.monotonic()
     _acquire(lock, name, folder, wait, urgent, min_available_mb, on_wait)
+    _held.waited = time.monotonic() - asked
     _note_holder(name, folder)
     _held.place = (lock, name, folder, min_available_mb)
     start = _held.since = time.monotonic()
@@ -149,6 +151,7 @@ def heavy_task(
             "task": name, "pid": os.getpid(),
             "ended_at": datetime.now(UTC).isoformat("T", "seconds"),
             "seconds": round(time.monotonic() - start), "peak_mb": peak_mb(),
+            "waited": round(_held.waited, 1),  # before the start and at each turn given
         }  # fmt: skip
         with (folder / JOURNAL).open("a", encoding="utf-8") as journal:
             journal.write(json.dumps(row) + "\n")
@@ -173,12 +176,14 @@ def give_way(before: Callable[[], None] | None = None) -> bool:
     if before:
         before()
     lock, name, folder, least = place
+    left = time.monotonic()
     lock.release()
-    time.sleep(2.5)  # time for the others to take the place
+    time.sleep(1.2)  # time for the others to take the place
     # What `before` freed must be loaded again; otherwise the models are still in memory.
     needed = least if before else min(least, RESUME_MB)
     _acquire(lock, name, folder, -1, False, needed, None)
     _held.since = time.monotonic()
+    _held.waited = getattr(_held, "waited", 0.0) + _held.since - left
     _note_holder(name, folder)
     return True
 

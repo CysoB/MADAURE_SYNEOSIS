@@ -9,6 +9,7 @@ from __future__ import annotations
 import html
 import logging
 import re
+import threading
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -56,6 +57,7 @@ from synoesis.processing.translation import (
 
 log = logging.getLogger(__name__)
 SHORT_DOCUMENT = 1500
+_attaching = threading.Lock()
 MIN_TEXT = 40
 
 
@@ -87,8 +89,10 @@ def attach_document(
     extracted: ExtractionResult | None,
     ask_model: bool = True,
 ) -> None:
-    """Store the claims of one document and build its events, in one transaction."""
-    with session_scope() as session:
+    """Store the claims of one document and build its events, in one transaction. The rules and
+    the model queue run side by side in the worker: one at a time here, or both would create
+    the same event."""
+    with _attaching, session_scope() as session:
         document = session.get(Document, doc_id)
         if document is None:
             return
@@ -212,12 +216,23 @@ def claims_handler(
                 attach_document(enricher, stats, doc_id, result)
                 finished.append(task.id)
         for task, doc_id in alone:
-            attach_document(enricher, stats, doc_id, None)
+            attach_document(enricher, stats, doc_id, _read_alone(enricher, doc_id))
             stats.calls += 1
             finished.append(task.id)
         return finished
 
     return handle
+
+
+def _read_alone(enricher: Enricher, doc_id: uuid.UUID) -> ExtractionResult | None:
+    """The call to the model, before the claims are stored: nobody waits for the network."""
+    with session_scope() as session:
+        document = session.get(Document, doc_id)
+        if document is None or document.channel == "api" or record_category(session, document):
+            return None
+        return enricher.s.extractor.extract(
+            session, document.title, enricher.claim_chunks(document), Budget(8000, 1, 90)
+        )
 
 
 def _groups[T: tuple](rows: list[T], size: int, chars: int) -> list[list[T]]:

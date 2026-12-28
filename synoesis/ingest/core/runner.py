@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -173,8 +175,12 @@ def config_from_row(row: Source) -> SourceConfig:
 
 
 def run_source(
-    cfg: SourceConfig, services: IngestServices, manual_urls: list[str] | None = None
+    cfg: SourceConfig,
+    services: IngestServices,
+    manual_urls: list[str] | None = None,
+    place: Callable[[], AbstractContextManager[None]] = nullcontext,
 ) -> PipelineStats:
+    """`place` is taken once the download is over: the network needs no turn."""
     cfg = complete(cfg)
     if absent := missing(cfg):
         raise IncompleteSheetError(f"source {cfg.id!r} lacks: {', '.join(absent)}")
@@ -211,7 +217,10 @@ def run_source(
             items, new_state, primary_error = fetch_with_fallback(
                 cfg, ctx, state, since, settings.degrade_after_failures, manual_urls
             )
-            with tracer.start_as_current_span("ingest.process"):
+            with (
+                place() if items else nullcontext(),
+                tracer.start_as_current_span("ingest.process"),
+            ):
                 stats = services.processor.process(session, items, cfg)
         except Exception as exc:
             session.rollback()

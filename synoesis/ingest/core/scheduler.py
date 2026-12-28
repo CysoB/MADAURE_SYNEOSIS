@@ -20,7 +20,7 @@ class Scheduler(Protocol):
     def schedule_source(self, cfg: SourceConfig, job: Callable[[], object]) -> None: ...
     def schedule_interval(
         self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True,
-        light: bool = False,
+        pool: str = "default",
     ) -> None: ...  # fmt: skip
     def start(self) -> None: ...
     def shutdown(self) -> None: ...
@@ -35,6 +35,8 @@ class APSchedulerScheduler:
                 "default": {"type": "threadpool", "max_workers": max_workers},
                 # Never waits for the place of the heavy tasks: the watch goes on meanwhile.
                 "light": {"type": "threadpool", "max_workers": 2},
+                # Waits for the language models: one thread, no local model.
+                "network": {"type": "threadpool", "max_workers": 1},
             },
         )
 
@@ -48,7 +50,7 @@ class APSchedulerScheduler:
 
     def schedule_interval(
         self, name: str, seconds: float, job: Callable[[], object], *, immediate: bool = True,
-        light: bool = False,
+        pool: str = "default",
     ) -> None:  # fmt: skip
         # None would add the job paused, and it would never run.
         next_run = datetime.now(UTC) + timedelta(seconds=0 if immediate else seconds)
@@ -59,7 +61,7 @@ class APSchedulerScheduler:
             id=name,
             replace_existing=True,
             next_run_time=next_run,
-            executor="light" if light else "default",
+            executor=pool,
         )
 
     def start(self) -> None:

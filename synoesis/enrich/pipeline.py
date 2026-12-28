@@ -22,7 +22,7 @@ from typing import Any
 import httpx
 from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import Point
-from sqlalchemy import Select, delete, func, select, update
+from sqlalchemy import Select, and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from synoesis.analysis.admiralty import grade_claims
@@ -70,6 +70,7 @@ from synoesis.enrich.linking import EntityLinker, LinkResult
 from synoesis.enrich.names import find_by_alias, find_by_transliteration
 from synoesis.enrich.ner import PLACE_LABELS, NerModel
 from synoesis.enrich.nli import NliModel
+from synoesis.enrich.priority import watchlists
 from synoesis.enrich.records import (
     CATEGORY,
     RECORD,
@@ -179,6 +180,7 @@ class EnrichStats:
     irrelevant: int = 0  # set aside before any call, with the reason on the step
     translations: int = 0
     errors: list[str] = field(default_factory=list)
+    seconds: dict[str, float] = field(default_factory=dict)  # work per step, waits left out
 
 
 class Enricher:
@@ -789,16 +791,29 @@ def provenance_of(claim: Claim) -> Provenance:
     return (claim.extractor, claim.model, claim.prompt_version)
 
 
-def pending_entities(session: Session, limit: int) -> list[Document]:
+FRESH = timedelta(hours=24)
+
+
+def by_freshness(session: Session) -> tuple[Any, ...]:
+    """Recent documents of a followed country or of an active source, then the other recent
+    ones, then the older ones: an old backlog is read when nothing recent waits."""
+    followed = {c for w in watchlists(session) for c in w.countries or []}
+    moment = func.coalesce(Document.published_at, Document.collected_at)
+    active = select(Source.id).where(Source.status == "active")
+    wanted = Document.source_id.in_(active)
+    if followed:
+        wanted = or_(wanted, Document.countries.overlap(sorted(followed)))
+    fresh = moment >= datetime.now(UTC) - FRESH
+    return case((and_(fresh, wanted), 0), (fresh, 1), else_=2), moment.desc()
+
+
+def entities_missing() -> Select[tuple[Document]]:
     done = select(ProcessingStep.document_id).where(ProcessingStep.step == "entities")
-    return list(
-        session.scalars(
-            eligible(select(Document))
-            .where(Document.id.not_in(done))
-            .order_by(Document.published_at.desc().nulls_last())
-            .limit(limit)
-        )
-    )
+    return eligible(select(Document)).where(Document.id.not_in(done))
+
+
+def pending_entities(session: Session, limit: int) -> list[Document]:
+    return list(session.scalars(entities_missing().order_by(*by_freshness(session)).limit(limit)))
 
 
 def pending_records(session: Session) -> list[Document]:
@@ -814,7 +829,7 @@ def pending_records(session: Session) -> list[Document]:
     )
 
 
-def pending_rules(session: Session, limit: int) -> list[Document]:
+def rules_missing() -> Select[tuple[Document]]:
     """Documents whose entities are known and that have no claim yet, or whose reading was
     refused by a provider; every language, no age limit: this costs no quota."""
     entities = select(ProcessingStep.document_id).where(ProcessingStep.step == "entities")
@@ -822,17 +837,25 @@ def pending_rules(session: Session, limit: int) -> list[Document]:
         ProcessingStep.step == "claims",
         func.coalesce(ProcessingStep.detail["rejected"].astext, "").not_like("groq:%"),
     )
-    return list(
-        session.scalars(
-            eligible(select(Document))
-            .join(Source, Source.id == Document.source_id)
-            .where(
-                Document.id.in_(entities),
-                Document.id.not_in(closed),
-                Document.channel.not_in(("api", "bulk")),
-                Source.kind.not_in(CATEGORY),
-            )
-            .order_by(func.coalesce(Document.published_at, Document.collected_at).desc())
-            .limit(limit)
+    return (
+        eligible(select(Document))
+        .join(Source, Source.id == Document.source_id)
+        .where(
+            Document.id.in_(entities),
+            Document.id.not_in(closed),
+            Document.channel.not_in(("api", "bulk")),
+            Source.kind.not_in(CATEGORY),
         )
     )
+
+
+def pending_rules(session: Session, limit: int) -> list[Document]:
+    return list(session.scalars(rules_missing().order_by(*by_freshness(session)).limit(limit)))
+
+
+def waiting(session: Session) -> dict[str, int]:
+    """Documents that wait for each local step."""
+    return {
+        name: session.scalar(select(func.count()).select_from(query.subquery())) or 0
+        for name, query in (("entities", entities_missing()), ("rules", rules_missing()))
+    }

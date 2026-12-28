@@ -50,8 +50,9 @@ def safe_run(
 ) -> bool:
     with _ingest_lock:
         try:
-            with heavy_task("collecte", min_available_mb=get_settings().heavy_need("collecte")):
-                run_source(cfg, services, manual_urls)
+            least = get_settings().heavy_need("collecte")
+            place = partial(heavy_task, "collecte", min_available_mb=least)
+            run_source(cfg, services, manual_urls, place)
         except Exception as exc:
             log.warning("source %s failed: %s", cfg.id, exc)
             return False
@@ -84,6 +85,7 @@ def handle_job(job: dict[str, Any], services: IngestServices) -> str:
 
 
 _enrich_services: list[Any] = []
+_queue_services: list[Any] = []
 
 
 def enrich_once(settings: Settings) -> None:
@@ -92,8 +94,21 @@ def enrich_once(settings: Settings) -> None:
 
     if not _enrich_services:
         _enrich_services.append(build_enrich_services(settings))
-    stats = run_enrichment(settings, _enrich_services[0], limit=settings.claims_docs_per_run)
+    stats = run_enrichment(
+        settings, _enrich_services[0], None, max_seconds=settings.enrich_seconds, model_queue=False
+    )
     log.info("enrichment: %s", stats)
+
+
+def model_queue_once(settings: Settings) -> None:
+    """The queue of the language models, beside the heavy tasks: it mostly waits."""
+    from synoesis.enrich.runner import build_enrich_services, run_model_queue
+
+    if not _queue_services:
+        _queue_services.append(build_enrich_services(settings))
+    stats = run_model_queue(settings, _queue_services[0])
+    if stats.calls or stats.errors:
+        log.info("model queue: %s", stats)
 
 
 def translate_once(settings: Settings) -> str:
@@ -251,7 +266,7 @@ def main(settings: Settings | None = None) -> None:
     schedule_all(scheduler, services)
     scheduler.schedule_interval("registry-refresh", 600, lambda: schedule_all(scheduler, services))
     scheduler.schedule_interval(
-        "outbox", settings.outbox_poll_interval_s, lambda: drain_outbox(settings), light=True
+        "outbox", settings.outbox_poll_interval_s, lambda: drain_outbox(settings), pool="light"
     )
     scheduler.schedule_interval(
         "reconcile", 24 * 3600, lambda: log.info("reconcile: %s", reconcile_projection(settings))
@@ -263,6 +278,10 @@ def main(settings: Settings | None = None) -> None:
             heavy("enrich", partial(enrich_once, settings)),
             immediate=False,
         )
+        scheduler.schedule_interval(
+            "model-queue", settings.llm_queue_interval_s, partial(model_queue_once, settings),
+            immediate=False, pool="network",
+        )  # fmt: skip
         scheduler.schedule_interval(
             "translate",
             settings.translate_interval_s,
@@ -282,7 +301,7 @@ def main(settings: Settings | None = None) -> None:
             heavy("backup", partial(scheduled_backup, settings)),
         )
     scheduler.schedule_interval(
-        "journal", 300, lambda: journal(settings), immediate=False, light=True
+        "journal", 300, lambda: journal(settings), immediate=False, pool="light"
     )
     scheduler.schedule_interval(
         "clean", 24 * 3600, lambda: log.info("disk limits: %s", apply_caps(settings))
@@ -294,7 +313,7 @@ def main(settings: Settings | None = None) -> None:
             "alerts",
             settings.alert_interval_s,
             lambda: log.info("alerts: %s", run_alerts(settings)),
-            light=True,
+            pool="light",
         )
         scheduler.schedule_interval(
             "alert-digest",

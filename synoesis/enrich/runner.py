@@ -9,12 +9,13 @@ import subprocess
 import sys
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
-from synoesis.core.heavy import give_way
+from synoesis.core.heavy import available_mb, give_way
 from synoesis.core.models import Document
 from synoesis.core.telemetry import SYN_DOCUMENT_ID, get_tracer
 from synoesis.enrich.claims import ClaimExtractor
@@ -30,6 +31,7 @@ from synoesis.enrich.pipeline import (
     pending_entities,
     pending_records,
     pending_rules,
+    waiting,
 )
 from synoesis.enrich.tasks import attach_document, batch_sizes
 from synoesis.llm.provider import LLMProvider, build_provider
@@ -92,12 +94,14 @@ def queue_handlers(
 def run_enrichment(
     settings: Settings,
     services: EnrichServices,
-    limit: int,
+    limit: int | None,
     claims: bool = True,
     max_seconds: float | None = None,
+    model_queue: bool = True,
 ) -> EnrichStats:
-    """Entities of the new documents (local), then the model queue: new documents first, the
-    backlog and the background batches with what the quota leaves."""
+    """Entities of the new documents, then claims by rules (both local), then the model queue.
+    The worker leaves the last part to `run_model_queue`: it waits for the network and must not
+    keep the place of the heavy tasks. Without `limit` the pass follows what waits."""
     deadline = time.monotonic() + max_seconds if max_seconds else None
 
     def expired() -> bool:
@@ -105,6 +109,12 @@ def run_enrichment(
 
     enricher = Enricher(services)
     stats = EnrichStats()
+    rules_limit = settings.rules_docs_per_run
+    if limit is None:
+        with session_scope(readonly=True) as session:
+            wait = waiting(session)
+        limit = pass_size(settings, wait["entities"], settings.claims_docs_per_run)
+        rules_limit = pass_size(settings, wait["rules"] + limit, rules_limit)
     with get_tracer().start_as_current_span("enrich.run"):
         with session_scope() as session:
             entity_ids = _ids(pending_entities(session, limit))
@@ -114,11 +124,14 @@ def run_enrichment(
             if expired() or (half is not None and time.monotonic() >= half):
                 break
             give_way()
-            _entities_of(enricher, stats, doc_id)
+            with _timed(stats, "entities"):
+                _entities_of(enricher, stats, doc_id)
         if settings.wikidata_enabled and entity_ids:
-            _aliases(settings)
+            with _timed(stats, "aliases"):
+                _aliases(settings)
         if entity_ids:
-            _merge(stats)
+            with _timed(stats, "merge"):
+                _merge(stats)
         if not claims or expired():
             return stats
         with session_scope() as session:
@@ -127,24 +140,57 @@ def run_enrichment(
             if expired():
                 return stats
             attach_document(enricher, stats, doc_id, None)
-        _rules(enricher, stats, settings.rules_docs_per_run, expired)
-        with session_scope() as session:
-            left = daily_tokens_left(session, settings.llm_daily_token_budget)
-        if left < MIN_TOKENS_PER_DOCUMENT:
-            log.warning("daily LLM token budget reached: the queue waits")
-            stats.errors.append("daily token budget reached")
-            return stats
-        done = run_queue(
-            queue_handlers(settings, enricher, stats, services.extractor.provider),
-            deadline - time.monotonic() if deadline else settings.llm_queue_seconds,
-            batch_sizes(settings),
-        )
-        stats.deferred, stats.errors = (
-            done.deferred,
-            stats.errors + [f"{done.failed} task(s) gave no usable answer"] * bool(done.failed),
-        )
-        for kind, until in done.paused_until.items():
-            log.info("queue %s paused until %s", kind, until.isoformat(timespec="minutes"))
+        _rules(enricher, stats, rules_limit, expired)
+        if model_queue:
+            left = deadline - time.monotonic() if deadline else settings.llm_queue_seconds
+            run_model_queue(settings, services, left, enricher, stats)
+    return stats
+
+
+def pass_size(settings: Settings, waits: int, most: int, available: int | None = None) -> int:
+    """Documents one pass may take: what waits, within the two bounds, and a quarter of it when
+    the machine is short of memory."""
+    free = available_mb() if available is None else available
+    if free < settings.heavy_need("enrich") + 300:
+        most = most // 4
+    return max(settings.docs_per_run_min, min(waits, most))
+
+
+@contextmanager
+def _timed(stats: EnrichStats, step: str) -> Iterator[None]:
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        stats.seconds[step] = round(stats.seconds.get(step, 0.0) + time.monotonic() - start, 2)
+
+
+def run_model_queue(
+    settings: Settings,
+    services: EnrichServices,
+    max_seconds: float | None = None,
+    enricher: Enricher | None = None,
+    stats: EnrichStats | None = None,
+) -> EnrichStats:
+    """The work that needs a language model: network waits and quotas, no local model of its
+    own. New documents first, the backlog and the batches with what the quota leaves."""
+    enricher, stats = enricher or Enricher(services), stats or EnrichStats()
+    with session_scope() as session:
+        left = daily_tokens_left(session, settings.llm_daily_token_budget)
+    if left < MIN_TOKENS_PER_DOCUMENT:
+        log.warning("daily LLM token budget reached: the queue waits")
+        stats.errors.append("daily token budget reached")
+        return stats
+    done = run_queue(
+        queue_handlers(settings, enricher, stats, services.extractor.provider),
+        settings.llm_queue_seconds if max_seconds is None else max_seconds,
+        batch_sizes(settings),
+    )
+    stats.deferred += done.deferred
+    if done.failed:
+        stats.errors.append(f"{done.failed} task(s) gave no usable answer")
+    for kind, until in done.paused_until.items():
+        log.info("queue %s paused until %s", kind, until.isoformat(timespec="minutes"))
     return stats
 
 
@@ -164,7 +210,8 @@ def _rules(enricher: Enricher, stats: EnrichStats, limit: int, expired: Callable
             return
         give_way()
         try:
-            rules_step(enricher, stats, doc_id, watched)
+            with _timed(stats, "rules"):
+                rules_step(enricher, stats, doc_id, watched)
         except Exception as exc:
             log.exception("rule extraction failed for %s", doc_id)
             stats.errors.append(f"{doc_id}: {type(exc).__name__}: {str(exc)[:160]}")
