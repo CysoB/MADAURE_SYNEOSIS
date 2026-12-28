@@ -217,7 +217,7 @@ class Settings(BaseSettings):
     map_h3_threshold: int = 2000
     outbox_poll_interval_s: float = 5.0
     # Worker: incremental enrichment every N seconds (0 disables it).
-    enrich_interval_s: float = 1800.0
+    enrich_interval_s: float = 600.0
 
     # --- T2 investigations (R6) ------------------------------------------------------
     agent_hmac_key: SecretStr = SecretStr("")

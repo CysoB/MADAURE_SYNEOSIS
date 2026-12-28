@@ -488,7 +488,7 @@ Format : **contexte** / **choix** / **conséquence**.
 - Choix : veille, index et alertes ont leur propre file, qui n'attend jamais. La tâche qui attend depuis le plus longtemps passe d'abord ; une enquête passe avant tout. Une longue tâche travaille 30 secondes avant de céder, et reprend avec 300 Mo libres puisque ses modèles sont déjà chargés. La traduction, dont la passe dure 4 minutes au plus, ne cède qu'à une enquête : recharger ses modèles à chaque collecte prenait plus de temps que traduire. Une collecte en retard est encore lancée pendant 3 heures, une seule fois.
 
 ## D102 — Enrichissement par passes courtes
-- Choix : une longue passe lisait toutes les entités avant la première affirmation, et les événements n'avançaient pas. `ENRICH_INTERVAL_S` règle le rythme ; 300 secondes résorbe un retard, 1 800 est la valeur courante.
+- Choix : une longue passe lisait toutes les entités avant la première affirmation, et les événements n'avançaient pas. `ENRICH_INTERVAL_S` règle le rythme ; 600 secondes est la valeur courante : à 1 800, 540 documents arrivaient par heure pour 400 lus. 300 résorbe un retard.
 
 ## D103 — Bancs de mesure et limites des fournisseurs
 - Contexte : une première mesure des enquêtes donnait une fidélité de 1,0 parce que 3 enquêtes sur 5 avaient été coupées par la limite de débit et n'étaient pas comptées.
