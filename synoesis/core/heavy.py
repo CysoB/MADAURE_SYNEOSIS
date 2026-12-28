@@ -27,6 +27,8 @@ FOLDER = Path("var")
 LOCK, JOURNAL, HOLDER, WAITERS = "heavy.lock", "heavy.jsonl", "heavy.holder", "heavy.wait"
 LOW_MEMORY = "mémoire disponible insuffisante"
 FRESH_S = 6.0
+TURN_S = 30.0  # work done before giving way to an ordinary task
+RESUME_MB = 300  # to go on with models already loaded
 _held = threading.local()
 
 
@@ -137,7 +139,7 @@ def heavy_task(
     _acquire(lock, name, folder, wait, urgent, min_available_mb, on_wait)
     _note_holder(name, folder)
     _held.place = (lock, name, folder, min_available_mb)
-    start = time.monotonic()
+    start = _held.since = time.monotonic()
     try:
         yield
     finally:
@@ -163,12 +165,18 @@ def give_way(before: Callable[[], None] | None = None) -> bool:
     place = getattr(_held, "place", None)
     if place is None or not _waiting(place[2]):
         return False
+    short_turn = time.monotonic() - getattr(_held, "since", 0.0) < TURN_S
+    if short_turn and not _waiting(place[2], urgent_only=True):
+        return False
     if before:
         before()
     lock, name, folder, least = place
     lock.release()
     time.sleep(2.5)  # time for the others to take the place
-    _acquire(lock, name, folder, -1, False, least, None)
+    # What `before` freed must be loaded again; otherwise the models are still in memory.
+    needed = least if before else min(least, RESUME_MB)
+    _acquire(lock, name, folder, -1, False, needed, None)
+    _held.since = time.monotonic()
     _note_holder(name, folder)
     return True
 

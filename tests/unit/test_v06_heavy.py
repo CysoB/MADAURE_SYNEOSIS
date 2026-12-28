@@ -60,3 +60,18 @@ def test_the_task_that_waits_for_longer_goes_first(tmp_path: Path) -> None:
     sign.write_text(repr(time.time() + 60), encoding="utf-8")  # it came later
     with heavy_task("collecte", tmp_path, wait=0):
         pass
+
+
+def test_a_long_task_does_not_give_way_after_each_document(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    from synoesis.core import heavy
+
+    (tmp_path / heavy.WAITERS).mkdir()
+    with heavy.heavy_task("enrich", tmp_path):
+        (tmp_path / heavy.WAITERS / "1-1.normal").write_text(repr(time.time()), encoding="utf-8")
+        assert not heavy.give_way()
+        monkeypatch.setattr(heavy, "TURN_S", 0.0)
+        assert heavy.give_way()
