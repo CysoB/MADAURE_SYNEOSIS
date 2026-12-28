@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     heavy_min_available_mb: int = 1500
     # What a task was measured to add once the shared models are loaded, and a margin.
     heavy_needs_mb: dict[str, int] = {
-        "collecte": 600, "enrich": 700, "translate": 1000, "backup": 300, "novelty": 700,
+        "collecte": 400, "enrich": 700, "translate": 1000, "backup": 300, "novelty": 700,
         "daily brief": 700, "investigation": 900, "bench": 900, "monthly forecast": 700,
         "forecast": 700, "relocate": 400, "reindex": 900,
     }  # fmt: skip

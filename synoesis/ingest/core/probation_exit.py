@@ -133,7 +133,8 @@ def verdicts(session: Session, now: datetime | None = None) -> list[Verdict]:
         )
     }
     out = []
-    for source in session.scalars(select(Source).where(Source.status == "probation")):
+    probation = select(Source).where(Source.status == "probation").order_by(Source.id)
+    for source in session.scalars(probation.with_for_update()):
         first, total, good = runs.get(source.id, (None, 0, 0))
         n, text, same, copies, flagged = documents.get(source.id, (0, 0, 0, 0, 0))
         history = History(

@@ -186,7 +186,8 @@ def _histories(session: Session) -> dict[str, SourceHistory]:
 def grade_sources(session: Session, min_claims: int) -> dict[str, str]:
     histories = _histories(session)
     grades = {}
-    for source in session.scalars(select(Source)):
+    # Rows taken in one order: two jobs that write the sources cannot block each other.
+    for source in session.scalars(select(Source).order_by(Source.id).with_for_update()):
         found = source_grade(histories.get(source.id, SourceHistory()), min_claims)
         source.reliability_grade = found.grade
         source.reliability_detail = asdict(found)

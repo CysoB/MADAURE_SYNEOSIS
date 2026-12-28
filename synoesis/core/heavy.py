@@ -78,7 +78,7 @@ def _acquire(
     min_available_mb: int, on_wait: Callable[[str], None] | None,
 ) -> None:  # fmt: skip
     """Take the place when it is free, when memory allows it, and after an urgent task."""
-    started, told = time.monotonic(), ""
+    started, told = time.monotonic(), set[str]()
     suffix = "urgent" if urgent else "normal"
     sign = folder / WAITERS / f"{os.getpid()}-{threading.get_ident()}.{suffix}"
     try:
@@ -96,8 +96,8 @@ def _acquire(
                     reason = f"tâche en cours : {running(folder) or 'autre programme'}"
             if 0 <= wait <= time.monotonic() - started:
                 raise Timeout(str(folder / LOCK))
-            if reason != told:
-                told = reason
+            if reason not in told:
+                told.add(reason)
                 log.warning("%s waits: %s", name, reason)
                 if on_wait:
                     on_wait(reason)

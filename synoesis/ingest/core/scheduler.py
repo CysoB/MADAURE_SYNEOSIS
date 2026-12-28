@@ -30,7 +30,7 @@ class APSchedulerScheduler:
     def __init__(self, max_workers: int = 4) -> None:
         self._scheduler = BackgroundScheduler(
             timezone="UTC",
-            job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 300},
+            job_defaults={"coalesce": True, "max_instances": 1, "misfire_grace_time": 3 * 3600},
             executors={
                 "default": {"type": "threadpool", "max_workers": max_workers},
                 # Never waits for the place of the heavy tasks: the watch goes on meanwhile.
