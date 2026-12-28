@@ -23,7 +23,5 @@
  "synoesis/eval/calibrate.py|mypy:return-value": 1,
  "synoesis/eval/injection/battery.py|mypy:misc": 4,
  "synoesis/eval/injection/battery.py|mypy:type-var": 1,
- "synoesis/eval/suites.py|mypy:attr-defined": 1,
- "synoesis/eval/suites.py|mypy:misc": 2,
- "synoesis/eval/suites.py|mypy:operator": 1
+ "synoesis/eval/suites.py|mypy:attr-defined": 1
 }

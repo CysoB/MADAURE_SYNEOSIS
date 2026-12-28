@@ -377,7 +377,7 @@ def run_investigations(settings: Settings) -> SuiteResult:
     from synoesis.agents.t2.service import MAX_RESUMES, build_deps
 
     items = load_items("investigations", InvestigationItem)
-    rows = []
+    rows: list[dict[str, Any]] = []
     for item in items:
         found = route(item.question, include_probation=True)
         filters = found.filters.model_copy(
