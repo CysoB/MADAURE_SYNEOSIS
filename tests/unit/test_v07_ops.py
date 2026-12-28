@@ -132,3 +132,19 @@ def test_traces_only_go_to_langfuse(
 
     monkeypatch.setattr(telemetry.httpx, "get", lambda *a, **k: httpx.Response(status, text=body))
     assert telemetry._langfuse_reachable("http://localhost:23000") is langfuse
+
+
+def test_the_worker_survives_a_queue_that_does_not_answer() -> None:
+    import threading
+
+    import redis
+
+    from synoesis.worker import serve_one
+
+    class Silent:
+        def blpop(self, *_: object, **__: object) -> None:
+            raise redis.TimeoutError("Timeout reading")
+
+    stop = threading.Event()
+    stop.set()  # no real waiting in the test
+    serve_one(Silent(), None, None, stop)  # type: ignore[arg-type]

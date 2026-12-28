@@ -493,3 +493,7 @@ Format : **contexte** / **choix** / **conséquence**.
 ## D103 — Bancs de mesure et limites des fournisseurs
 - Contexte : une première mesure des enquêtes donnait une fidélité de 1,0 parce que 3 enquêtes sur 5 avaient été coupées par la limite de débit et n'étaient pas comptées.
 - Choix : le banc reprend une enquête en pause comme le fait le service, et publie le nombre d'enquêtes mesurées, de reprises et d'échecs.
+
+## D104 — Le worker survit à une file qui ne répond pas
+- Contexte : le 28/12/2026 à 16 h 00 UTC, après 17 heures d'essai, un seul délai dépassé vers Redis a arrêté le worker. Base, API et modèles ont continué.
+- Choix : la boucle principale note l'incident, attend 5 secondes et redemande. L'essai d'endurance est reparti de zéro.

@@ -11,6 +11,7 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
+import redis
 from prometheus_client import start_http_server
 
 from synoesis.alerts.runner import run_cycle as run_alerts
@@ -210,6 +211,33 @@ def daily_brief(settings: Settings) -> None:
     log.info("daily brief: %s fact(s)", len(brief.facts) if brief else "already running")
 
 
+def serve_one(
+    client: redis.Redis, services: Any, settings: Settings, stop: threading.Event
+) -> None:
+    """One job of the API, if any. A queue that does not answer is asked again: the scheduled
+    work must not stop with it (seen on 2026-12-28 after 17 hours)."""
+    try:
+        job = pop_job(client, timeout_s=2)
+        if job is None:
+            return
+        set_status(client, job["id"], "running")
+    except (redis.RedisError, OSError) as exc:
+        log.warning("job queue does not answer: %s", type(exc).__name__)
+        stop.wait(5)
+        return
+    try:
+        detail = handle_job(job, services)
+        drain_outbox(settings)
+        state = "done"
+    except Exception as exc:
+        log.exception("job %s failed", job["id"])
+        state, detail = "failed", f"{type(exc).__name__}: {exc}"
+    try:
+        set_status(client, job["id"], state, detail)
+    except (redis.RedisError, OSError) as exc:
+        log.warning("state of job %s not written: %s", job["id"], type(exc).__name__)
+
+
 def main(settings: Settings | None = None) -> None:
     settings = settings or get_settings()
     setup_logging(settings.log_level)
@@ -319,17 +347,7 @@ def main(settings: Settings | None = None) -> None:
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     log.info("worker ready")
     while not stop.is_set():
-        job = pop_job(redis_client, timeout_s=2)
-        if job is None:
-            continue
-        set_status(redis_client, job["id"], "running")
-        try:
-            detail = handle_job(job, services)
-            drain_outbox(settings)
-            set_status(redis_client, job["id"], "done", detail)
-        except Exception as exc:
-            log.exception("job %s failed", job["id"])
-            set_status(redis_client, job["id"], "failed", f"{type(exc).__name__}: {exc}")
+        serve_one(redis_client, services, settings, stop)
     scheduler.shutdown()
 
 
