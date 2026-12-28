@@ -149,8 +149,8 @@ def _t1_response(question: str, r: Route, state: T1State) -> QAResponse:
             **base,
             answer="Aucun document pertinent dans le périmètre demandé.",
             abstained=True,
-            abstention_reason="no relevant documents (filters, "
-            "probation sources and injection-suspected documents are excluded)",
+            abstention_reason="aucun document pertinent (filtres, sources en probation et textes "
+            "suspects d'injection exclus)",
         )
     verified = state.get("verified")
     if verified is None:
@@ -168,7 +168,7 @@ def _t1_response(question: str, r: Route, state: T1State) -> QAResponse:
             answer="Je ne peux pas répondre de façon sourcée avec les documents disponibles.",
             abstained=True,
             removed_claims=verified.removed,
-            abstention_reason="no claim survived citation control",
+            abstention_reason="aucune affirmation n'a de citation valable",
             missing_information=llm.missing_information,
         )
     return QAResponse(

@@ -14,6 +14,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
@@ -370,6 +371,15 @@ def verify_t1(response: QAResponse, texts: dict[str, str], verifier: Verifier) -
                 }
             )
         )
-    return response.model_copy(
-        update={"claims": kept, "removed_claims": removed, "faithfulness": result.faithfulness}
-    )
+    update: dict[str, Any] = {
+        "claims": kept, "removed_claims": removed, "faithfulness": result.faithfulness,
+    }  # fmt: skip
+    if not kept:
+        # The text was written from claims that did not hold: it does not stay on the screen.
+        update |= {
+            "answer": "Les documents trouvés ne confirment pas la réponse rédigée : "
+            "elle n'est pas affichée. Les sources restent à lire.",
+            "abstained": True,
+            "abstention_reason": "le vérificateur a écarté toutes les affirmations",
+        }
+    return response.model_copy(update=update)

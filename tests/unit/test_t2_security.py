@@ -321,6 +321,12 @@ def test_t1_light_verification_removes_unsupported_and_never_promotes() -> None:
     assert checked.claims[0].epistemic_status == "reported_claim"
     assert [r.text for r in checked.removed_claims] == ["Rome cancelled the summit"]
     assert checked.faithfulness == 0.5
+    assert not checked.abstained
+
+    alone = response.model_copy(update={"claims": response.claims[1:]})
+    refused = verify_t1(alone, texts, Verifier(WordNli(), None))
+    assert refused.abstained and not refused.claims and refused.removed_claims
+    assert refused.answer != response.answer  # a text without any valid claim is not shown
 
 
 def test_evidence_aliases_map_back_and_keep_unknown_ids_for_the_verifier() -> None:
