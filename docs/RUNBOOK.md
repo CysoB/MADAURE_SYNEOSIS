@@ -23,7 +23,7 @@ Docker relance seul les conteneurs de données. Le superviseur relance les progr
 
 ## Superviseur
 
-- Installer : `python -m synoesis.ops supervisor install`. Windows le lance à l’ouverture de session, puis toutes les deux minutes. Retirer : `supervisor remove`.
+- Installer : `python -m synoesis.ops supervisor`. Windows le lance à l’ouverture de session, puis toutes les deux minutes. Retirer : ajouter `--remove`.
 - Il relance un programme absent ou muet, seulement si Docker et la base répondent. Il ne touche jamais à Docker ni à un autre projet.
 - `make down` lui dit de ne rien relancer. Chaque relance est écrite dans `var/restarts.jsonl` et dans Santé, panneau Disponibilité.
 - Plusieurs relances « ne bat plus » à la suite : la machine manque de mémoire. Fermer un autre projet plutôt que relancer encore.
