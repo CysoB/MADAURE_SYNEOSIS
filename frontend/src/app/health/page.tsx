@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { ChartPanel } from "@/components/charts/Chart";
 import { timeOption } from "@/components/charts/options";
+import { FreshnessPanel, RoutesPanel } from "@/components/health/FreshnessPanels";
 import { KpiTile } from "@/components/ui/kpi";
 import { Badge, Button, Empty, Panel, type Tone } from "@/components/ui/primitives";
 import { api, unwrap } from "@/lib/api";
@@ -120,6 +121,8 @@ export default function Page() {
           ]} />
         </Panel>
       </div>
+      <FreshnessPanel hours={hours} />
+      <RoutesPanel />
       <div className="flex items-center gap-1 text-xs">
         <span className="text-muted">Période :</span>
         {[6, 24, 72, 168].map((h) => <Button key={h} tone={h === hours ? "primary" : "ghost"} aria-pressed={h === hours} onClick={() => setHours(h)}>{h < 48 ? `${h} h` : `${h / 24} j`}</Button>)}

@@ -134,7 +134,17 @@ class TranslationItem(Item):
     verdict: Literal["right", "minor", "wrong"] | None = None
 
 
+class CacheItem(Item):
+    """Two questions: the kept answer to `a` may serve `b` (same), or must not (trap)."""
+
+    a: str
+    b: str
+    expected: Literal["same", "trap"]
+    kind: str | None = None  # what separates a trap pair
+
+
 SUITES: dict[str, type[Item]] = {
+    "cache": CacheItem,
     "routing": RoutingItem,
     "retrieval": RetrievalItem,
     "nli_pairs": NliItem,

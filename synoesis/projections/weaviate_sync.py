@@ -60,7 +60,7 @@ class SqlChunkReader:
             .join(Source, Source.id == Document.source_id)
             .where(Document.id == uuid.UUID(document_id))
         ).first()
-        if row is None:
+        if row is None or row[0].retracted_at is not None:
             return None
         document, reliability = row
         chunks = self.session.scalars(
@@ -107,7 +107,11 @@ class SqlChunkReader:
 
 def all_indexable_chunk_ids(session: Session) -> dict[str, str]:
     """chunk_id -> document_id for every chunk that should be in the projection."""
-    rows = session.execute(select(Chunk.id, Chunk.document_id).where(Chunk.embedding.is_not(None)))
+    rows = session.execute(
+        select(Chunk.id, Chunk.document_id)
+        .join(Document, Document.id == Chunk.document_id)
+        .where(Chunk.embedding.is_not(None), Document.retracted_at.is_(None))
+    )
     return {str(c): str(d) for c, d in rows}
 
 

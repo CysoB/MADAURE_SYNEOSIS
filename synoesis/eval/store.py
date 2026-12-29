@@ -16,7 +16,9 @@ WATCHED: dict[str, dict[str, tuple[bool, float]]] = {
         "tier_accuracy": (True, 0.0),
         "countries_accuracy": (True, 0.0),
         "window_accuracy": (True, 0.0),
+        "flow_accuracy": (True, 0.0),
     },
+    "cache": {"false_answers": (False, 0.0), "same_served": (True, 0.05)},
     "retrieval": {
         "recall_at_8": (True, 0.01),
         "ndcg_at_8": (True, 0.01),

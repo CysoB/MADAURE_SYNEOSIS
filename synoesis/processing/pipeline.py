@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from datasketch import MinHash
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from synoesis.core.geo import detect_countries
@@ -21,6 +21,7 @@ from synoesis.core.models import Chunk, Document
 from synoesis.core.outbox import DOCUMENT_INDEXED, enqueue
 from synoesis.enrich.names import arabic_variety
 from synoesis.ingest.core.models import RawItem, SourceConfig
+from synoesis.processing.chunking import VERSION as CHUNKER
 from synoesis.processing.chunking import chunk_document
 from synoesis.processing.dedup import (
     DedupIndex,
@@ -39,6 +40,7 @@ from synoesis.processing.injection import (
 )
 from synoesis.processing.language import detect_language
 from synoesis.processing.normalize import canonical_url, to_utc
+from synoesis.processing.revision import keep_version, replace_chunks, settle_claims, updated
 from synoesis.processing.sanitize import sanitize
 
 log = logging.getLogger(__name__)
@@ -75,6 +77,8 @@ class PipelineStats:
     duplicate: int = 0
     updated: int = 0
     suspected: int = 0
+    withdrawn: int = 0  # claims whose sentence left the article
+    changed: set[uuid.UUID] = field(default_factory=set)
     document_ids: list[uuid.UUID] = field(default_factory=list)
 
 
@@ -129,6 +133,21 @@ def prepare(item: RawItem, source: SourceConfig, detector: InjectionDetector) ->
     )
 
 
+RECHECK_AFTER_H = (6, 24)  # hours after publication
+
+
+def first_recheck(
+    p: PreparedDocument, published: datetime | None, now: datetime
+) -> datetime | None:
+    """Recent press articles are read again at their source; the other channels are not."""
+    if p.item.channel not in RECHECKED or published is None or now - published > timedelta(days=1):
+        return None
+    return max(published + timedelta(hours=RECHECK_AFTER_H[0]), now + timedelta(hours=1))
+
+
+RECHECKED = ("rss", "sitemap", "scrape")
+
+
 def _with_variety(meta: dict[str, object], p: PreparedDocument) -> dict[str, object]:
     variety = arabic_variety(f"{p.title}\n{p.body}") if p.language == "ar" else None
     return {**meta, "arabic_variety": variety} if variety else meta
@@ -150,7 +169,18 @@ class Processor:
             document = self._store(session, prepared, stats)
             if document is None:
                 continue
+            kept: dict[str, Chunk] = {}
+            changed = document.id in stats.changed
+            if changed:
+                texts = [text for text, _ in prepared.chunks]
+                kept, gone = replace_chunks(session, document, texts)
+                updated(session, document, gone)
             for ordinal, (chunk_text, verdict) in enumerate(prepared.chunks):
+                if old := kept.get(chunk_text):
+                    old.ordinal = ordinal
+                    old.injection_suspected = verdict.suspected
+                    old.injection_score = verdict.score
+                    continue
                 chunk = Chunk(
                     id=uuid.uuid4(),
                     document_id=document.id,
@@ -160,9 +190,13 @@ class Processor:
                     injection_suspected=verdict.suspected,
                     injection_score=verdict.score,
                     injection_detector=verdict.detector,
+                    chunker_version=CHUNKER,
                 )
                 session.add(chunk)
                 to_embed.append((chunk, chunk_text))
+            if changed:
+                session.flush()
+                stats.withdrawn += settle_claims(session, document)
             stats.document_ids.append(document.id)
             if prepared.injection_suspected:
                 stats.suspected += 1
@@ -191,13 +225,15 @@ class Processor:
                 stats.duplicate += 1
                 return None
             # Same URL, new content: an update of the same document.
+            keep_version(session, existing, p.title, p.body)
+            existing.retracted_at = None  # published again
             existing.title, existing.summary, existing.text = p.title, p.summary, p.text
             existing.content_hash, existing.updated_at = p.content_hash, now
             existing.raw_ref, existing.raw_sha256 = item.raw_ref, item.sha256
             existing.connector_version = item.connector_version
             existing.injection_suspected = p.injection_suspected
             existing.injection_score = p.injection_score
-            session.execute(delete(Chunk).where(Chunk.document_id == existing.id))
+            stats.changed.add(existing.id)
             stats.updated += 1
             return existing
 
@@ -222,6 +258,7 @@ class Processor:
             published_at=to_utc(item.published_at),
             collected_at=to_utc(item.collected_at) or now,
             updated_at=now,
+            recheck_at=first_recheck(p, to_utc(item.published_at), now),
             injection_suspected=p.injection_suspected,
             injection_score=p.injection_score,
             injection_detector=p.injection_detector,

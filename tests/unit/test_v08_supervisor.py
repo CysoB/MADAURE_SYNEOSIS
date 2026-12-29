@@ -54,8 +54,14 @@ def test_the_supervisor_sees_a_silent_program(
 ) -> None:
     gap = None if silent is None else timedelta(seconds=silent)
     monkeypatch.setattr(heartbeat, "silent_for", lambda name: gap)
+    monkeypatch.setattr(supervisor, "saturated", lambda: False)
     process = SimpleNamespace(create_time=lambda: time.time() - age)
     assert supervisor.fault("worker", process, Settings()) == expected  # type: ignore[arg-type]
+    # Slow machine: a slow program is left alone, a missing one is not.
+    monkeypatch.setattr(supervisor, "saturated", lambda: True)
+    if silent == 400:
+        assert supervisor.fault("worker", process, Settings()) == ""  # type: ignore[arg-type]
+    monkeypatch.setattr(heartbeat, "read", lambda name: None)
     assert supervisor.fault("worker", None, Settings()) == "programme absent"
 
 

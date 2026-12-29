@@ -16,6 +16,7 @@ from synoesis.agents.t2.protocol import Task
 from synoesis.core.geo import country_fr
 from synoesis.llm.budgets import Budget
 from synoesis.llm.provider import LLMProvider
+from synoesis.prompts import load
 
 WorkerName = Literal["research", "correlation", "foresight", "contradictor", "hypotheses"]
 # Critics test the other workers' reading. Code adds them when the supervisor forgets.
@@ -145,27 +146,7 @@ class FrozenPlan:
         ]
 
 
-SUPERVISOR_SYSTEM = """You are the supervisor of SYNOESIS, an OSINT investigation platform.
-You write an investigation PLAN for the analyst's question. You have not read any document
-and you must not answer the question.
-
-Workers and the only tools they may use:
-- research: hybrid_search (documents), events_search (detected events), entity_card
-- correlation: graph_neighbors, graph_path (entity graph), events_nearby (space-time
-  proximity), signals_zone (flights, ships, connectivity, straits anomalies)
-- foresight: forecasts (statistical forecasts), events_search, graph_neighbors.
-  Use foresight ONLY if the question asks about the future.
-- contradictor: hybrid_search, events_search. Looks for denials and facts that go against the
-  expected answer. At most one step.
-- hypotheses: events_search. Compares rival hypotheses once the evidence is in. At most one.
-
-Rules:
-- 1 to {max_steps} collecting steps; each step has a short id (a-z, 0-9, _ or -), a focused
-  sub-question, one worker, 1 to 3 tools from that worker's list, a token budget
-  (at most {worker_tokens}) and 1 to 2 LLM calls.
-- The sum of step budgets must stay under {total_tokens} tokens.
-- stop_criterion: when the evidence is sufficient to answer.
-- Output a JSON object with exactly the keys: objective, steps, stop_criterion."""
+SUPERVISOR_SYSTEM = load("t2_supervisor")
 
 
 def supervisor_messages(question: str, limits: PlanLimits, context: str) -> tuple[str, str]:

@@ -29,6 +29,7 @@ from synoesis.llm.budgets import Budget, BudgetExceeded, CircuitBreaker
 from synoesis.llm.quota import QuotaBook, SqlStateStore
 from synoesis.llm.ratelimit import RateLimitPacer
 from synoesis.llm.usage import UsageRecord, UsageRecorder, is_rate_limit
+from synoesis.prompts import fixed_first, name_of
 
 log = logging.getLogger(__name__)
 ModelTier = Literal["light", "large"]
@@ -120,6 +121,12 @@ def _usage_of(message: Any) -> tuple[int, int]:
     return int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0))
 
 
+def _cached_of(message: Any) -> int:
+    """Input tokens the provider read from its own prompt cache, when it says so."""
+    usage = getattr(message, "usage_metadata", None) or {}
+    return int((usage.get("input_token_details") or {}).get("cache_read") or 0)
+
+
 class LangChainProvider:
     """Structured output through LangChain chat models (json_schema response format).
     429s are retried by the vendor SDK, which honours `Retry-After`; what still fails is
@@ -152,6 +159,7 @@ class LangChainProvider:
         status: str,
         ttft_ms: float | None = None,
         error: str | None = None,
+        cached: int = 0,
     ) -> None:
         LLM_TOKENS.labels(self.name, "input").inc(tokens[0])
         LLM_TOKENS.labels(self.name, "output").inc(tokens[1])
@@ -166,6 +174,7 @@ class LangChainProvider:
                     (time.monotonic() - started) * 1000,
                     status,
                     ttft_ms,
+                    cached,
                     error,
                 )
             )
@@ -228,6 +237,7 @@ class LangChainProvider:
     def _generate[T: BaseModel](
         self, model: str, system: str, user: str, schema: type[T], budget: Budget, purpose: str
     ) -> LLMResult[T]:
+        system, user = fixed_first(system, user)
         if self.pacer:
             self.pacer.wait(model, _expected_tokens(system, user))
         chat = self.factory(model, budget.remaining_seconds).with_structured_output(
@@ -237,12 +247,14 @@ class LangChainProvider:
         with get_tracer().start_as_current_span("llm.generate") as span:
             span.set_attribute(GEN_AI_SYSTEM, self.name)
             span.set_attribute(GEN_AI_REQUEST_MODEL, model)
+            span.set_attribute("synoesis.prompt", name_of(system))
             span.set_attribute(GEN_AI_OPERATION, "chat")
             try:
                 result: Any = chat.invoke([SystemMessage(system), HumanMessage(user)])
             except Exception as exc:
                 raise self._failed(model, purpose, started, exc) from exc
             tokens = _usage_of(result["raw"])
+            cached = _cached_of(result["raw"])
             span.set_attribute(GEN_AI_INPUT_TOKENS, tokens[0])
             span.set_attribute(GEN_AI_OUTPUT_TOKENS, tokens[1])
         budget.record(*tokens)
@@ -271,7 +283,7 @@ class LangChainProvider:
         if not isinstance(parsed, schema):
             self._record(model, purpose, tokens, started, "error", error="invalid output")
             raise InvalidOutput("invalid structured output")
-        self._record(model, purpose, tokens, started, "ok")
+        self._record(model, purpose, tokens, started, "ok", cached=cached)
         return LLMResult(parsed, tokens[0], tokens[1], model, self.name, time.monotonic() - started)
 
     def stream_text(
@@ -296,6 +308,7 @@ class LangChainProvider:
     def _stream(
         self, model: str, system: str, user: str, budget: Budget, purpose: str
     ) -> Iterator[str]:
+        system, user = fixed_first(system, user)
         if self.pacer:
             self.pacer.wait(model, _expected_tokens(system, user))
         chat = self.factory(model, budget.remaining_seconds).bind(
@@ -303,16 +316,18 @@ class LangChainProvider:
         )
         started = time.monotonic()
         ttft_ms: float | None = None
-        tokens = (0, 0)
+        tokens, cached = (0, 0), 0
         with get_tracer().start_as_current_span("llm.stream") as span:
             span.set_attribute(GEN_AI_SYSTEM, self.name)
             span.set_attribute(GEN_AI_REQUEST_MODEL, model)
+            span.set_attribute("synoesis.prompt", name_of(system))
             span.set_attribute(GEN_AI_OPERATION, "chat")
             try:
                 for chunk in chat.stream([SystemMessage(system), HumanMessage(user)]):
                     in_tok, out_tok = _usage_of(chunk)
                     if in_tok or out_tok:
                         tokens = (tokens[0] + in_tok, tokens[1] + out_tok)
+                        cached += _cached_of(chunk)
                     text = chunk.content if isinstance(chunk.content, str) else ""
                     if text:
                         if ttft_ms is None:
@@ -323,7 +338,7 @@ class LangChainProvider:
             span.set_attribute(GEN_AI_INPUT_TOKENS, tokens[0])
             span.set_attribute(GEN_AI_OUTPUT_TOKENS, tokens[1])
         budget.record(*tokens)
-        self._record(model, purpose, tokens, started, "ok", ttft_ms)
+        self._record(model, purpose, tokens, started, "ok", ttft_ms, cached=cached)
 
 
 class FallbackProvider:

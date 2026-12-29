@@ -79,7 +79,7 @@ def test_every_precision_of_the_geocoder_is_accepted_by_the_api() -> None:
 
     from synoesis.api.schemas import Precision
 
-    assert {"point", "maritime", "city", "admin1", "country"} == set(get_args(Precision))
+    assert {"point", "maritime", "city", "admin1", "country", "media"} == set(get_args(Precision))
 
 
 def test_reader_search_may_ask_for_more_passages_than_an_answer() -> None:

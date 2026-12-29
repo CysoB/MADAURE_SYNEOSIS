@@ -13,15 +13,12 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
-from synoesis.agents.answer_cache import AnswerCache
 from synoesis.agents.schemas import AskContext, QAResponse
-from synoesis.api.audit import record_answer
+from synoesis.api.answers import Asked, answer_cache
 from synoesis.api.deps import get_qa_service
 from synoesis.api.qa_session import close_turn, open_turn
 from synoesis.api.routes.ask import persist_trace
-from synoesis.core.config import get_settings
 from synoesis.core.db import session_scope
-from synoesis.core.jobs import get_redis
 from synoesis.core.models import Document, Event
 
 router = APIRouter(tags=["stream"])
@@ -50,55 +47,16 @@ def _stamp() -> str:
     return latest.isoformat() if latest else ""
 
 
-def _cache() -> AnswerCache:
-    settings = get_settings()
-
-    def embed(question: str) -> list[float]:
-        return get_qa_service().agent.retriever.embedder.embed([question])[0]
-
-    rerank = None
-    if settings.rerank_enabled:  # the light model scores passages, not equal questions
-
-        def rerank(left: str, right: str) -> bool:
-            from synoesis.retrieval.rerank import CrossEncoderReranker
-
-            model = CrossEncoderReranker(settings.rerank_model)
-            score = float(model._model.predict([(left, right)])[0])
-            return score >= 0.5
-
-    return AnswerCache(get_redis(settings.redis_url), embed=embed, rerank=rerank)
-
-
-def _cache_lookup(request: AskStreamRequest) -> dict[str, Any] | None:
-    try:
-        context = request.context.model_dump(mode="json") if request.context else None
-        hit = _cache().lookup(request.question, context, _stamp())
-    except Exception:
-        return None
-    if not hit:
-        return None
-    response = dict(hit.get("response") or {})
-    response["cache"] = hit.get("cache")
-    return response
-
-
-def _cache_store(request: AskStreamRequest, response: dict[str, Any]) -> None:
-    try:
-        context = request.context.model_dump(mode="json") if request.context else None
-        _cache().store(request.question, context, response, _stamp())
-    except Exception:
-        return
-
-
 @router.post("/ask/cache/reject")
 def reject_cached(request: AskStreamRequest) -> dict[str, str]:
-    _cache().reject(request.question, request.question)
+    """« Recalculer »: the kept answer is dropped, the question is then asked again."""
+    Asked(request.question, request.include_probation, request.context).forget()
     return {"status": "invalidated"}
 
 
 @router.get("/ask/cache/metrics")
 def cache_metrics() -> dict[str, int]:
-    return _cache().metrics()
+    return answer_cache().metrics()
 
 
 def ask_events(request: AskStreamRequest) -> Iterator[str]:
@@ -117,9 +75,10 @@ def ask_events(request: AskStreamRequest) -> Iterator[str]:
         yield sse("done", {})
         return
     request = request.model_copy(update={"context": context})
-    cached = None if request.regenerate else _cache_lookup(request)
+    asked = Asked(request.question, request.include_probation, context)
+    cached = None if request.regenerate else asked.lookup()
     if cached is not None:
-        record_answer(request.question, QAResponse.model_validate(cached), cached=True)
+        persist_trace(request.question, QAResponse.model_validate(cached), {"cached": True})
         close_turn(
             request.question,
             QAResponse.model_validate(cached),
@@ -144,7 +103,7 @@ def ask_events(request: AskStreamRequest) -> Iterator[str]:
         return
     for message in service.ask_stream(request.question, request.include_probation, request.context):
         if message["type"] == "result":
-            _cache_store(request, message["response"])
+            asked.store(message["response"])
             close_turn(
                 request.question,
                 QAResponse.model_validate(message["response"]),

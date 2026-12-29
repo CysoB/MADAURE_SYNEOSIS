@@ -100,6 +100,12 @@ test-e2e:  ## Playwright browser tests (API and front must be running)
 lint:
 	$(UV) python scripts/lint_baseline.py
 
+gate:  ## Fast suites (routing, cache, search, injections, extraction) against eval/gate.json
+	$(UV) python scripts/gate.py
+
+hooks:  ## Install the pre-commit hook that runs the gate
+	git config core.hooksPath .githooks
+
 logs:
 	$(COMPOSE) logs -f --tail=100
 

@@ -35,7 +35,12 @@ from synoesis.ingest.core.runner import (
     run_source,
     runnable_sources,
 )
-from synoesis.ingest.core.scheduler import APSchedulerScheduler, Scheduler
+from synoesis.ingest.core.scheduler import (
+    APSchedulerScheduler,
+    Scheduler,
+    recent_yield,
+    tightened,
+)
 from synoesis.maintenance import apply_caps
 from synoesis.models.client import ensure_service
 from synoesis.projections.weaviate_sync import drain_outbox, reconcile_projection
@@ -63,6 +68,8 @@ def safe_run(
 def schedule_all(scheduler: Scheduler, services: IngestServices) -> None:
     with session_scope() as session:
         configs = runnable_sources(session)
+        if services.settings.freshness_schedule:
+            configs = tightened(configs, recent_yield(session))
     for cfg in configs:
         scheduler.schedule_source(cfg, partial(safe_run, cfg, services))
 
@@ -120,6 +127,20 @@ def link_once(settings: Settings) -> None:
         _link_services.append(build_enrich_services(settings, online=True))
     if found := link_entities(settings, _link_services[0]):
         log.info("Wikidata: %s", found)
+
+
+def changes_once(settings: Settings) -> None:
+    from synoesis.projections.changes import follow_changes
+
+    if done := follow_changes(settings):
+        log.info("changes followed: %s", done)
+
+
+def recheck_once(services: IngestServices) -> None:
+    from synoesis.ingest.core.recheck import recheck
+
+    if done := recheck(services, services.settings.recheck_per_run):
+        log.info("articles read again: %s", done)
 
 
 def tidy_once(settings: Settings) -> None:
@@ -285,6 +306,13 @@ def main(settings: Settings | None = None) -> None:
     scheduler.schedule_interval(
         "outbox", settings.outbox_poll_interval_s, lambda: drain_outbox(settings), pool="light"
     )
+    scheduler.schedule_interval(
+        "changes", settings.changes_interval_s, partial(changes_once, settings), pool="light"
+    )
+    if settings.recheck_per_run > 0:
+        scheduler.schedule_interval(
+            "recheck", 600, partial(recheck_once, services), immediate=False, pool="network"
+        )
     scheduler.schedule_interval(
         "reconcile", 24 * 3600, lambda: log.info("reconcile: %s", reconcile_projection(settings))
     )

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import types
 from typing import Any
 
 import pytest
@@ -70,8 +71,8 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
     monkeypatch.setattr(stream, "persist_trace", lambda *args: persisted.append(args))
     # Never the project's own Postgres or Redis: a cached fake answer would reach real users.
     monkeypatch.setattr(stream, "_stamp", lambda: "")
-    monkeypatch.setattr(stream, "_cache_lookup", lambda request: None)
-    monkeypatch.setattr(stream, "_cache_store", lambda request, response: None)
+    nothing = types.SimpleNamespace(lookup=lambda: None, store=lambda response: None)
+    monkeypatch.setattr(stream, "Asked", lambda *args: nothing)
     return TestClient(app)
 
 

@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from synoesis.agents.schemas import AskContext, QAResponse
+from synoesis.api.answers import Asked
 from synoesis.api.audit import record_answer
 from synoesis.api.deps import get_qa_service
 from synoesis.api.qa_session import STORE, close_turn, open_turn
@@ -19,12 +20,13 @@ class AskRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     include_probation: bool = False
     context: AskContext | None = None
+    regenerate: bool = False
     session_id: str | None = Field(default=None, max_length=64)
     user_id: str = Field(default="local", max_length=64)
 
 
 def persist_trace(question: str, response: QAResponse, details: dict[str, Any]) -> None:
-    record_answer(question, response)
+    record_answer(question, response, cached=response.cache is not None)
     # Persistence is done here, by the API: the agents only hold a read-only database role.
     with session_scope() as session:
         session.add(
@@ -37,6 +39,7 @@ def persist_trace(question: str, response: QAResponse, details: dict[str, Any]) 
                 abstained=response.abstained,
                 input_tokens=response.usage.input_tokens,
                 output_tokens=response.usage.output_tokens,
+                latency_ms=response.latency_ms or 0,
                 trace_id=response.trace_id,
             )
         )
@@ -58,9 +61,15 @@ def ask(request: AskRequest) -> QAResponse:
     )
     if early is not None:
         return early
-    response = get_qa_service().ask(
-        request.question, include_probation=request.include_probation, context=context
-    )
+    asked = Asked(request.question, request.include_probation, context)
+    kept = None if request.regenerate else asked.lookup()
+    if kept is not None:
+        response = QAResponse.model_validate(kept)
+    else:
+        response = get_qa_service().ask(
+            request.question, include_probation=request.include_probation, context=context
+        )
+        asked.store(response.model_dump(mode="json"))
     close_turn(request.question, response, request.session_id, request.user_id, resolution)
     persist_trace(request.question, response, {"include_probation": request.include_probation})
     return response

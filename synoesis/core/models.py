@@ -140,6 +140,9 @@ class Document(Base):
     meta: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB, default=dict)
     # Provenance: with url, collected_at (= fetched_at), published_at and raw_sha256.
     connector_version: Mapped[str | None] = mapped_column(String(64))
+    # The page no longer exists at its source: kept for provenance, never cited again.
+    retracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    recheck_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     chunks: Mapped[list[Chunk]] = relationship(back_populates="document", order_by="Chunk.ordinal")
 
@@ -165,8 +168,27 @@ class Chunk(Base):
     )
     injection_score: Mapped[float] = mapped_column(Float, default=0.0, server_default="0")
     injection_detector: Mapped[str | None] = mapped_column(String(64))
+    chunker_version: Mapped[str | None] = mapped_column(String(16))
 
     document: Mapped[Document] = relationship(back_populates="chunks")
+
+
+class DocumentVersion(Base):
+    """What a document said before its source changed it, with the difference."""
+
+    __tablename__ = "document_versions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"), index=True
+    )
+    replaced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    content_hash: Mapped[str] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    diff: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
 
 
 class Outbox(Base):
@@ -387,6 +409,8 @@ class Claim(Base):
     # Admiralty credibility 1 (confirmed) to 6 (cannot be judged), computed by code.
     credibility: Mapped[int | None] = mapped_column(SmallInteger)
     credibility_reason: Mapped[str | None] = mapped_column(Text)
+    # « Retirée par la source »: its sentence left the article, or the article itself is gone.
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     extracted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -626,6 +650,8 @@ class LLMUsage(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     latency_ms: Mapped[float | None] = mapped_column(Float)
     ttft_ms: Mapped[float | None] = mapped_column(Float)
+    # Part of the input read from the prompt cache of the provider, when it says so.
+    cached_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     status: Mapped[str] = mapped_column(String(16))  # ok | rate_limited | error
     error: Mapped[str | None] = mapped_column(Text)
 

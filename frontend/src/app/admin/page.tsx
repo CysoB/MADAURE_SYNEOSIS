@@ -9,6 +9,7 @@ import { EvaluationPanel, InjectionPanel, QuotaPanel } from "@/components/admin/
 import { ChartPanel } from "@/components/charts/Chart";
 import { tokensOption } from "@/components/charts/options";
 import { KpiTile } from "@/components/ui/kpi";
+import { RoutesPanel } from "@/components/health/FreshnessPanels";
 import { Badge, Button, Empty, Panel } from "@/components/ui/primitives";
 import { API_BASE, api, unwrap } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
@@ -101,6 +102,7 @@ export default function Page() {
         />
       </div>
       {u?.days.length ? <TokensChart days={u.days} /> : <Panel title="Jetons LLM par jour"><Empty>Aucun appel LLM enregistré.</Empty></Panel>}
+      <RoutesPanel />
       <CapacityPanel />
       <VariablesPanel />
       <ConsentPanel />

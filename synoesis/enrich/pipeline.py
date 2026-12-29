@@ -90,6 +90,42 @@ STEP_VERSION = {"entities": "e1", "claims": "c1"}
 MAX_CHUNKS_FOR_CLAIMS = 3
 
 
+def independence(session: Session, event: Event) -> None:
+    """Counts of an event, from the claims its sources still make."""
+    rows = session.execute(
+        select(
+            Document.origin_cluster_id,
+            Document.source_id,
+            Document.meta,
+            Document.published_at,
+            Source.kind,
+        )
+        .join(Claim, Claim.document_id == Document.id)
+        .join(Source, Source.id == Document.source_id)
+        .where(Claim.event_id == event.id, Claim.withdrawn_at.is_(None))
+    ).all()
+    # Posts confirm nothing: alone they are one unconfirmed origin, whatever their number.
+    firm = [r for r in rows if r[4] not in SOCIAL_KINDS] or rows[:1]
+    origins = len({r[0] for r in firm})
+    publishers = len({str((r[2] or {}).get("publisher") or r[1]) for r in firm})
+    dates = [r[3] for r in rows if r[3]]
+    # Two articles of one publisher are not two independent origins.
+    origins = min(origins, publishers)
+    level = confirmation_level(origins, publishers)
+    if level != event.confirmation_level:
+        session.add(
+            EventUpdate(
+                event_id=event.id,
+                kind="confirmation_changed",
+                detail={"from": event.confirmation_level, "to": level, "origins": origins},
+            )
+        )
+    event.independent_origins, event.publishers_count = origins, publishers
+    event.confirmation_level = level
+    event.first_reported_at = min(dates) if dates else None
+    event.last_reported_at = max(dates) if dates else None
+
+
 def fingerprint(step: str, document: Document) -> str:
     return hashlib.sha256(f"{STEP_VERSION[step]}|{document.content_hash}".encode()).hexdigest()
 
@@ -463,7 +499,10 @@ class Enricher:
     ) -> list[Claim]:
         if not valid:
             return []
-        old = session.scalars(select(Claim).where(Claim.document_id == document.id)).all()
+        # Claims withdrawn by the source stay: they are the memory of what it had said.
+        old = session.scalars(
+            select(Claim).where(Claim.document_id == document.id, Claim.withdrawn_at.is_(None))
+        ).all()
         remove_claims(session, old)
         geocoder = self.s.geocoder(session)
         default_place = self._document_place(session, document)
@@ -633,46 +672,12 @@ class Enricher:
         event.entity_ids = [*(event.entity_ids or []), *sorted(new_entities, key=str)][:60]
         event.updated_at = datetime.now(UTC)
         session.flush()
-        self._independence(session, event)
+        independence(session, event)
         stats.contradictions += self._contradictions(session, event, claim)
         session.flush()
         grade_claims(session, [event.id])
         self._edges(session, event, claim, new_entities, created)
         return event
-
-    def _independence(self, session: Session, event: Event) -> None:
-        rows = session.execute(
-            select(
-                Document.origin_cluster_id,
-                Document.source_id,
-                Document.meta,
-                Document.published_at,
-                Source.kind,
-            )
-            .join(Claim, Claim.document_id == Document.id)
-            .join(Source, Source.id == Document.source_id)
-            .where(Claim.event_id == event.id)
-        ).all()
-        # Posts confirm nothing: alone they are one unconfirmed origin, whatever their number.
-        firm = [r for r in rows if r[4] not in SOCIAL_KINDS] or rows[:1]
-        origins = len({r[0] for r in firm})
-        publishers = len({str((r[2] or {}).get("publisher") or r[1]) for r in firm})
-        dates = [r[3] for r in rows if r[3]]
-        # Two articles of one publisher are not two independent origins.
-        origins = min(origins, publishers)
-        level = confirmation_level(origins, publishers)
-        if level != event.confirmation_level:
-            session.add(
-                EventUpdate(
-                    event_id=event.id,
-                    kind="confirmation_changed",
-                    detail={"from": event.confirmation_level, "to": level, "origins": origins},
-                )
-            )
-        event.independent_origins, event.publishers_count = origins, publishers
-        event.confirmation_level = level
-        event.first_reported_at = min(dates) if dates else None
-        event.last_reported_at = max(dates) if dates else None
 
     def _contradictions(self, session: Session, event: Event, claim: Claim) -> int:
         # Two catalogues give one earthquake two magnitudes: a measure, not a contradiction.

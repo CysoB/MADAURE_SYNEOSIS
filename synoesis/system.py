@@ -20,6 +20,7 @@ from sqlalchemy import func, select, text
 from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import LLMModelState, Outbox, Source
+from synoesis.freshness import late_families
 
 VAR = Path("var")
 JOURNAL = VAR / "journal.jsonl"
@@ -226,6 +227,7 @@ def state(settings: Settings, api: bool = True) -> dict[str, Any]:
     parts: dict[str, Callable[[], Any]] = {
         "services": lambda: services(settings, api), "connectors": connectors, "queues": queues,
         "quota": quota, "memory": memory, "disk": disk, "backups": backups,
+        "late": lambda: late_families(settings),
     }  # fmt: skip
     with ThreadPoolExecutor(len(parts)) as pool:
         found = {name: pool.submit(call) for name, call in parts.items()}
@@ -326,6 +328,14 @@ def problems(line: dict[str, Any], now: datetime | None = None) -> list[tuple[st
         for p, spent in providers.items()
         if all(spent)
     ]
+    out += [
+        (
+            "freshness", f["family"],
+            f"collecte en retard : {f['family']}, {f['median_min']:.0f} min pour un objectif de "
+            f"{f['target_min']} min",
+        )
+        for f in line.get("late") or []
+    ]  # fmt: skip
     used = line.get("memory", {})
     if used.get("total_mb", 0) > MEMORY_BUDGET_MB:
         out.append(("memory", "budget", f"mémoire : {used['total_mb']} Mo, budget dépassé"))

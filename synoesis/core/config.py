@@ -85,6 +85,27 @@ class Settings(BaseSettings):
         "forecast": 700, "relocate": 400, "reindex": 900,
     }  # fmt: skip
 
+    # --- Freshness (B3): changes of the sources, and how old a data may be ---------
+    changes_interval_s: int = 5
+    # Recent articles in use read again at their source, per run of ten minutes (0: never).
+    recheck_per_run: int = 40
+    # Minutes between publication and collection that a family of sources should not pass.
+    freshness_targets_min: dict[str, int] = Field(
+        default_factory=lambda: {
+            "capteur": 10,
+            "agence": 30,
+            "média": 30,
+            "officiel": 60,
+            "ONG": 120,
+            "réseau social": 15,
+            "conflits (UCDP)": 45_000,
+            "référence": 11_000,
+        }
+    )
+
+    # Agencies read every half hour and busy outlets every hour, whatever their sheet says less.
+    freshness_schedule: bool = True
+
     @property
     def contact(self) -> str:
         """Address given to the sites, or nothing: a value of example is not a contact (D106)."""

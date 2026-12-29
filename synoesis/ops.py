@@ -174,7 +174,9 @@ def _names(only: str) -> list[str]:
 
 def _docker_answers() -> bool:
     try:
-        return subprocess.run(["docker", "info"], capture_output=True, timeout=30).returncode == 0
+        # Not `docker info`: it reads every container and takes over 30 s on a busy machine.
+        asked = ["docker", "version", "--format", "{{.Server.Version}}"]
+        return subprocess.run(asked, capture_output=True, timeout=60).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 

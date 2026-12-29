@@ -3,6 +3,7 @@ paragraph boundaries with a small overlap. Every chunk is prefixed by the title.
 
 from __future__ import annotations
 
+VERSION = "c1"  # written on each passage: raise it when the cutting changes
 SINGLE_CHUNK_MAX = 1200
 TARGET = 1000
 OVERLAP = 150

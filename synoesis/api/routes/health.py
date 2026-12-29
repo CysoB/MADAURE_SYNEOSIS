@@ -71,6 +71,27 @@ def system_availability(hours: float = Query(24, gt=0, le=720)) -> dict[str, Any
     return availability(hours)
 
 
+@router.get("/health/freshness")
+def data_freshness(hours: int = Query(24, ge=1, le=720)) -> dict[str, Any]:
+    """Delays by family of sources and by step, against their target, and what changed."""
+    from synoesis.freshness import freshness
+
+    return freshness(get_settings(), hours)
+
+
+@router.get("/health/routes")
+def answer_routes(days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+    """Cost and quality of each way of answering, and what the cache saved."""
+    from synoesis.api.answers import answer_cache
+    from synoesis.freshness import route_costs
+
+    try:
+        cache = answer_cache().metrics()
+    except Exception:
+        cache = {}
+    return {"days": days, "routes": route_costs(days), "cache": cache}
+
+
 @router.get("/health/journal")
 def system_journal(hours: float = Query(24, gt=0, le=720)) -> list[dict[str, Any]]:
     """The samples of the worker, thinned out to a few hundred points."""

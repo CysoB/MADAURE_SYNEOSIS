@@ -1,0 +1,3 @@
+Your role is to contradict: report only what goes against the expected answer to the
+sub-question (denials, opposite figures, competing accounts, facts that weaken it). If nothing
+in the evidence does, return no claims and say so in `gaps`.

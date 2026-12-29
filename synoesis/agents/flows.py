@@ -95,7 +95,7 @@ _WRITTEN = re.compile(
     r"resum|zusammenfass|riassum|кратк|резюм|لخص|ملخص|تلخيص|خلاصه|موجز|まとめ|要約|总结|總結|概述|요약|podsum|tóm tắt",
     re.I,
 )
-_EMPTY = {
+EMPTY = {
     "actuellement", "moment", "maintenant", "ensemble", "actuelle", "derniers", "dernières", "dernière",
     "dernier", "jours", "jour", "heures", "semaine", "semaines", "mois", "aujourd", "cette", "hier", "matin",
     "soir", "récemment", "depuis", "dans", "pour", "avec", "country", "today", "yesterday", "this", "week",
@@ -106,7 +106,7 @@ _EMPTY = {
     "اليوم", "امس", "هذا", "هذه", "الاسبوع", "الايام", "الاخيره", "الان", "حاليا", "الشهر", "خلال",
     "please", "svp", "plait", "plaît", "bonjour", "hello", "parle", "tell", "donne", "give", "moi",
 }  # fmt: skip
-_CJK_EMPTY = re.compile(
+CJK_EMPTY = re.compile(
     r"今日|昨日|今週|最近|現在|今天|昨天|本周|這周|这周|目前|近期|오늘|어제|이번 ?주|지금|최근|では|"
     r"[のでてにはがをか？?。、的在了吗嗎呢에서의은는이가を]"
 )
@@ -117,9 +117,9 @@ def about_a_topic(question: str) -> bool:
     """Does something remain once the question words, the period and the countries are out?
     « Quoi de neuf au Niger ? » is a state; « quoi de neuf sur l'uranium au Niger ? » is not."""
     rest = without_countries(_STATE.sub(" ", question))
-    words = re.findall(r"\w+", _ELISION.sub(" ", _CJK_EMPTY.sub(" ", rest)))
+    words = re.findall(r"\w+", _ELISION.sub(" ", CJK_EMPTY.sub(" ", rest)))
     for word in words:
-        if word.isdigit() or word.casefold() in _EMPTY:
+        if word.isdigit() or word.casefold() in EMPTY:
             continue
         if word in CITIES:  # « Gao »: a place, however short
             return True

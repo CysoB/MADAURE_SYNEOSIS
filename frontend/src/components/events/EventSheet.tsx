@@ -30,6 +30,7 @@ const HISTORY: Record<string, string> = {
   claim_attached: "Assertion rattachée",
   confirmation_changed: "Confirmation modifiée",
   contradiction: "Contradiction détectée",
+  claim_withdrawn: "Affirmation retirée par la source",
 };
 
 type Reading = {

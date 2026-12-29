@@ -13,6 +13,7 @@ import { useAnalystContext } from "@/lib/context";
 import { formatUtc } from "@/lib/format";
 import { useUi } from "@/lib/store";
 
+import { AnswerFacts } from "./AnswerFacts";
 import { ClaimItem } from "./ClaimItem";
 import { useAskStream } from "./useAskStream";
 
@@ -120,6 +121,16 @@ export function QuestionPanel() {
 
   const lastQuestion = [...turns].reverse().find((turn) => turn.role === "user")?.text ?? "";
 
+  const recompute = (asked: string) => {
+    const again = lastQuestion || asked;
+    void fetch(`${API_BASE}/ask/cache/reject`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: again, context, include_probation: probation }),
+    });
+    void ask(again, context, probation, true, sessionId);
+  };
+
   return (
     <AnimatePresence>
       {open && (
@@ -207,19 +218,9 @@ export function QuestionPanel() {
               </p>
             )}
             {error && <p className="text-xs text-red">{error}</p>}
-            {result && !streaming && turns.length > 0 && (
-              <Button
-                onClick={() => {
-                  void fetch(`${API_BASE}/ask/cache/reject`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ question: lastQuestion || result.question }),
-                  });
-                  void ask(lastQuestion || result.question, context, probation, true, sessionId);
-                }}
-              >
-                Réponse incorrecte / Régénérer
-              </Button>
+            {result && !streaming && <AnswerFacts response={result} onRecompute={() => recompute(result.question)} />}
+            {result && !result.cache && !streaming && turns.length > 0 && (
+              <Button onClick={() => recompute(result.question)}>Réponse incorrecte / Régénérer</Button>
             )}
             {result?.confidence && !streaming && <ConfidenceBadge level={result.confidence} reason={result.confidence_reason} />}
             {result?.abstained && result.abstention_reason && !streaming && (

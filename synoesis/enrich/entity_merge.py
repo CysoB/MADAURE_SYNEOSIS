@@ -17,6 +17,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from synoesis.core.changes import ENTITY_MERGED, ENTITY_SPLIT, tell
 from synoesis.core.models import Claim, Entity, EntityMerge, Event, Mention, Relation
 from synoesis.enrich.known_names import is_actor_name, shared_identity
 from synoesis.enrich.names import add_alias
@@ -116,6 +117,7 @@ def merge(session: Session, kept: Entity, merged: Entity, actor: str, reason: st
     merged.meta = {**(merged.meta or {}), MERGED: str(kept.id)}
     flag_modified(merged, "meta")
     add_alias(session, kept.id, merged.name, "merge")
+    tell(session, ENTITY_MERGED, merged.id, {"also": [str(kept.id)]})
     session.flush()
     return row
 
@@ -183,6 +185,7 @@ def undo(session: Session, row: EntityMerge) -> None:
     if alias is not None and alias.origin == "merge":
         session.delete(alias)
     row.undone_at = datetime.now(UTC)
+    tell(session, ENTITY_SPLIT, row.kept_id, {"also": [str(row.merged_id)]})
     session.flush()
 
 
@@ -209,6 +212,7 @@ def split(session: Session, entity: Entity, surface: str) -> Entity:
         meta={"split_from": str(entity.id)},
     )
     session.add(fresh)
+    tell(session, ENTITY_SPLIT, entity.id, {"also": [str(fresh.id)]})
     session.flush()
     documents = {m.document_id for m in mentions}
     for mention in mentions:

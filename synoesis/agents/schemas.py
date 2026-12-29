@@ -142,5 +142,6 @@ class QAResponse(BaseModel):
     data_as_of: datetime | None = Field(default=None, description="Latest date of its evidence")
     computed_at: datetime | None = None
     latency_ms: int | None = None
+    prompt_version: str | None = Field(default=None, description="File and fingerprint")
     # Set when the answer was read from the cache: it was computed at `computed_at`.
     cache: Literal["exact", "semantic"] | None = None

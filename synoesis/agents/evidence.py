@@ -28,7 +28,7 @@ def event_index(session: Session, chunk_ids: list[str]) -> dict[str, EventEviden
     rows = session.execute(
         select(Claim.chunk_id, Event)
         .join(Event, Event.id == Claim.event_id)
-        .where(Claim.chunk_id.in_(ids))
+        .where(Claim.chunk_id.in_(ids), Claim.withdrawn_at.is_(None))
         .order_by(Event.independent_origins.desc())
     ).all()
     index: dict[str, EventEvidence] = {}

@@ -71,6 +71,10 @@ def data_ready(settings: Settings, start: bool = True) -> bool:
     return _open(port)
 
 
+def saturated() -> bool:
+    return psutil.virtual_memory().available < 600 * 2**20 or psutil.cpu_percent(1.0) > 95
+
+
 def fault(name: str, started: psutil.Process | None, settings: Settings) -> str:
     """Why a program must be started again, or nothing."""
     if started is None:
@@ -80,7 +84,10 @@ def fault(name: str, started: psutil.Process | None, settings: Settings) -> str:
     age = time.time() - started.create_time()
     if name in heartbeat.BEATING:
         silent = heartbeat.silent_for(name)
-        if age > 180 and (silent is None or silent > heartbeat.LATE):
+        # A machine out of memory slows everything: a restart would load the models again and
+        # make it worse. A program that has gone is started at once, one that is slow waits.
+        patience = 4 if saturated() else 1
+        if age > 180 * patience and (silent is None or silent > heartbeat.LATE * patience):
             return "ne bat plus"
     ports = {"front": 3200, "mcp": settings.mcp_port}
     if name in ports and age > 120 and not _open(ports[name]):

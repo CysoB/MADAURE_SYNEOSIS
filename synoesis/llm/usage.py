@@ -26,6 +26,7 @@ class UsageRecord:
     latency_ms: float | None
     status: str  # ok | rate_limited | error
     ttft_ms: float | None = None
+    cached_tokens: int = 0
     error: str | None = None
 
 
@@ -55,6 +56,7 @@ def sql_recorder() -> UsageRecorder:
                         output_tokens=r.output_tokens,
                         latency_ms=r.latency_ms,
                         ttft_ms=r.ttft_ms,
+                        cached_tokens=r.cached_tokens,
                         status=r.status,
                         error=(r.error or "")[:500] or None,
                     )

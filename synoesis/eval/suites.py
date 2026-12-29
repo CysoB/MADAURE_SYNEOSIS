@@ -18,6 +18,7 @@ from synoesis.agents.router import route
 from synoesis.agents.schemas import Intent
 from synoesis.agents.t2.protocol import Evidence, T2Claim
 from synoesis.core.config import Settings
+from synoesis.eval.cache_suite import run_cache
 from synoesis.eval.deliverables import run_ach, run_coverage, run_export
 from synoesis.eval.foresight_suites import (
     run_entities,
@@ -585,6 +586,7 @@ def run_extractive(settings: Settings) -> SuiteResult:
 RUNNERS: dict[str, Callable[[Settings], SuiteResult]] = {
     "routing": run_routing,
     **({"routing_v2": run_routing_v2} if ROUTING_V2.exists() else {}),
+    "cache": run_cache,
     "retrieval": run_retrieval,
     "nli_pairs": run_nli,
     "events": run_events,

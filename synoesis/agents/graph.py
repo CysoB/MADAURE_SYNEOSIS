@@ -47,6 +47,7 @@ from synoesis.core.telemetry import (
 )
 from synoesis.llm.budgets import Budget, BudgetExceeded
 from synoesis.llm.provider import LLMError
+from synoesis.prompts import version
 from synoesis.retrieval.hybrid_search import RetrievedChunk
 
 log = logging.getLogger(__name__)
@@ -262,6 +263,7 @@ def _stamp(response: QAResponse, r: Route, started: float) -> None:
     response.trace_id = current_trace_id()
     response.flow = r.flow
     response.computed_at = datetime.now(UTC)
+    response.prompt_version = version("research") if response.usage.calls else None
     response.data_as_of = max((d for d in dates if d), default=None)
     response.latency_ms = round((time.monotonic() - started) * 1000)
 

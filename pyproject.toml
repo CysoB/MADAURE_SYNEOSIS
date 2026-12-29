@@ -147,6 +147,8 @@ ignore = ["RUF001", "RUF002", "RUF003", "B008", "B027"]
 "synoesis/processing/injection.py" = ["E501"]
 "synoesis/agents/router.py" = ["E501"]
 "synoesis/agents/flows.py" = ["E501"]
+"synoesis/agents/answer_cache.py" = ["E501"]
+"synoesis/freshness.py" = ["E501"]
 # Tables of words, one group per line.
 "synoesis/analysis/disputes.py" = ["E501"]
 "synoesis/enrich/extractive.py" = ["E501"]

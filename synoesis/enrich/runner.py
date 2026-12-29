@@ -50,9 +50,7 @@ def build_enrich_services(
     that to `link_queue`."""
     provider = provider or build_provider(settings, sql_recorder())
     embedder = embedder_from_settings(settings)
-    contact = settings.user_agent + (
-        f" (contact: {settings.contact})" if settings.contact else ""
-    )
+    contact = settings.user_agent + (f" (contact: {settings.contact})" if settings.contact else "")
     wikidata = WikidataClient(contact, settings.wikidata_min_interval_s)
     model_label = "fake" if settings.llm_provider == "fake" else settings.llm_model_light
 
