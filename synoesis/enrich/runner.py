@@ -272,7 +272,11 @@ def tidy_entities(settings: Settings) -> str:
         _aliases(settings)
     stats = EnrichStats()
     _merge(stats)
-    return "; ".join(stats.errors) or "ok"
+    from synoesis.enrich.relocate import suppose_country
+
+    with session_scope() as session:
+        supposed = suppose_country(session)
+    return "; ".join(stats.errors) or f"ok, {supposed} country(ies) supposed"
 
 
 def link_entities(settings: Settings, services: EnrichServices) -> dict[str, int]:

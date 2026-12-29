@@ -8,6 +8,7 @@ and version, and checked by code (`check`) before any step may use it.
 from __future__ import annotations
 
 import gc
+import os
 import re
 from collections import OrderedDict
 from collections.abc import Sequence
@@ -160,6 +161,9 @@ class Engine:
         while len(self._loaded) >= self.KEPT:
             self._loaded.popitem(last=False)
             gc.collect()
+        # MKL reserves 12 to 22 MB per matrix to pack it, whatever its size: 2.5 GB in all for
+        # a gain of speed that is not measurable here (D105).
+        os.environ.setdefault("CT2_PACKED_GEMM", "0")
         import ctranslate2
         import sentencepiece as spm
         from huggingface_hub import snapshot_download
@@ -172,7 +176,12 @@ class Engine:
         files = ("sentencepiece.bpe.model",) * 2 if name == NLLB else ("source.spm", "target.spm")
         source, target = (spm.SentencePieceProcessor(model_file=str(folder / f)) for f in files)
         translator = ctranslate2.Translator(
-            str(folder), device="cpu", compute_type="int8", intra_threads=self.threads
+            str(folder),
+            device="cpu",
+            compute_type="int8",
+            inter_threads=1,
+            intra_threads=self.threads,
+            max_queued_batches=2,
         )
         self._loaded[name] = (translator, source, target)
         return self._loaded[name]
@@ -204,7 +213,7 @@ class Engine:
             tokens,
             target_prefix=prefix,
             beam_size=self.beam,
-            max_batch_size=1024,
+            max_batch_size=512,
             batch_type="tokens",
             max_decoding_length=256,
             repetition_penalty=1.1,

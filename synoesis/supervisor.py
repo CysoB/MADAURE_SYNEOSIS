@@ -1,5 +1,5 @@
 """Starts again what no longer beats: `python -m synoesis.ops supervise`, run by a scheduled
-task of Windows at logon and every five minutes.
+task of Windows at logon and every two minutes.
 
 It only knows the programs of Synoesis that `up` asked for. It never starts Docker, never
 stops a container, and starts the data containers of this project only when Docker answers."""
@@ -141,7 +141,7 @@ $ErrorActionPreference = 'Stop'
 $a = New-ScheduledTaskAction -Execute '{python}' -Argument '-m synoesis.ops supervise' `
   -WorkingDirectory '{folder}'
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-$often = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
+$often = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 2)
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
   -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
 $who = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive
@@ -152,7 +152,7 @@ Register-ScheduledTask -TaskName '{task}' -Action $a -Trigger $logon, $often -Se
 
 
 def install(python: Path, folder: Path) -> None:
-    quiet = python.with_name("pythonw.exe")  # no window every five minutes
+    quiet = python.with_name("pythonw.exe")  # no window at each check
     script = _INSTALL.format(python=quiet if quiet.exists() else python, folder=folder, task=TASK)
     _powershell(script)
 

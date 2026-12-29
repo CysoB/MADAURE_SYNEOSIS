@@ -545,7 +545,8 @@ class Enricher:
             time_from=event.time_from,
             lat=shape.y if shape else None,
             lon=shape.x if shape else None,
-            country_code=event.country_code,
+            # A country supposed from the outlet must not keep a located claim out.
+            country_code=None if event.precision == "media" else event.country_code,
             entity_ids=frozenset(event.entity_ids or ()),
             embedding=event.embedding,
         )
@@ -554,7 +555,9 @@ class Enricher:
         query = select(Event).where(Event.time_from.between(f.time - window, f.time + window))
         if f.country_code:
             query = query.where(
-                (Event.country_code == f.country_code) | Event.country_code.is_(None)
+                (Event.country_code == f.country_code)
+                | Event.country_code.is_(None)
+                | (Event.precision == "media")
             )
         return list(session.scalars(query.order_by(Event.time_from.desc()).limit(60)))
 

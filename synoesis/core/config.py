@@ -298,7 +298,7 @@ class Settings(BaseSettings):
     rules_docs_per_run: int = 1500  # most documents read by rules in one pass (no quota)
     translate_seconds: float = 240.0  # local translation: longest batch
     translate_interval_s: int = 600
-    translate_threads: int = 6
+    translate_threads: int = 4
     translate_min_similarity: float = 0.45  # under it the meaning is taken as lost
     translate_sentences: int = 5  # sentences translated at ingestion, after the title
     translate_on_ingest: bool = True

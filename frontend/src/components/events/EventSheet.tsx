@@ -22,6 +22,7 @@ const PRECISION: Record<string, string> = {
   city: "ville",
   admin1: "région",
   country: "pays (imprécis)",
+  media: "pays supposé : celui du média",
 };
 
 const HISTORY: Record<string, string> = {
