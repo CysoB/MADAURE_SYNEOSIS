@@ -124,7 +124,7 @@ class TranslationService:
         self, name: str, sentences: list[str], source: str, target: str, sure: list[bool]
     ) -> tuple[list[str], list[bool]]:
         out, scores = self.engine.scored(name, sentences, source, target)
-        least = mt.CONFIDENCE.get((source, name), (float("-inf"), 0.0))[0]
+        least = mt.limits(source, name)[0]
         return out, [ok and s >= least for ok, s in zip(sure, scores, strict=True)]
 
     def _far(self, texts: list[str], bodies: list[str], least: float) -> set[int]:
@@ -161,7 +161,7 @@ class TranslationService:
             # A long text may hold one odd sentence; a headline has only one.
             doubts.append(sum(not ok for ok in sure[span]) * 3 > len(pieces))
             position += len(pieces)
-        calibrated = mt.CONFIDENCE.get((mt.base(source), steps[0][0]), (0.0, 0.0))[1]
+        calibrated = mt.limits(source, steps[0][0])[1]
         far = self._far(texts, bodies, max(self.min_similarity, calibrated))
         for index, (text, body) in enumerate(zip(texts, bodies, strict=True)):
             missing = mt.check(text, body, _names(text))

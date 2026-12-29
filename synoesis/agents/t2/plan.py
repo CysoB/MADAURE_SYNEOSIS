@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from synoesis.agents.t2.protocol import Task
+from synoesis.core.geo import country_fr
 from synoesis.llm.budgets import Budget
 from synoesis.llm.provider import LLMProvider
 
@@ -220,15 +222,75 @@ def default_plan(question: str, limits: PlanLimits) -> InvestigationPlan:
     )
 
 
+def fixed_plan(
+    flow: str, question: str, limits: PlanLimits, countries: Sequence[str]
+) -> InvestigationPlan | None:
+    """Recurring investigations: same steps each time, no call to the supervisor. None for an
+    open question, whose plan is still written by the supervisor."""
+    budget = min(limits.worker_max_tokens, 6000)
+    topic = question.strip()[:220] or "analyst question"
+    docs, facts = ["hybrid_search", "events_search"], ["events_search", "hybrid_search"]
+    named = [country_fr(c) for c in countries]
+    rows: list[tuple[str, WorkerName, str, list[str]]]
+    if flow == "compare" and len(named) == 2:
+        rows = [
+            (f"side-{n}", "research", f"{topic} ({name})", docs) for n, name in enumerate(named, 1)
+        ]
+    elif flow == "country_profile":
+        rows = [
+            ("events", "research", f"{topic} : événements récents", facts),
+            (
+                "actors",
+                "correlation",
+                f"{topic} : acteurs et liens",
+                ["graph_neighbors", "events_nearby"],
+            ),
+            ("signals", "correlation", f"{topic} : signaux de la zone", ["signals_zone"]),
+        ]
+    elif flow == "timeline":
+        rows = [
+            ("events", "research", f"{topic} : événements datés, dans l'ordre", ["events_search"]),
+            ("texts", "research", f"{topic} : dates dans les articles", ["hybrid_search"]),
+        ]
+    elif flow == "actor":
+        rows = [
+            (
+                "card",
+                "research",
+                f"{topic} : ce que disent les sources",
+                ["entity_card", "hybrid_search"],
+            ),
+            ("links", "correlation", f"{topic} : liens avec d'autres acteurs", ["graph_neighbors"]),
+        ]
+    elif flow == "judgment":
+        rows = [("facts", "research", topic, docs)]
+    else:
+        return None
+    steps = [
+        PlannedStep(id=i, question=q[:300], agent=a, tools=t, max_tokens=budget, max_calls=1)
+        for i, a, q, t in rows[: limits.max_steps]
+    ]
+    return InvestigationPlan(
+        objective=question.strip()[:400], steps=steps,
+        stop_criterion="every step of the fixed plan has returned",
+    )  # fmt: skip
+
+
 def make_plan(
     provider: LLMProvider,
     question: str,
     limits: PlanLimits,
     context: str,
     budget: Budget,
+    flow: str = "investigation",
+    countries: Sequence[str] = (),
 ) -> tuple[FrozenPlan, str]:
     """Supervisor plan (heavy model), validated then frozen; falls back to the default plan.
     Returns the frozen plan and where it came from ("supervisor" or "default: <reason>")."""
+    if known := fixed_plan(flow, question, limits, countries):
+        return FrozenPlan.freeze(
+            with_critics(validate_plan(known, limits), limits)
+        ), f"flow: {flow}"
     system, user = supervisor_messages(question, limits, context)
     try:
         result = provider.generate(

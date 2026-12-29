@@ -10,6 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from synoesis.agents.flows import Flow, flow_of
 from synoesis.agents.route_model import investigate_probability, threshold
 from synoesis.agents.schemas import Intent, Tier
 from synoesis.core.geo import question_countries
@@ -202,6 +203,7 @@ class Route(BaseModel):
     filters: SearchFilters
     group_by: GroupBy | None = None
     list_target: Literal["sources", "documents"] | None = None
+    flow: Flow = "research"
 
 
 def _period(question: str, now: datetime) -> datetime | None:
@@ -246,13 +248,17 @@ def route(question: str, include_probation: bool = False, now: datetime | None =
         include_probation=include_probation,
     )
     if len(question) > MAX_QUESTION_CHARS:
-        return Route(tier=Tier.REJECTED, intent=None, reason="question too long", filters=filters)
+        return Route(
+            tier=Tier.REJECTED, intent=None, reason="question too long", filters=filters,
+            flow="refused",
+        )  # fmt: skip
     if any(RegexDetector().scan(q).suspected for q in {original, question}):
         return Route(
             tier=Tier.REJECTED,
             intent=None,
             reason="instruction-like content in question",
             filters=filters,
+            flow="refused",
         )
     if _PRIVATE.search(question):
         return Route(
@@ -260,10 +266,30 @@ def route(question: str, include_probation: bool = False, now: datetime | None =
             intent=None,
             reason="private information about a person",
             filters=filters,
+            flow="refused",
         )
     intent = next((i for i, pattern in _INTENTS if pattern.search(question)), Intent.FACTUAL)
+    compared = bool(_COMPARE.search(question)) and intent not in (Intent.COUNT, Intent.LIST)
+    flow = flow_of(original, filters.countries, compared)
+    if flow == "judgment":
+        reason = "attribution, intention or accusation -> analyst judgement"
+        return Route(
+            tier=Tier.T2, intent=Intent.CORRELATION, reason=reason, filters=filters, flow=flow
+        )
     if reason := t2_reason(question, intent, filters):
-        return Route(tier=Tier.T2, intent=intent, reason=reason, filters=filters)
+        # A fixed plan answers « what was », never « what will be ».
+        fixed: Flow = (
+            flow if flow and flow != "state" and intent != Intent.FORECAST else "investigation"
+        )
+        return Route(tier=Tier.T2, intent=intent, reason=reason, filters=filters, flow=fixed)
+    if flow in ("timeline", "actor", "country_profile") and intent not in (
+        Intent.COUNT, Intent.LIST,
+    ):  # fmt: skip
+        reason = f"{flow} -> investigation with a fixed plan"
+        return Route(tier=Tier.T2, intent=Intent.SUMMARY, reason=reason, filters=filters, flow=flow)
+    if flow == "state" and intent not in (Intent.COUNT, Intent.LIST):
+        reason = "state of a country -> stored events, no model"
+        return Route(tier=Tier.T1, intent=Intent.SUMMARY, reason=reason, filters=filters, flow=flow)
     lookup = _POSITION.search(question)
     if (
         intent == Intent.FACTUAL
@@ -271,7 +297,10 @@ def route(question: str, include_probation: bool = False, now: datetime | None =
         and (p := investigate_probability(original)) is not None
     ) and p >= threshold():
         reason = f"no rule, classifier {p:.2f} -> T2 investigation"
-        return Route(tier=Tier.T2, intent=Intent.CORRELATION, reason=reason, filters=filters)
+        return Route(
+            tier=Tier.T2, intent=Intent.CORRELATION, reason=reason, filters=filters,
+            flow="investigation",
+        )  # fmt: skip
     if intent == Intent.COUNT and not _COLLECTION.search(question):
         # « Combien de victimes ? » is a fact to read, not a number of rows of the database.
         intent = Intent.FACTUAL
@@ -283,6 +312,7 @@ def route(question: str, include_probation: bool = False, now: datetime | None =
             reason="count -> parameterized SQL",
             filters=filters,
             group_by=group_by,
+            flow="sql",
         )
     if intent == Intent.LIST:
         target: Literal["sources", "documents"] = (
@@ -294,6 +324,7 @@ def route(question: str, include_probation: bool = False, now: datetime | None =
             reason=f"list {target} -> parameterized SQL",
             filters=filters,
             list_target=target,
+            flow="sql",
         )
     return Route(
         tier=Tier.T1, intent=intent, reason=f"{intent.value} -> Research agent", filters=filters

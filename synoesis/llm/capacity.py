@@ -49,6 +49,14 @@ def needs(settings: Settings) -> list[Need]:
     ]
 
 
+def answer_wait(settings: Settings, book: QuotaBook | None = None) -> datetime | None:
+    """When a quick answer can be written again; None: now."""
+    if settings.llm_provider != "groq":
+        return None
+    book = book or QuotaBook("groq", SqlStateStore())
+    return wait_for([book.state(m) for m in settings.routes()["qa"]], 2, datetime.now(UTC))
+
+
 def investigation_wait(
     settings: Settings, book: QuotaBook | None = None, share: float = 1.0
 ) -> datetime | None:

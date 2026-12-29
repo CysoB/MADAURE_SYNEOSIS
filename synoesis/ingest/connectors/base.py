@@ -100,7 +100,8 @@ class IngestContext:
 def build_http_client(
     settings: Settings, transport: httpx.BaseTransport | None = None
 ) -> httpx.Client:
-    user_agent = f"{settings.user_agent} contact:{settings.contact_email}"
+    contact = f" contact:{settings.contact}" if settings.contact else ""
+    user_agent = settings.user_agent + contact
     return httpx.Client(
         headers={
             "User-Agent": user_agent,

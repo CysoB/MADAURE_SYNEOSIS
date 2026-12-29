@@ -33,6 +33,7 @@ class RoutingItem(Item):
     tier: Literal["T0", "T1", "T2", "rejected"]
     countries: list[str] = Field(default_factory=list)
     window_days: int | None = None  # None: the question gives no period
+    flow: str | None = None  # way of answering, checked when given (v0.8)
 
 
 class RetrievalItem(Item):
@@ -117,6 +118,22 @@ class AchItem(Item):
     rejected: str
 
 
+class TranslationItem(Item):
+    """A headline and its local translation, judged by a person. `score` and `similarity` are
+    the two measures behind « à vérifier »; `share` is the part of the headlines of this
+    language with the same state, because both states are drawn in equal numbers."""
+
+    source: str
+    translation: str
+    model: str
+    status: Literal["ok", "to_check"]
+    missing: list[str] = Field(default_factory=list)
+    score: float
+    similarity: float
+    share: float
+    verdict: Literal["right", "minor", "wrong"] | None = None
+
+
 SUITES: dict[str, type[Item]] = {
     "routing": RoutingItem,
     "retrieval": RetrievalItem,
@@ -128,6 +145,7 @@ SUITES: dict[str, type[Item]] = {
     "ach": AchItem,
     "contradictions": ContradictionItem,
     "extractive": ExtractiveItem,
+    "translations": TranslationItem,
 }
 
 

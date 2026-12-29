@@ -45,7 +45,9 @@ BUSY_REASON = "une autre enquête est en cours"
 RESTART_REASON = "reprise après un arrêt du serveur"
 
 
-def build_deps(settings: Settings, prospective: bool) -> InvestigationDeps:
+def build_deps(
+    settings: Settings, prospective: bool, flow: str = "investigation"
+) -> InvestigationDeps:
     qa = get_qa_service()
     provider = qa.agent.provider
     readonly = lambda: session_scope(readonly=True)  # noqa: E731
@@ -71,6 +73,7 @@ def build_deps(settings: Settings, prospective: bool) -> InvestigationDeps:
         resolve_entities=entity_resolver(readonly),
         reliability=source_reliability,
         quota_wait=lambda: investigation_wait(settings, share=0.2),
+        flow=flow,
     )
 
 
@@ -141,7 +144,7 @@ def _run(
         return
     _set(investigation_id, status="running", queue_reason=None)
     try:
-        deps = build_deps(get_settings(), prospective=route.intent == Intent.FORECAST)
+        deps = build_deps(get_settings(), route.intent == Intent.FORECAST, route.flow)
         resumes = int((checkpoint or {}).get("resumes", 0))
         base = {**(checkpoint or {}), "resumes": resumes}
         if resumes >= MAX_RESUMES:
@@ -168,6 +171,7 @@ def _run(
             {
                 "tier": route.tier.value,
                 "reason": route.reason,
+                "flow": route.flow,
                 "investigation": str(investigation_id),
             },
             {"answer": result.answer, "partial": result.partial},
@@ -213,6 +217,7 @@ def start(question: str, route: Route, max_parallel: int = 1) -> uuid.UUID:
         "tier": route.tier.value,
         "intent": route.intent.value if route.intent else None,
         "reason": route.reason,
+        "flow": route.flow,
         "filters": route.filters.model_dump(mode="json"),
     }
     with session_scope() as session:
@@ -258,6 +263,7 @@ def _route_of(row: Investigation) -> Route:
         intent=Intent(saved["intent"]) if saved.get("intent") else None,
         filters=SearchFilters.model_validate(saved.get("filters") or {}),
         reason=str(saved.get("reason") or ""),
+        flow=saved.get("flow") or "investigation",
     )
 
 

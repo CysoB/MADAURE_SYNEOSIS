@@ -20,6 +20,7 @@ from synoesis.core.db import session_scope
 from synoesis.core.models import Chunk
 from synoesis.enrich.nli import EntailmentModel
 from synoesis.llm.budgets import Budget
+from synoesis.llm.capacity import answer_wait
 from synoesis.llm.provider import build_provider
 from synoesis.llm.usage import sql_recorder
 from synoesis.processing.embeddings import embedder_from_settings
@@ -122,6 +123,7 @@ def build_qa_service(settings: Settings) -> QAService:
         ),
         event_lookup=_event_lookup,
         claim_check=light_check,
+        quota_low=lambda: answer_wait(settings) is not None,
     )
 
 

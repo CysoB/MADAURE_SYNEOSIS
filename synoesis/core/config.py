@@ -85,6 +85,12 @@ class Settings(BaseSettings):
         "forecast": 700, "relocate": 400, "reindex": 900,
     }  # fmt: skip
 
+    @property
+    def contact(self) -> str:
+        """Address given to the sites, or nothing: a value of example is not a contact (D106)."""
+        value = self.contact_email.strip()
+        return "" if "change-me" in value else value
+
     def heavy_need(self, task: str) -> int:
         """Available memory a task waits for. The setting above is the most it asks."""
         return min(self.heavy_min_available_mb, self.heavy_needs_mb.get(task, 10**6))

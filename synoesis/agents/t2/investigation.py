@@ -59,6 +59,13 @@ MAX_EVIDENCE_PER_TASK = 12
 MAX_EVIDENCE_TO_REPORTER = 16
 
 
+HUMAN_JUDGMENT = (
+    "Jugement humain requis. SYNOESIS n'attribue pas un acte, ne prête pas d'intention et n'accuse "
+    "personne : voici ce que rapportent les sources et les hypothèses rivales, à départager par "
+    "un analyste."
+)
+
+
 class QuotaPause(RuntimeError):
     """The models are out of requests: the finished steps are saved, the rest waits."""
 
@@ -229,6 +236,7 @@ class InvestigationDeps:
     reliability: ReliabilityLookup = field(default=lambda ids: {})
     # When the models are out of quota: time of the next try. None: carry on as is.
     quota_wait: Callable[[], datetime | None] = field(default=lambda: None)
+    flow: str = "investigation"
 
 
 class InvestigationResult(BaseModel):
@@ -254,6 +262,9 @@ class InvestigationResult(BaseModel):
     tokens_by_agent: dict[str, int] = Field(default_factory=dict)
     rejected_envelopes: int = 0
     refused_tools: int = 0
+    flow: str = "investigation"
+    human_judgment: bool = False  # attribution, intention, accusation: never settled here
+    failures: list[dict[str, str]] = Field(default_factory=list)  # {step, error}
 
 
 class T2State(TypedDict, total=False):
@@ -291,11 +302,16 @@ class Investigator:
         self.key = deps.hmac_key
         self.refused = 0
         self.rejected = 0
+        self.failures: list[dict[str, str]] = []
         self._count_lock = threading.Lock()
         self.gate = ToolGate(deps.toolbox, self._on_tool_event)
         self.budget = SharedBudget(Budget(deps.limits.max_tokens, deps.max_calls, deps.max_seconds))
         self.budget.budget.tokens = int(self.done.get("tokens", 0))
         self.budget.budget.calls = int(self.done.get("calls", 0))
+
+    def _failed(self, step: str, error: str) -> None:
+        with self._count_lock:
+            self.failures.append({"step": step, "error": error})
 
     def _on_tool_event(self, kind: str, data: dict[str, Any]) -> None:
         with self._count_lock:
@@ -342,6 +358,8 @@ class Investigator:
             self.deps.limits,
             self.deps.scope(state["question"]),
             local,
+            self.deps.flow,
+            state["filters"].countries,
         )
         self.budget.charge("supervisor", local)
         self.emit(
@@ -438,6 +456,7 @@ class Investigator:
                 except ToolNotAllowedError:
                     continue
                 except Exception as exc:  # a failing tool must not sink the investigation
+                    self._failed(f"{task.id}:{tool}", type(exc).__name__)
                     self.emit(
                         "tool.error",
                         {"task_id": task.id, "tool": tool, "error": type(exc).__name__},
@@ -488,6 +507,7 @@ class Investigator:
         except (LLMError, BudgetExceeded) as exc:
             self.budget.charge(task.agent, local)
             result.partial, result.error = True, f"{type(exc).__name__}"
+            self._failed(task.id, type(exc).__name__)
             return result
         self.budget.charge(task.agent, local)
         known = {e.id for e in result.evidence}
@@ -585,6 +605,7 @@ class Investigator:
             ).output
         except (LLMError, BudgetExceeded) as exc:
             self.budget.charge("reporter", local)
+            self._failed("report", type(exc).__name__)
             self._pause_if_spent()
             return {"report": None, "partial_reason": f"reporter failed: {type(exc).__name__}"}
         self.budget.charge("reporter", local)
@@ -651,6 +672,7 @@ class Investigator:
             )
             self.emit("ach", matrix.model_dump(mode="json"))
         except (LLMError, BudgetExceeded, ValueError) as exc:
+            self._failed(task.id, type(exc).__name__)
             self.emit(
                 "tool.error", {"task_id": task.id, "tool": "ach", "error": type(exc).__name__}
             )
@@ -711,6 +733,13 @@ class Investigator:
 
     def _finish(self, claims: list[T2Claim], evidence: dict[str, Evidence]) -> list[T2Claim]:
         """Grades, confidence and estimative terms: all computed by code after the verifier."""
+        if self.deps.flow == "judgment":
+            # What a source says stays a report; what is deduced from it is only a hypothesis.
+            claims = [
+                c.model_copy(update={"epistemic_status": "hypothesis"})
+                if c.epistemic_status not in ("reported_claim", "hypothesis") else c
+                for c in claims
+            ]  # fmt: skip
         if not claims:
             return []
         known = self.deps.reliability({e.source_id for e in evidence.values() if e.source_id})
@@ -751,6 +780,9 @@ class Investigator:
                 answer = "Affirmations vérifiées : " + " ".join(verified[:6])
             else:
                 answer = "Aucune affirmation vérifiée ne permet de répondre."
+        judgment = self.deps.flow == "judgment"
+        if judgment:
+            answer = f"{HUMAN_JUDGMENT}\n\n{answer}"
         gaps = [*state.get("gaps", [])]
         if report and report.missing_information:
             gaps.insert(0, html.unescape(report.missing_information))
@@ -789,4 +821,7 @@ class Investigator:
             tokens_by_agent=dict(self.budget.by_agent),
             rejected_envelopes=self.rejected,
             refused_tools=self.refused,
+            flow=self.deps.flow,
+            human_judgment=judgment,
+            failures=self.failures,
         )

@@ -261,7 +261,7 @@ def supervisor(
         console.print("superviseur retiré")
         return
     task.install(Path(sys.executable), Path.cwd())
-    console.print("superviseur installé : à l'ouverture de session, puis toutes les 5 minutes")
+    console.print("superviseur installé : à l'ouverture de session, puis toutes les 2 minutes")
 
 
 # --- backups ------------------------------------------------------------------------------------

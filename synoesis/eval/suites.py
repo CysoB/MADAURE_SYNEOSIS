@@ -98,12 +98,14 @@ def measure_routing(items: list[RoutingItem]) -> SuiteResult:
             "countries": set(found.filters.countries) == set(item.countries),
             "window": window == item.window_days,
         }
+        if item.flow:
+            checks[item.id]["flow"] = found.flow == item.flow
         if not all(checks[item.id].values()):
             errors.append(
                 {
                     "id": item.id,
-                    "expected": [item.tier, item.countries, item.window_days],
-                    "got": [found.tier.value, found.filters.countries, window],
+                    "expected": [item.tier, item.countries, item.window_days, item.flow],
+                    "got": [found.tier.value, found.filters.countries, window, found.flow],
                 }
             )
     metrics: dict[str, Any] = {
@@ -114,6 +116,8 @@ def measure_routing(items: list[RoutingItem]) -> SuiteResult:
         f"{field}_accuracy": by_language(items, lambda i, f=field: float(checks[i.id][f]))  # type: ignore[misc]
         for field in ("tier", "countries", "window")
     }
+    flows = [c["flow"] for c in checks.values() if "flow" in c]
+    metrics["flow_accuracy"] = rate(sum(flows), len(flows)) if flows else None
     whole = {key: float(all(found.values())) for key, found in checks.items()}
     return SuiteResult({**metrics, "errors": errors, **labels(items, whole)}, len(items), "router")
 

@@ -137,3 +137,10 @@ class QAResponse(BaseModel):
     filters: dict[str, Any] = Field(default_factory=dict)
     usage: Usage = Field(default_factory=Usage)
     trace_id: str | None = None
+    flow: str | None = Field(default=None, description="Way the question was answered")
+    degraded: str | None = Field(default=None, description="Why the answer is not written")
+    data_as_of: datetime | None = Field(default=None, description="Latest date of its evidence")
+    computed_at: datetime | None = None
+    latency_ms: int | None = None
+    # Set when the answer was read from the cache: it was computed at `computed_at`.
+    cache: Literal["exact", "semantic"] | None = None

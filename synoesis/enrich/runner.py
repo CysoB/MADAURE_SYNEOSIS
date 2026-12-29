@@ -51,7 +51,7 @@ def build_enrich_services(
     provider = provider or build_provider(settings, sql_recorder())
     embedder = embedder_from_settings(settings)
     contact = settings.user_agent + (
-        f" (contact: {settings.contact_email})" if settings.contact_email else ""
+        f" (contact: {settings.contact})" if settings.contact else ""
     )
     wikidata = WikidataClient(contact, settings.wikidata_min_interval_s)
     model_label = "fake" if settings.llm_provider == "fake" else settings.llm_model_light
@@ -258,7 +258,7 @@ def _aliases(settings: Settings) -> None:
     from synoesis.enrich.names import sync_wikidata_aliases
     from synoesis.enrich.sparql import SparqlClient
 
-    contact = f" (contact: {settings.contact_email})" if settings.contact_email else ""
+    contact = f" (contact: {settings.contact})" if settings.contact else ""
     try:
         with session_scope() as session:
             sync_wikidata_aliases(session, SparqlClient(settings.user_agent + contact))
@@ -268,7 +268,7 @@ def _aliases(settings: Settings) -> None:
 
 def tidy_entities(settings: Settings) -> str:
     """Names in the other languages, then the entities that are one."""
-    if settings.wikidata_enabled:
+    if settings.wikidata_enabled and settings.contact:
         _aliases(settings)
     stats = EnrichStats()
     _merge(stats)
@@ -282,7 +282,10 @@ def tidy_entities(settings: Settings) -> str:
 def link_entities(settings: Settings, services: EnrichServices) -> dict[str, int]:
     from synoesis.enrich.link_queue import link_pending
 
-    return link_pending(settings, services.linker) if settings.wikidata_enabled else {}
+    # Wikidata refuses the programs that give no contact: asking all the same would insist.
+    if not settings.wikidata_enabled or not settings.contact:
+        return {}
+    return link_pending(settings, services.linker)
 
 
 def _merge(stats: EnrichStats) -> None:

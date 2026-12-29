@@ -14,6 +14,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
+from synoesis.agents.flows import FIXED
 from synoesis.agents.router import route
 from synoesis.agents.schemas import Tier
 from synoesis.agents.t2 import service
@@ -92,9 +93,12 @@ def create_investigation(request: InvestigationRequest) -> InvestigationCreated:
             409,
             f"routed to {decision.tier.value} ({decision.reason}): use /ask, or force=true",
         )
+    if decision.flow not in FIXED:  # a forced question has an open plan
+        decision.flow = "investigation"
     investigation_id = service.start(request.question, decision)
     return InvestigationCreated(
-        id=investigation_id, route={"tier": decision.tier.value, "reason": decision.reason}
+        id=investigation_id,
+        route={"tier": decision.tier.value, "reason": decision.reason, "flow": decision.flow},
     )
 
 

@@ -45,6 +45,9 @@ LABELS = {
     "correct": "Correcte",
     "wrong_category": "Mauvaise catégorie",
     "not_an_event": "Pas un événement",
+    "right": "Juste",
+    "minor": "Erreur mineure",
+    "wrong": "Faux",
 }
 
 
@@ -111,6 +114,14 @@ QUEUES = {
             question="Cette phrase décrit-elle un événement, avec la bonne catégorie ?",
             options=["correct", "wrong_category", "not_an_event"],
             shown=[("text", "Phrase"), ("category", "Catégorie"), ("subject", "Sujet")],
+        ),
+        Queue(
+            name="translations",
+            title="Traduction",
+            field="verdict",
+            question="La traduction dit-elle la même chose que le titre ?",
+            options=["right", "minor", "wrong"],
+            shown=[("source", "Original"), ("translation", "Traduction")],
         ),
     )
 }

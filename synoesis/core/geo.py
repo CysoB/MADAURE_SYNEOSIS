@@ -449,6 +449,21 @@ def question_countries(text: str, limit: int = 5) -> list[str]:
     return sorted(counts, key=lambda k: -counts[k])[:limit]
 
 
+def without_countries(text: str) -> str:
+    """The folded text without its countries and nationalities. Cities stay: « à Marioupol » asks
+    about a place, not about the country."""
+    folded = _fold(text)
+    exact, _, _, places = _question_words()
+    for pattern in (exact, _stems()):
+        folded = pattern.sub(lambda m: m[0] if m[0] in places else " ", folded)
+    for pattern in _patterns():
+        folded = pattern.sub(lambda m: m[0] if m[0] in CITIES else " ", folded)
+    for word in re.findall(r"[^\W\d_]+", folded):  # the declined forms of the other scripts
+        if countries_in(word) and word not in CITIES and word not in places:
+            folded = folded.replace(word, " ")
+    return folded
+
+
 def _masked(text: str, spans: list[tuple[int, int, str]]) -> str:
     for start, end, _ in spans:
         text = text[:start] + " " * (end - start) + text[end:]

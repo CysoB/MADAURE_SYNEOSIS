@@ -120,12 +120,14 @@ export default function Page() {
               {item.uncertainty !== null && <Badge title="Doute du modèle sur cet élément">doute {item.uncertainty.toFixed(2)}</Badge>}
               <span className="ml-auto font-mono text-[10px] text-faint">{item.id}</span>
             </div>
+            <div className={cn("space-y-4", name === "translations" && "grid gap-4 space-y-0 md:grid-cols-2")}>
             {item.fields.map((f) => (
               <div key={f.label}>
                 <p className="text-[10px] tracking-wide text-faint uppercase">{f.label}</p>
-                <p className="text-base leading-relaxed" lang={item.language} dir={RTL.has(item.language) ? "auto" : undefined}>{f.text}</p>
+                <p className="text-base leading-relaxed" lang={f.label === "Traduction" ? "fr" : item.language} dir={RTL.has(item.language) ? "auto" : undefined}>{f.text}</p>
               </div>
             ))}
+            </div>
             <p className="border-t border-line pt-3 text-sm">{queue?.question}</p>
             <div className="flex flex-wrap gap-2">
               {item.options.map((o) => (
@@ -136,7 +138,7 @@ export default function Page() {
               ))}
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted">
-              <span><Kbd>Entrée</Kbd> garder la proposition (encadrée)</span>
+              {item.proposal && <span><Kbd>Entrée</Kbd> garder la proposition (encadrée)</span>}
               <Button tone="ghost" onClick={skip}><Kbd>Espace</Kbd> passer</Button>
               <Button tone="ghost" disabled={busy} onClick={() => back.mutate()}><Kbd>Retour</Kbd> annuler la dernière réponse</Button>
             </div>

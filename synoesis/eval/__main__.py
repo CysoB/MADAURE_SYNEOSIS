@@ -144,5 +144,18 @@ def seed(
     console.print(build(get_settings(), suite))
 
 
+@app.command("translations")
+@heavy_command("bench")
+def translations_command(
+    draw: bool = typer.Option(False, help="Draw 20 headlines per language for the queue"),
+) -> None:
+    """Limits of « à vérifier » from the answers of the queue « Traduction »."""
+    from synoesis.eval import translations
+
+    if draw:
+        console.print(translations.draw(get_settings()))
+    console.print(translations.recalibrate())
+
+
 if __name__ == "__main__":
     app()

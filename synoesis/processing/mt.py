@@ -8,6 +8,7 @@ and version, and checked by code (`check`) before any step may use it.
 from __future__ import annotations
 
 import gc
+import json
 import os
 import re
 from collections import OrderedDict
@@ -51,9 +52,21 @@ CONFIDENCE = {
     ("es", "opus-mt-es-en"): (-0.51, 0.80), ("it", "opus-mt-it-en"): (-0.54, 0.79),
     ("pl", "opus-mt-pl-en"): (-0.73, 0.71), ("en", "opus-mt-en-fr"): (-0.57, 0.77),
 }  # fmt: skip
+# The same two limits once a person has judged enough headlines of a language (queue
+# « Traduction »): {"ko": [-0.6, 0.7]}. Written by `python -m synoesis.eval translations`.
+JUDGED = Path(__file__).with_name("mt_thresholds.json")
 UNSURE = "traduction peu sûre"
 _CJK_END = re.compile(r"(?<=[。！？!?])\s*|(?<=[.!?؟…])\s+|\n+")
 MAX_CHARS = 400
+
+
+def limits(source: str | None, model: str) -> tuple[float, float]:
+    """Least score and least similarity under which a translation is « à vérifier »."""
+    if JUDGED.exists():
+        judged = json.loads(JUDGED.read_text(encoding="utf-8"))
+        if found := judged.get(base(source)):
+            return float(found[0]), float(found[1])
+    return CONFIDENCE.get((base(source), model), (float("-inf"), 0.0))
 
 
 def base(language: str | None) -> str:
