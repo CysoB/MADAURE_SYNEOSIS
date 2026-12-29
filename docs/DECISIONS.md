@@ -497,3 +497,35 @@ Format : **contexte** / **choix** / **conséquence**.
 ## D104 — Le worker survit à une file qui ne répond pas
 - Contexte : le 28/12/2026 à 16 h 00 UTC, après 17 heures d'essai, un seul délai dépassé vers Redis a arrêté le worker. Base, API et modèles ont continué.
 - Choix : la boucle principale note l'incident, attend 5 secondes et redemande. L'essai d'endurance n'est pas relancé ; `make soak HOURS=24` le permet.
+
+## D105 — Traduction : matrices non précompilées
+- Contexte : le programme de traduction réservait 3,9 Go pour 710 Mo utiles. Moins de fils ou de plus petits lots n'y changeaient rien : la bibliothèque de calcul réservait 12 à 22 Mo par matrice compactée.
+- Choix : `CT2_PACKED_GEMM=0` avant le chargement. Pic réservé mesuré : 3 716 Mo puis 1 215 Mo, pour un temps plus court (56 s puis 46 s sur 40 phrases).
+
+## D106 — Une adresse d'exemple n'est pas un contact
+- Contexte : `CONTACT_EMAIL` contient encore la valeur du modèle (« change-me »). Elle partait vers Wikidata et les sites, comme si c'était une vraie adresse.
+- Choix : cette valeur compte comme absente. Wikidata n'est plus interrogé tant qu'une vraie adresse n'est pas écrite ; les entités restent locales.
+
+## D107 — Pays supposé d'après un média national
+- Choix : un fait de politique intérieure rapporté par un média national, sans lieu dans le texte, prend le pays du média. L'écran l'écrit (« pays supposé : celui du média ») et ce pays ne sert pas à rapprocher deux événements.
+
+## D108 — Superviseur : deux minutes, et patience quand la machine sature
+- Choix : la tâche planifiée passe toutes les deux minutes, car cinq laissaient 280 secondes d'arrêt. Un programme absent est relancé tout de suite. Un programme lent attend quatre fois plus longtemps quand la mémoire ou le processeur sont saturés : le 29/12/2026 à 00 h 36 UTC, trois relances d'affilée ont rechargé les modèles et aggravé la saturation.
+
+## D109 — Façons de répondre
+- Choix : une question d'état (« que se passe-t-il au Mali ») se répond sans modèle, avec les faits enregistrés et leurs sources. Attribution, intention prêtée, accusation : hypothèses rivales et mention « jugement humain requis ». Quatre enquêtes à étapes fixes : profil de pays, chronologie, fiche d'acteur, comparaison. Quota bas : passages cités, sans synthèse.
+
+## D110 — Cache des réponses
+- Choix : une réponse gardée ne sert que si la façon de répondre, les pays, les acteurs, les dates absolues, la langue, les filtres et les versions sont identiques, puis si les garde-fous sont d'accord, puis si les deux textes sont proches à 0,93 au moins. Mesure : les paires équivalentes qui passent les garde-fous sont à 0,967 ou plus, les paires pièges à 0,888 au plus. Le modèle de reclassement de D51 reste coupé (D68) : les garde-fous le remplacent sans mémoire de plus.
+- Seule la recherche avec synthèse est gardée. Une réponse sans modèle est relue à chaque fois ; une enquête reste ouverte dans son écran.
+
+## D111 — Suivi des changements sans Kafka ni Debezium
+- Choix : table `outbox` puis flux Redis `synoesis:changes`. Seuls les passages modifiés sont recalculés. Une page absente deux fois (404) ou déclarée supprimée (410) est retirée des réponses, jamais effacée. Une affirmation dont la phrase disparaît devient « retirée par la source ».
+
+## D112 — Rythme des agences
+- Contexte : le délai médian entre publication et collecte était de 55 minutes pour un objectif de 30 : la plupart des agences étaient relevées toutes les deux heures.
+- Choix : agences toutes les 30 minutes, médias d'au moins 20 articles par jour toutes les heures, dans le quota de leur fiche. Un flux inchangé répond 304 et ne coûte rien. `FRESHNESS_SCHEDULE=false` rend les fiches telles quelles.
+
+## D113 — Contrôle avant commit
+- Choix : `make gate` compare cinq suites rapides à `eval/gate.json`. Le crochet Git ne se déclenche que si le commit touche les prompts, les modèles, le routage, la recherche ou le cache.
+

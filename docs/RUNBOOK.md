@@ -19,11 +19,18 @@ Une commande déjà faite peut être relancée : ce qui tourne n'est pas relanc�
 
 ## Après une coupure de courant ou un redémarrage de la machine
 
-Docker relance seul les conteneurs de données ; les programmes, non. Faire `make up`. Les files reprennent où elles en étaient : une tâche n'est close qu'une fois finie. Vérifier ensuite `make status`, puis la date de la dernière sauvegarde.
+Docker relance seul les conteneurs de données. Le superviseur relance les programmes à l’ouverture de session, si sa tâche est installée ; sinon, faire `make up`. Les files reprennent où elles en étaient : une tâche n'est close qu'une fois finie. Vérifier ensuite `make status`, puis la date de la dernière sauvegarde.
+
+## Superviseur
+
+- Installer : `python -m synoesis.ops supervisor install`. Windows le lance à l’ouverture de session, puis toutes les deux minutes. Retirer : `supervisor remove`.
+- Il relance un programme absent ou muet, seulement si Docker et la base répondent. Il ne touche jamais à Docker ni à un autre projet.
+- `make down` lui dit de ne rien relancer. Chaque relance est écrite dans `var/restarts.jsonl` et dans Santé, panneau Disponibilité.
+- Plusieurs relances « ne bat plus » à la suite : la machine manque de mémoire. Fermer un autre projet plutôt que relancer encore.
 
 ## Docker ou la base ne répond plus
 
-1. `docker info` : pas de réponse, le moteur est tombé. Le relancer depuis Docker Desktop. Cela arrête aussi les conteneurs des autres projets : le décider, ne pas l'automatiser.
+1. `docker version` : pas de réponse après une minute (une machine saturée est lente), le moteur est tombé. Le relancer depuis Docker Desktop. Cela arrête aussi les conteneurs des autres projets : le décider, ne pas l'automatiser.
 2. Moteur vivant, base muette : `docker compose ps`, puis `docker compose logs --tail 50 postgres` et `docker compose restart postgres`.
 3. Les programmes attendent et se reconnectent. Si l'un d'eux reste en erreur dans `make status`, l'arrêter et le relancer seul.
 4. Cause la plus fréquente sur 16 Go : mémoire pleine. Fermer un autre projet avant de relancer.
@@ -88,6 +95,17 @@ Des tâches restées « running » après une coupure sont remises en attente pa
 ## Une source en échec
 
 Écran **Sources**, ou `python -m synoesis.ingest.cli health`. Trois échecs de suite : état `degraded`, essai toutes les 24 h. Une erreur 403 ou une interdiction de `robots.txt` est un refus : remplacer la source, ne pas la contourner.
+
+## Changements et cache
+
+- Santé, panneau Fraîcheur : articles modifiés, retirés, délais par étape. Un retard crée une alerte.
+- Vider le cache des réponses : changer une version suffit (modèle, prompt). Une seule réponse : bouton « Recalculer ».
+- Le flux n’avance plus : `docker exec synoesis-redis-1 redis-cli xinfo groups synoesis:changes`. La colonne `pending` doit redescendre ; un message échoué est repris, puis abandonné et noté dans le journal du worker.
+- Désactiver la relecture des articles : `RECHECK_PER_RUN=0`, puis relancer le worker.
+
+## Contrôle avant commit
+
+`make hooks` une fois, puis rien : le contrôle part seul quand un commit touche les prompts, les modèles, le routage ou le cache. Il demande la base et le service des modèles. Après une baisse voulue et expliquée : `python scripts/gate.py --update`, dans le même commit.
 
 ## Disque
 

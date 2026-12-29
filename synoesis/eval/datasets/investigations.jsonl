@@ -3,3 +3,9 @@
 {"id": "investigations-003", "question": "Investigate recent political violence reported in Mali", "language": "en", "countries": ["ML"], "label_source": "seed_auto", "validated": false}
 {"id": "investigations-004", "question": "Why is there tension around Algeria's domestic politics?", "language": "en", "countries": ["DZ"], "label_source": "seed_auto", "validated": false}
 {"id": "investigations-005", "question": "قارن الأحداث الأخيرة في الجزائر والنيجر", "language": "ar", "countries": ["DZ", "NE"], "label_source": "seed_auto", "validated": false}
+{"id": "investigations-006", "question": "Chronologie des événements au Soudan ces deux dernières semaines", "language": "fr", "countries": ["SD"], "label_source": "assistant", "validated": false}
+{"id": "investigations-007", "question": "Profil pays de la Libye : sécurité, politique et diplomatie", "language": "fr", "countries": ["LY"], "label_source": "assistant", "validated": false}
+{"id": "investigations-008", "question": "Compare the recent protests in Kenya and Nigeria", "language": "en", "countries": ["KE", "NG"], "label_source": "assistant", "validated": false}
+{"id": "investigations-009", "question": "What are the consequences of the fighting in Lebanon for civilians?", "language": "en", "countries": ["LB"], "label_source": "assistant", "validated": false}
+{"id": "investigations-010", "question": "Pourquoi les relations entre la France et l'Algérie se tendent-elles ?", "language": "fr", "countries": ["FR", "DZ"], "label_source": "assistant", "validated": false}
+{"id": "investigations-011", "question": "¿Cuáles son las causas de la crisis reciente en Venezuela?", "language": "es", "countries": ["VE"], "label_source": "assistant", "validated": false}

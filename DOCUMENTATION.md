@@ -96,6 +96,19 @@ Puis il choisit un palier. Quand les règles hésitent entre une question simple
 | `T0` | « Combien », « liste », regroupement par source, pays, langue ou jour | SQL paramétré dans `t0_queries.py` |
 | `T1` | Question factuelle ou de synthèse restante | Agent de recherche |
 
+Le routeur choisit aussi une façon de répondre (`flows.py`) :
+
+| Façon | Question | Réponse |
+| --- | --- | --- |
+| `sql` | Chiffre ou liste | Sans modèle, requête paramétrée |
+| `state` | « Que se passe-t-il au Mali ? » | Sans modèle : événements et assertions enregistrés, phrase fixe, sources citées |
+| `research` | Synthèse demandée | Recherche, un appel au modèle, vérification |
+| `country_profile`, `timeline`, `actor`, `compare` | Profil, chronologie, fiche d’acteur, deux pays | Enquête dont les étapes sont fixées par le code |
+| `investigation` | Question ouverte | Enquête dont le modèle propose le plan |
+| `judgment` | Attribution, intention prêtée, accusation | Hypothèses rivales et preuves, « jugement humain requis », jamais d’affirmation |
+
+Quand le quota manque, une recherche rend les passages cités sans synthèse, et une enquête attend avec une heure estimée. Coût, durée et fidélité de chaque façon sont dans l’écran Santé et dans l’Administration.
+
 `POST /ask` sur un palier T2 renvoie une abstention qui indique qu’une investigation est nécessaire. L’investigation elle-même est lancée par `POST /investigations`, exécutée en arrière-plan, et rejouée par un flux SSE. Avant de partir, elle estime ses appels ; si le quota manque, elle attend dans la file avec une heure de départ estimée, puis reprend à l’étape suivante. Le routeur ne lance donc pas le superviseur tout seul.
 
 `apply_context` complète les filtres que la question laisse vides : pays, dates et entité venant de l’interface. Si la mémoire de session a posé un `focus`, les pays de la question et ceux du focus sont réunis, et le sujet est ajouté à la requête de recherche.
@@ -126,13 +139,14 @@ Le budget T1 est de 8 000 tokens, 2 appels et 45 secondes. En flux, les deltas J
 
 ### 5. Cache — `synoesis/agents/answer_cache.py`
 
-Le cache vit dans Redis et ne stocke pas les abstentions.
+Le cache vit dans Redis. Il ne garde que les réponses de recherche avec synthèse, après le vérificateur. Une abstention, une réponse dégradée par le quota ou une réponse qui cite un contenu privé (lettre reçue, document déposé) n’y entre jamais.
 
-- **Chaud** : la question normalisée et le contexte produisent la même clé, la version du prompt est la même, et, pour une question sur une situation évolutive, l’horodatage du corpus (dernier `Event.updated_at`) n’a pas changé. Une similarité d’embeddings au-dessus du seuil chaud, avec des paramètres compatibles (pays, dates, montants), est aussi un succès chaud.
-- **Froid** : la similarité est dans la bande froide. La réponse n’est réutilisée que si les métadonnées sont compatibles **et** qu’un reranker local confirme. Sans reranker, le candidat froid est refusé et compté dans `cold_rejected_no_rerank`.
-- Une question corrective (« réponse incorrecte », régénération) contourne le cache.
-- La durée de vie est de 6 heures pour une question fraîche, 7 jours sinon.
-- L’interface peut invalider une entrée via `POST /ask/cache/reject`.
+- **Clé** : façon de répondre, pays, acteurs, dates absolues, langue, filtres, versions de l’index, des modèles, du prompt et du code. « Hier » devient une date : la même phrase, demain, est une autre question.
+- **Identique** : même clé, mêmes mots.
+- **Équivalente** : même clé, autres mots. Les garde-fous comparent nombres, négations, noms, sens (hausse ou baisse), sujet et type de demande ; puis les deux textes doivent être proches à 0,93 au moins. La suite `cache` contrôle ce seuil avec des paires pièges : Mali et Niger, hier et la semaine dernière, français et arabe.
+- **Durée** : 30 minutes pour la journée en cours, 2 heures pour la semaine, 7 jours pour une période close.
+- **Retrait** : une réponse part dès qu’un de ses documents, événements, acteurs ou sources change (section 21).
+- **Affichage** : « depuis le cache · calculé le … » et le bouton « Recalculer ».
 
 ### 6. Investigation T2 — `synoesis/agents/t2/`
 
@@ -185,7 +199,7 @@ L’indicateur « prévision active » affiche cette part ponctuelle, la même q
 
 ### 10. Ce que l’interface montre
 
-Le panneau **Conversation** (`QuestionPanel`) envoie `session_id` à `POST /ask/stream`. Il affiche le palier, l’intention, le badge « suite de la conversation » et, si le corpus a bougé, « corpus actualisé, recherche reprise ». Les assertions, les événements et les citations viennent du JSON validé, pas du texte streamé seul. **Nouvelle conversation** appelle `POST /ask/session/reset` et change l’identifiant local.
+Le panneau **Conversation** (`QuestionPanel`) envoie `session_id` à `POST /ask/stream`. Il affiche le palier, l’intention, la façon de répondre, « données à jour au … », la date de calcul d’une réponse venue du cache, le badge « suite de la conversation » et, si le corpus a bougé, « corpus actualisé, recherche reprise ». Les assertions, les événements et les citations viennent du JSON validé, pas du texte streamé seul. **Nouvelle conversation** appelle `POST /ask/session/reset` et change l’identifiant local.
 
 ### 11. Affirmations sans modèle de langage — `synoesis/enrich/extractive.py`
 
@@ -213,7 +227,9 @@ Chaque source porte une note de fiabilité (A à F) et chaque information une no
 
 ### 16. Banc d’évaluation — `synoesis/eval/`
 
-`python -m synoesis.eval run --suite all --tag v0.7` mesure le vrai pipeline ; `compare` met deux versions côte à côte et signale une régression. Suites : routage, recherche, NLI, catégories, abstention, investigations, injections, couverture, contradictions, extraction, fusion d’entités, prévisions, signaux, exports, hypothèses concurrentes. Chaque score est donné à part pour la mise au point et le test, et pour les étiquettes validées ou non. L’empreinte du jeu de test est figée.
+`python -m synoesis.eval run --suite all --tag v0.8` mesure le vrai pipeline ; `compare` met deux versions côte à côte et signale une régression. Suites : routage, recherche, NLI, catégories, abstention, investigations, injections, couverture, contradictions, extraction, fusion d’entités, prévisions, signaux, exports, hypothèses concurrentes. Chaque score est donné à part pour la mise au point et le test, et pour les étiquettes validées ou non. L’empreinte du jeu de test est figée. La suite `cache` compte les réponses servies à tort. `make gate` relance cinq suites rapides et refuse un commit qui les fait baisser (`make hooks` l’installe).
+
+Les textes envoyés aux modèles sont des fichiers, dans `synoesis/prompts/`. Chaque trace porte le nom et l’empreinte du texte utilisé.
 
 ### 17. Serveur MCP — `synoesis/mcp_server.py`
 
@@ -225,13 +241,21 @@ Un service (127.0.0.1:28010) charge une seule copie des modèles pour l’API, l
 
 ### 19. Exploitation — `synoesis/ops.py`, `system.py`, `envcheck.py`
 
-`make up`, `down` et `status` gèrent toute la plateforme sans toucher aux autres projets de la machine. Le worker écrit un relevé toutes les cinq minutes (`var/journal.jsonl`) : services, collectes, files, quotas, mémoire, disque, durée d’une recherche. Un problème crée une alerte. Une sauvegarde part chaque jour ; `ops restore-test` la restaure à côté et compte ses lignes. `ops env-check` teste chaque variable et n’affiche que « présente », « absente » ou « invalide ». Procédures : `docs/RUNBOOK.md`.
+`make up`, `down` et `status` gèrent toute la plateforme sans toucher aux autres projets de la machine. Le worker écrit un relevé toutes les cinq minutes (`var/journal.jsonl`) : services, collectes, files, quotas, mémoire, disque, durée d’une recherche. Un problème crée une alerte. Une sauvegarde part chaque jour ; `ops restore-test` la restaure à côté et compte ses lignes. `ops env-check` teste chaque variable et n’affiche que « présente », « absente » ou « invalide ». Chaque programme donne un signe de vie toutes les 30 secondes ; `synoesis/supervisor.py`, lancé toutes les deux minutes par Windows, relance celui qui manque et l’inscrit dans Santé. Procédures : `docs/RUNBOOK.md`.
 
 ### 20. Sécurité de la collecte et de l’API — `core/netguard.py`, `api/limits.py`
 
 Une adresse saisie ou découverte ne peut pas viser le réseau privé, même après une redirection. L’API ne répond qu’à cette machine, limite les demandes et leur taille. Un texte collecté est contrôlé avant et après traduction ; un passage suspect est marqué et n’atteint pas le modèle. Les traces ne partent que vers un vrai Langfuse, sinon elles restent en fichier local.
 
 ---
+
+### 21. Suivi des changements — `core/changes.py`, `processing/revision.py`, `ingest/core/recheck.py`
+
+Une modification est écrite dans la table `outbox`, dans la même transaction que la donnée, puis passe par un flux Redis. Types : document modifié ou retiré, statut d’une assertion ou d’une source, entités fusionnées ou séparées, traduction remplacée, version de modèle.
+
+Le consommateur réindexe les seuls passages modifiés, retire les réponses gardées qui s’appuyaient dessus et corrige le dernier brief. L’ancienne version d’un article est gardée avec sa différence. Une assertion dont la phrase a disparu devient « retirée par la source » : elle ne compte plus, elle n’est pas effacée.
+
+Un article récent est relu chez sa source environ 6 heures puis 24 heures après sa collecte, par une demande conditionnelle et dans le respect de `robots.txt`. Santé compare, par famille de sources, le délai mesuré à chaque étape à l’objectif écrit dans la configuration.
 
 ## L’application
 
