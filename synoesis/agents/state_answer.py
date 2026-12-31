@@ -94,7 +94,7 @@ def answer_state(
         grouped.append(
             EventEvidence(
                 event_id=str(event.id), title=event.title, category=event.category,
-                confirmation_level=event.confirmation_level,  # type: ignore[arg-type]
+                confirmation_level=event.confirmation_level,
                 independent_origins=event.independent_origins or 1,
                 contradiction_count=event.contradiction_count or 0,
                 chunk_ids=[c.chunk_id for c in cited],

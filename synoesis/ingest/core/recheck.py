@@ -144,7 +144,7 @@ def check_one(ctx: IngestContext, services: IngestServices, key: Any) -> str:
             title=change["title"], summary=change["summary"] or None, text=document.text,
             published_at=document.published_at, raw_ref=document.raw_ref,
             sha256=document.raw_sha256, connector_version=document.connector_version,
-            language=document.language, content_policy=document.content_policy,  # type: ignore[arg-type]
+            language=document.language, content_policy=document.content_policy,
             robots_allowed=True,
         )  # fmt: skip
         session.flush()

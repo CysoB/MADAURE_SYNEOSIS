@@ -22,7 +22,7 @@ from typing import Any
 import httpx
 from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import Point
-from sqlalchemy import Select, and_, case, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, Select, and_, case, delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from synoesis.analysis.admiralty import grade_claims
@@ -810,7 +810,7 @@ def by_freshness(session: Session) -> tuple[Any, ...]:
     followed = {c for w in watchlists(session) for c in w.countries or []}
     moment = func.coalesce(Document.published_at, Document.collected_at)
     active = select(Source.id).where(Source.status == "active")
-    wanted = Document.source_id.in_(active)
+    wanted: ColumnElement[bool] = Document.source_id.in_(active)
     if followed:
         wanted = or_(wanted, Document.countries.overlap(sorted(followed)))
     fresh = moment >= datetime.now(UTC) - FRESH

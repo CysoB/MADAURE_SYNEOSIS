@@ -20,7 +20,8 @@ from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
 from synoesis.core.models import Chunk, Document, Entity, EntityMerge, Mention
 from synoesis.enrich.entity_merge import ACTORS, AUTO, MERGED, merge
-from synoesis.enrich.linking import EntityLinker, LinkResult, context_window
+from synoesis.enrich.linking import EntityLinker, LinkResult
+from synoesis.enrich.text import context_window
 
 log = logging.getLogger(__name__)
 TRIED = "link_tried"

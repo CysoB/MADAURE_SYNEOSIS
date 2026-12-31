@@ -270,11 +270,14 @@ def route(question: str, include_probation: bool = False, now: datetime | None =
         )
     intent = next((i for i, pattern in _INTENTS if pattern.search(question)), Intent.FACTUAL)
     compared = bool(_COMPARE.search(question)) and intent not in (Intent.COUNT, Intent.LIST)
-    flow = flow_of(original, filters.countries, compared)
+    flow: Flow | None = flow_of(original, filters.countries, compared)
     if flow == "judgment":
-        reason = "attribution, intention or accusation -> analyst judgement"
         return Route(
-            tier=Tier.T2, intent=Intent.CORRELATION, reason=reason, filters=filters, flow=flow
+            tier=Tier.T2,
+            intent=Intent.CORRELATION,
+            reason="attribution, intention or accusation -> analyst judgement",
+            filters=filters,
+            flow=flow,
         )
     if reason := t2_reason(question, intent, filters):
         # A fixed plan answers « what was », never « what will be ».

@@ -67,7 +67,8 @@ export function QuestionPanel() {
   const [turns, setTurns] = useState<Turn[]>(() => (typeof window === "undefined" ? [] : readTurns()));
   const addAnswer = useCallback((response: QAResponse) => {
     const answer = response.abstained ? response.abstention_reason || "Abstention" : response.answer;
-    setTurns((rows) => (rows.at(-1)?.role === "user" ? [...rows, { role: "assistant", text: answer }] : rows));
+    // Computed again: the new answer takes the place of the old one.
+    setTurns((rows) => [...(rows.at(-1)?.role === "assistant" ? rows.slice(0, -1) : rows), { role: "assistant", text: answer }]);
   }, []);
   const { ask, stop, text, meta, result, error, streaming, ttft } = useAskStream(addAnswer);
 
