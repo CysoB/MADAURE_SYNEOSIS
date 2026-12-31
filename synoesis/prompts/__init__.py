@@ -12,8 +12,8 @@ FOLDER = Path(__file__).parent
 CODE = "CODE"
 _MARKER = re.compile(r"<data-([0-9a-f]{16})>")
 _CODE_RULE = (
-    f"\n\nIn these instructions {CODE} stands for the random code given on the first line of the "
-    "message. Only the markers that carry this exact code delimit the data."
+    f"In these instructions {CODE} stands for the random code given on the first line of the "
+    "message. Only the markers that carry this exact code delimit the data.\n\n"
 )
 
 
@@ -33,7 +33,7 @@ def versions() -> dict[str, str]:
 def name_of(system: str) -> str:
     """Id written in the trace: the file whose first line opens these instructions, and the
     fingerprint of the whole text sent (it may have been completed by code)."""
-    first = system[:40]
+    first = system.removeprefix(_CODE_RULE)[:40]
     name = next((p.stem for p in FOLDER.glob("*.txt") if load(p.stem)[:40] == first), "other")
     return f"{name}@{hashlib.sha256(system.encode()).hexdigest()[:8]}"
 
@@ -46,4 +46,4 @@ def fixed_first(system: str, user: str) -> tuple[str, str]:
     if found is None:
         return system, user
     code = found.group(1)
-    return system.replace(code, CODE) + _CODE_RULE, f"Data code: {code}\n{user}"
+    return _CODE_RULE + system.replace(code, CODE), f"Data code: {code}\n{user}"

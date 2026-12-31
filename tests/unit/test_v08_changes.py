@@ -155,3 +155,19 @@ def test_every_prompt_is_a_file_with_a_version_and_the_trace_names_it() -> None:
     system = prompts.load("research")
     assert prompts.name_of(system).startswith("research@")
     assert prompts.name_of("unknown text").startswith("other@")
+
+
+def test_keys_left_out_by_the_model_are_empty_and_the_answer_is_not_guessed() -> None:
+    from synoesis.agents.structured import parse_answer
+
+    answer, trace = parse_answer('{"answer": "x", "claims": []}')
+    assert answer is not None and answer.missing_information is None
+    assert trace["repair"] == ["missing_information:absent", "sources:absent"]
+    assert parse_answer('{"claims": []}')[0] is None
+
+
+def test_the_instructions_are_the_same_text_at_each_call() -> None:
+    a, b = (prompts.load("research").format(nonce=n) for n in ("ab" * 8, "cd" * 8))
+    first, second = prompts.fixed_first(a, "question"), prompts.fixed_first(b, "question")
+    assert first[0] == second[0] and first[1] != second[1]
+    assert first[0].endswith("sources.")  # the format asked for stays the last thing read

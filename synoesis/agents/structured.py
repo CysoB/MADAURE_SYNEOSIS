@@ -90,6 +90,13 @@ def repair_payload(data: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
         if changed:
             fixed["sources"] = ids
             repairs.append("sources:objects")
+    if isinstance(fixed.get("answer"), str) and isinstance(fixed.get("claims"), list):
+        # Left out by the model (31 December 2026): the code rebuilds the sources from the
+        # claims, and « nothing said to be missing » is null. The answer itself is never guessed.
+        for key, nothing in (("missing_information", None), ("sources", [])):
+            if key not in fixed:
+                fixed[key] = nothing
+                repairs.append(f"{key}:absent")
     extra = [key for key in fixed if key not in TOP_KEYS]
     for key in extra:
         fixed.pop(key, None)
