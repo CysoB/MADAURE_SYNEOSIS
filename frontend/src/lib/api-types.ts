@@ -61,6 +61,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/health/freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Data Freshness
+         * @description Delays by family of sources and by step, against their target, and what changed.
+         */
+        get: operations["data_freshness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/health/routes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Answer Routes
+         * @description Cost and quality of each way of answering, and what the cache saved.
+         */
+        get: operations["answer_routes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/journal": {
         parameters: {
             query?: never;
@@ -804,7 +844,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reject Cached */
+        /**
+         * Reject Cached
+         * @description « Recalculer »: the kept answer is dropped, the question is then asked again.
+         */
         post: operations["reject_cached"];
         delete?: never;
         options?: never;
@@ -2338,6 +2381,11 @@ export interface components {
              */
             include_probation: boolean;
             context?: components["schemas"]["AskContext"] | null;
+            /**
+             * Regenerate
+             * @default false
+             */
+            regenerate: boolean;
             /** Session Id */
             session_id?: string | null;
             /**
@@ -3291,7 +3339,7 @@ export interface components {
             /** Country Code */
             country_code: string | null;
             /** Precision */
-            precision: ("point" | "maritime" | "city" | "admin1" | "country") | null;
+            precision: ("point" | "maritime" | "city" | "admin1" | "country" | "media") | null;
             /** Lat */
             lat: number | null;
             /** Lon */
@@ -3401,7 +3449,7 @@ export interface components {
             /** Country Code */
             country_code: string | null;
             /** Precision */
-            precision: ("point" | "maritime" | "city" | "admin1" | "country") | null;
+            precision: ("point" | "maritime" | "city" | "admin1" | "country" | "media") | null;
             /** Lat */
             lat: number | null;
             /** Lon */
@@ -4728,6 +4776,32 @@ export interface components {
             usage?: components["schemas"]["Usage"];
             /** Trace Id */
             trace_id?: string | null;
+            /**
+             * Flow
+             * @description Way the question was answered
+             */
+            flow?: string | null;
+            /**
+             * Degraded
+             * @description Why the answer is not written
+             */
+            degraded?: string | null;
+            /**
+             * Data As Of
+             * @description Latest date of its evidence
+             */
+            data_as_of?: string | null;
+            /** Computed At */
+            computed_at?: string | null;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /**
+             * Prompt Version
+             * @description File and fingerprint
+             */
+            prompt_version?: string | null;
+            /** Cache */
+            cache?: ("exact" | "semantic") | null;
         };
         /** QuestionOut */
         QuestionOut: {
@@ -5692,6 +5766,72 @@ export interface operations {
         parameters: {
             query?: {
                 hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    data_freshness: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_routes: {
+        parameters: {
+            query?: {
+                days?: number;
             };
             header?: never;
             path?: never;

@@ -18,7 +18,15 @@ from synoesis.agents.router import route
 from synoesis.core import changes
 from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
-from synoesis.core.models import Chunk, Claim, Document, DocumentVersion, Outbox, Source
+from synoesis.core.models import (
+    Chunk,
+    Claim,
+    Document,
+    DocumentVersion,
+    EpistemicStatus,
+    Outbox,
+    Source,
+)
 from synoesis.ingest.core.models import RawItem
 from synoesis.processing.dedup import DedupIndex
 from synoesis.processing.embeddings import HashingEmbedder
@@ -54,12 +62,12 @@ def item(text: str) -> RawItem:
     return RawItem(
         source_id="v08-src", channel="rss", url=URL, title="Attaque près de Tillabéri", text=text,
         published_at=datetime.now(UTC), raw_ref="bronze/v08", sha256="0" * 64, language="fr",
-        content_policy="full",
+        content_policy="allowed",
     )  # fmt: skip
 
 
 def test_a_rewritten_article_updates_passages_claims_and_cache(client: Any) -> None:
-    settings = source(id="v08-src", fulltext="full")
+    settings = source(id="v08-src", fulltext="allowed")
     processor = Processor(HashingEmbedder(), RegexDetector(), DedupIndex())
     with session_scope() as session:
         session.add(
@@ -76,7 +84,8 @@ def test_a_rewritten_article_updates_passages_claims_and_cache(client: Any) -> N
             session.add(
                 Claim(
                     id=uuid.uuid4(), document_id=key, chunk_id=home.id, text=quote, quote=quote,
-                    category="security", extraction_method="test",
+                    category="security", extractor="test",
+                    epistemic_status=EpistemicStatus.reported_claim,
                 )
             )  # fmt: skip
 

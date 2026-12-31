@@ -100,6 +100,102 @@
         }
       }
     },
+    "/health/freshness": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Data Freshness",
+        "description": "Delays by family of sources and by step, against their target, and what changed.",
+        "operationId": "data_freshness",
+        "parameters": [
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 720,
+              "minimum": 1,
+              "default": 24,
+              "title": "Hours"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Data Freshness"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/routes": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Answer Routes",
+        "description": "Cost and quality of each way of answering, and what the cache saved.",
+        "operationId": "answer_routes",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Answer Routes"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health/journal": {
       "get": {
         "tags": [
@@ -3311,6 +3407,7 @@
           "stream"
         ],
         "summary": "Reject Cached",
+        "description": "« Recalculer »: the kept answer is dropped, the question is then asked again.",
         "operationId": "reject_cached",
         "requestBody": {
           "content": {
@@ -7958,6 +8055,11 @@
               }
             ]
           },
+          "regenerate": {
+            "type": "boolean",
+            "title": "Regenerate",
+            "default": false
+          },
           "session_id": {
             "anyOf": [
               {
@@ -10979,7 +11081,8 @@
                   "maritime",
                   "city",
                   "admin1",
-                  "country"
+                  "country",
+                  "media"
                 ]
               },
               {
@@ -11379,7 +11482,8 @@
                   "maritime",
                   "city",
                   "admin1",
-                  "country"
+                  "country",
+                  "media"
                 ]
               },
               {
@@ -15097,6 +15201,93 @@
               }
             ],
             "title": "Trace Id"
+          },
+          "flow": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flow",
+            "description": "Way the question was answered"
+          },
+          "degraded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Degraded",
+            "description": "Why the answer is not written"
+          },
+          "data_as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data As Of",
+            "description": "Latest date of its evidence"
+          },
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version",
+            "description": "File and fingerprint"
+          },
+          "cache": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "exact",
+                  "semantic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cache"
           }
         },
         "type": "object",
