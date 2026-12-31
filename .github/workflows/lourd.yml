@@ -1,0 +1,69 @@
+# Heavy checks, started by hand only (Actions > lourd > Run workflow). Never on push or at night.
+# Playwright and the benches are not here: they read the local database and the local models.
+name: lourd
+
+on:
+  workflow_dispatch:
+    inputs:
+      integration:
+        description: "Tests d'intégration (Postgres, MinIO, Redis, Weaviate)"
+        type: boolean
+        default: true
+      build:
+        description: "Construction du front"
+        type: boolean
+        default: true
+
+concurrency:
+  group: lourd-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    if: ${{ inputs.integration }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --frozen
+      - name: Local secrets drawn for this run
+        run: uv run --frozen python -m synoesis.ops gen-secrets --replace-examples
+      - run: docker compose up -d --wait postgres minio redis weaviate
+      - name: Integration tests, fake language model
+        run: uv run --frozen pytest -m integration -q
+      - if: always()
+        run: docker compose down --volumes
+
+  build:
+    if: ${{ inputs.build }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      - run: pnpm build

@@ -1,0 +1,77 @@
+# Checks of every push: lint, types, unit tests. No Docker, no model, no network, no secret.
+name: rapide
+
+on:
+  push:
+    # Only what these jobs read: a change of documentation alone starts nothing.
+    paths:
+      - "synoesis/**"
+      - "tests/**"
+      - "scripts/**"
+      - "alembic.ini"
+      - "migrations/**"
+      - "frontend/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "lint-baseline.json"
+      - "eval/**"
+      - ".github/workflows/rapide.yml"
+      - "!**/*.md"
+  workflow_dispatch:
+
+# A new push on the same branch cancels the run it makes obsolete.
+concurrency:
+  group: rapide-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      LLM_PROVIDER: fake
+      EMBEDDING_BACKEND: hashing
+      PROMPT_GUARD_ENABLED: "false"
+      HF_HUB_OFFLINE: "1" # a test that wants a real model fails instead of downloading it
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --frozen
+      - name: Ruff and mypy against the reference
+        run: uv run --frozen python scripts/lint_baseline.py
+      - name: Unit tests
+        run: uv run --frozen pytest -q
+
+  front:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
