@@ -13,7 +13,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -87,6 +87,18 @@ def _older(folder: Path, since: float) -> bool:
     return False
 
 
+def _take_away(sign: Path) -> None:
+    """Windows refuses while another program reads the file: that reader is done in an instant,
+    and a sign left behind is ignored once its program has ended."""
+    for _ in range(20):
+        try:
+            sign.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            time.sleep(0.05)
+    log.warning("waiting sign not removed: %s", sign.name)
+
+
 def _acquire(
     lock: FileLock, name: str, folder: Path, wait: float, urgent: bool,
     min_available_mb: int, on_wait: Callable[[str], None] | None,
@@ -120,12 +132,13 @@ def _acquire(
             # Without the memory to start, asking the others to leave would only slow them down.
             if urgent or reason != LOW_MEMORY:
                 sign.parent.mkdir(exist_ok=True)
-                sign.write_text(repr(since), encoding="utf-8")
+                with suppress(PermissionError):  # being read: written again in half a second
+                    sign.write_text(repr(since), encoding="utf-8")
             else:
-                sign.unlink(missing_ok=True)
+                _take_away(sign)
             time.sleep(0.5)
     finally:
-        sign.unlink(missing_ok=True)
+        _take_away(sign)
 
 
 @contextmanager

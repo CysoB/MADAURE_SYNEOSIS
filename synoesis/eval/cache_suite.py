@@ -67,7 +67,7 @@ def run_cache(settings: Settings) -> SuiteResult:
         "same_served_test": rate(sum(served[i.id] for i in test), len(test)),
         "traps": len(traps),
         "limit": SAME,
-        "latency_p50_ms": round(percentile(times, 50) or 0.0, 1),
+        "latency_p50_ms": round(percentile(times, 0.5) or 0.0, 1),
         "errors": rows,
         **labels(items, {i.id: float(served[i.id] == (i.expected == "same")) for i in items}),
     }

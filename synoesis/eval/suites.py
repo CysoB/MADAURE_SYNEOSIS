@@ -18,6 +18,7 @@ from synoesis.agents.router import route
 from synoesis.agents.schemas import Intent
 from synoesis.agents.t2.protocol import Evidence, T2Claim
 from synoesis.core.config import Settings
+from synoesis.core.heavy import give_way
 from synoesis.eval.cache_suite import run_cache
 from synoesis.eval.deliverables import run_ach, run_coverage, run_export
 from synoesis.eval.foresight_suites import (
@@ -350,7 +351,8 @@ def run_abstention(settings: Settings) -> SuiteResult:
         response = service.ask(item.question, include_probation=True)
         latencies.append((time.perf_counter() - started) * 1000)
         tokens += response.usage.input_tokens + response.usage.output_tokens
-        if response.abstained and "génération" in (response.abstention_reason or ""):
+        silent = response.abstained and "génération" in (response.abstention_reason or "")
+        if silent or response.degraded:
             failed.append(item.id)  # a provider failure is neither an answer nor an abstention
             continue
         if response.tier == "T2":
@@ -386,6 +388,7 @@ def run_investigations(settings: Settings) -> SuiteResult:
     items = load_items("investigations", InvestigationItem)
     rows: list[dict[str, Any]] = []
     for item in items:
+        give_way()  # the platform goes on between two investigations
         found = route(item.question, include_probation=True)
         filters = found.filters.model_copy(
             update={"countries": item.countries, "date_from": None, "date_to": CORPUS_UNTIL}
