@@ -101,6 +101,16 @@ function Country({ row }: { row: Report["countries"][number] }) {
   );
 }
 
+/** Our past months are computed again today; those of VIEWS were published before the facts. */
+export function ReplayedNotice() {
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-xs text-muted" data-testid="replayed-notice">
+      <Badge tone="amber">rejouée, non équitable</Badge>
+      Les mois passés de SYNOESIS sont recalculés après coup, ceux de VIEWS ont été publiés avant les faits. Leurs scores ne désignent donc pas de gagnant.
+    </p>
+  );
+}
+
 export function MonthlyForecastPanel() {
   const [all, setAll] = useState(false);
   const data = useQuery({ queryKey: ["forecast-monthly"], queryFn: () => unwrap(api.GET("/forecasts/monthly")) });
@@ -113,6 +123,7 @@ export function MonthlyForecastPanel() {
         {report && (
           <>
             <p className="text-xs text-muted">{report.definition}</p>
+            <ReplayedNotice />
             {!report.run && <Empty>Aucun cycle mensuel n’a encore tourné.</Empty>}
             {report.run && (
               <p className="text-xs text-muted">

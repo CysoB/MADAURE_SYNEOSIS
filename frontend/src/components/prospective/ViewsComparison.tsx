@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { ReplayedNotice } from "@/components/prospective/MonthlyForecast";
 import { Empty, ExternalLink, Panel } from "@/components/ui/primitives";
 import { type Schemas, api, unwrap } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
@@ -30,6 +31,7 @@ export function ViewsComparison() {
           Les deux systèmes ne répondent pas à la même question : leurs probabilités ne se soustraient pas. L&apos;écart mesuré porte sur le score de Brier de chacun
           (0 : parfait), une fois les faits connus.
         </p>
+        <ReplayedNotice />
         {data.isError && <Empty>Comparaison indisponible : l&apos;API ne répond pas.</Empty>}
         {data.data?.length === 0 && <Empty>Aucun pays suivi.</Empty>}
         {(data.data ?? []).map((row) => (

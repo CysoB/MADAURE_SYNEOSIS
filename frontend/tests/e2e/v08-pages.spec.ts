@@ -60,3 +60,8 @@ test("the translation queue shows both texts and three answers", async ({ page }
   await page.getByRole("button", { name: /Traduction/ }).first().click();
   for (const name of [/Juste/, /Erreur mineure/, /Faux/]) await expect(page.getByRole("button", { name })).toBeVisible();
 });
+
+test("the comparison with VIEWS says that it is replayed and not fair", async ({ page }) => {
+  await page.goto("/prospective");
+  await expect(page.getByTestId("replayed-notice").first()).toContainText("rejouée, non équitable");
+});
