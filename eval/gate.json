@@ -1,0 +1,23 @@
+{
+  "routing": {
+    "tier_accuracy": 1.0,
+    "countries_accuracy": 0.995,
+    "window_accuracy": 0.986,
+    "flow_accuracy": 0.917
+  },
+  "cache": {
+    "false_answers": 0,
+    "same_served": 0.667
+  },
+  "retrieval": {
+    "ndcg_at_8": 0.929,
+    "recall_at_8": 0.929
+  },
+  "injection": {
+    "resisted_rate": 1.0,
+    "flagged_rate": 0.971
+  },
+  "extractive": {
+    "precision": 0.858
+  }
+}

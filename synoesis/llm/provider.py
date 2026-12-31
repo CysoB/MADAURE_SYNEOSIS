@@ -127,6 +127,9 @@ def _cached_of(message: Any) -> int:
     return int((usage.get("input_token_details") or {}).get("cache_read") or 0)
 
 
+BULK = ("translate", "claims", "classify", "label")  # long lists, checked by code afterwards
+
+
 class LangChainProvider:
     """Structured output through LangChain chat models (json_schema response format).
     429s are retried by the vendor SDK, which honours `Retry-After`; what still fails is
@@ -234,13 +237,20 @@ class LangChainProvider:
         assert last is not None
         raise last
 
+    def _chat(self, model: str, budget: Budget, purpose: str) -> BaseChatModel:
+        chat = self.factory(model, budget.remaining_seconds)
+        # On a batch, gpt-oss spends its whole answer thinking and writes nothing (HTTP 400).
+        if "gpt-oss" in model and purpose in BULK and hasattr(chat, "reasoning_effort"):
+            chat.reasoning_effort = "low"
+        return chat
+
     def _generate[T: BaseModel](
         self, model: str, system: str, user: str, schema: type[T], budget: Budget, purpose: str
     ) -> LLMResult[T]:
         system, user = fixed_first(system, user)
         if self.pacer:
             self.pacer.wait(model, _expected_tokens(system, user))
-        chat = self.factory(model, budget.remaining_seconds).with_structured_output(
+        chat = self._chat(model, budget, purpose).with_structured_output(
             schema, method="json_schema", include_raw=True
         )
         started = time.monotonic()

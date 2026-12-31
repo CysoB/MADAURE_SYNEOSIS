@@ -123,10 +123,12 @@ def measure_routing(items: list[RoutingItem]) -> SuiteResult:
     return SuiteResult({**metrics, "errors": errors, **labels(items, whole)}, len(items), "router")
 
 
-def run_retrieval(settings: Settings, reranker: Any | None = None) -> SuiteResult:
+def run_retrieval(
+    settings: Settings, reranker: Any | None = None, items: list[RetrievalItem] | None = None
+) -> SuiteResult:
     from synoesis.api.deps import get_qa_service
 
-    items = load_items("retrieval", RetrievalItem)
+    items = items or load_items("retrieval", RetrievalItem)
     retriever = get_qa_service().agent.retriever
     active = reranker or retriever.reranker
     previous, retriever.reranker = retriever.reranker, active

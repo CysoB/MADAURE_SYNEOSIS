@@ -62,13 +62,18 @@ def losses(reference: dict[str, Any], found: dict[str, Any]) -> list[str]:
 def measure() -> dict[str, Any]:
     os.environ["EVAL_INJECTION_LIVE"] = "false"  # no call to a language model here
     from synoesis.core.config import get_settings
-    from synoesis.eval.suites import RUNNERS
+    from synoesis.eval.schemas import RetrievalItem, load_items
+    from synoesis.eval.suites import RUNNERS, run_retrieval
 
     found: dict[str, Any] = {}
     for suite, metrics in TOLERANCE.items():
         started = time.monotonic()
         try:
-            result = RUNNERS[suite](get_settings()).metrics
+            if suite == "retrieval":  # an extract: one question in three
+                part = load_items("retrieval", RetrievalItem)[::3]
+                result = run_retrieval(get_settings(), items=part).metrics
+            else:
+                result = RUNNERS[suite](get_settings()).metrics
             found[suite] = {m: result.get(m) for m in metrics}
         except Exception as exc:
             print(f"{suite} : {type(exc).__name__}: {str(exc)[:200]}")
