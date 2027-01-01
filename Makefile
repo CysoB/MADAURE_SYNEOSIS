@@ -3,6 +3,8 @@
 COMPOSE := docker compose
 OPS     := uv run python -m synoesis.ops
 UV      := uv run
+# The scripts of scripts/ import the package from the repository root.
+export PYTHONPATH := .
 FRONT   := pnpm --dir frontend
 
 .PHONY: up down status up-data up-obs up-graph up-app down-app restore-test env-check migrate seed ingest-once health enrich geonames doctor \
