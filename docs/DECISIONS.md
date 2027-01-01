@@ -529,3 +529,14 @@ Format : **contexte** / **choix** / **conséquence**.
 ## D113 — Contrôle avant commit
 - Choix : `make gate` compare cinq suites rapides à `eval/gate.json`. Le crochet Git ne se déclenche que si le commit touche les prompts, les modèles, le routage, la recherche ou le cache.
 
+## D114 — Lots de fond : raisonnement court, et clés absentes réparées
+- Contexte : le 28/12/2026, gpt-oss-20b a répondu 400 à 64 appels sur 75 : il épuisait sa réponse à raisonner.
+- Choix : effort « low » pour traduire, extraire, classer et étiqueter. Ces listes sont contrôlées ensuite par le code. Une clé facultative oubliée par le modèle vaut « vide », jamais une valeur devinée.
+
+## D115 — Débit : laissé au prochain chantier
+- Mesure : du 31/12 à 21 h 08 au 01/01 à 03 h 08 UTC, 2 874 articles arrivés, 499 analysés. L'analyse lit environ 1 400 articles par heure quand elle tourne, mais elle a surtout attendu de la mémoire (965 attentes notées pour la collecte, 40 pour l'analyse).
+- Choix de l'utilisateur, le 01/01/2027 : collecte et analyse arrêtées, objectif de débit sorti de la v0.8. Le prochain chantier rendra le débit, les priorités et la liste des sources réglables dans l'application, selon la capacité de chaque poste. Aucune source n'a été ralentie ici.
+
+## D116 — Une réponse ne montre que ce qui a été vérifié
+- Contexte : la revue de code a trouvé trois écarts aux invariants 2, 5 et 11.
+- Choix : dès qu'une affirmation est retirée, le texte du modèle est remplacé par la liste des affirmations gardées. Si le vérificateur ne répond pas, seuls les passages cités s'affichent, avec le motif, et rien n'entre en cache. Une preuve qui change pendant la rédaction laisse une marque d'une heure : la réponse est écartée au moment d'être gardée.

@@ -63,6 +63,7 @@ class Asked:
 
     def __init__(self, question: str, probation: bool, context: AskContext | None) -> None:
         self.question = question.strip()
+        self.since = time.time()  # the evidence is read after this moment
         self.found: dict[str, Any] | None = None
         if context and (context.focus or context.entity_name):
             return  # borrowed from a conversation: it belongs to that conversation
@@ -93,7 +94,9 @@ class Asked:
         if self.found is None:
             return
         try:
-            answer_cache().store(self.question, self.found, response, _channels(response))
+            answer_cache().store(
+                self.question, self.found, response, _channels(response), self.since
+            )
         except Exception as exc:
             log.warning("answer not kept: %s", type(exc).__name__)
 

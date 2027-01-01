@@ -320,6 +320,12 @@ class Verifier:
         return Verification(kept, removed, checks)
 
 
+def from_claims(claims: list[AnswerClaim]) -> str:
+    """The text of an answer that lost a claim. The sentences of the model are not kept: one of
+    them carries what was removed, and nothing says which."""
+    return "\n".join(f"- {claim.text}" for claim in claims)
+
+
 def verify_t1(response: QAResponse, texts: dict[str, str], verifier: Verifier) -> QAResponse:
     """Light mode on T1 answers: NLI against the cited chunks, unsupported claims removed."""
     if not response.claims:
@@ -374,4 +380,6 @@ def verify_t1(response: QAResponse, texts: dict[str, str], verifier: Verifier) -
             "abstained": True,
             "abstention_reason": "le vérificateur a écarté toutes les affirmations",
         }
+    elif len(removed) > len(response.removed_claims):
+        update["answer"] = from_claims(kept)
     return response.model_copy(update=update)

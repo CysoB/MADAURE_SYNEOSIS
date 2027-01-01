@@ -35,6 +35,7 @@ from synoesis.agents.state_answer import answer_state
 from synoesis.agents.structured import parse_answer
 from synoesis.agents.t0_queries import answer_t0
 from synoesis.agents.t1_research import ResearchAgent
+from synoesis.agents.verification import from_claims
 from synoesis.core.metrics import ASK_LATENCY, ASK_TOTAL, CITATIONS_REMOVED
 from synoesis.core.telemetry import (
     SYN_BUDGET_LEFT,
@@ -60,6 +61,7 @@ JUDGMENT_REDIRECT = (
 FIXED_REDIRECT = (
     "« {name} » suit un déroulé fixe dans le panneau Investigation (POST /investigations)."
 )
+CHECK_FAILED = "le vérificateur ne répond pas"
 QUOTA_LOW = "quota des modèles insuffisant"
 PASSAGES = (
     "Pas de synthèse : {reason}. Voici les passages les plus proches de la question, dans les mots "
@@ -188,6 +190,26 @@ def _passages(base: dict[str, Any], state: T1State, reason: str) -> QAResponse:
     )  # fmt: skip
 
 
+def _unchecked(response: QAResponse) -> QAResponse:
+    """The verifier failed: what the model wrote is not shown, the passages it cited are."""
+    quoted = [c for c in response.sources if c.excerpt][:5]
+    claims = [
+        AnswerClaim(
+            text=_sentence(c.excerpt), epistemic_status="reported_claim", citations=[c],
+            verdict="supported", note="passage cité tel quel",
+        )
+        for c in quoted
+    ]  # fmt: skip
+    lines = [f"- « {c.text} » ({c.citations[0].source_id})" for c in claims]
+    update: dict[str, Any] = {
+        "answer": "\n".join([PASSAGES.format(reason=CHECK_FAILED), *lines]),
+        "claims": claims, "missing_information": None, "degraded": CHECK_FAILED,
+    }  # fmt: skip
+    if not claims:
+        update |= {"abstained": True, "abstention_reason": CHECK_FAILED}
+    return response.model_copy(update=update)
+
+
 def _t1_response(question: str, r: Route, state: T1State) -> QAResponse:
     base: dict[str, Any] = {
         "question": question,
@@ -227,7 +249,7 @@ def _t1_response(question: str, r: Route, state: T1State) -> QAResponse:
         )
     return QAResponse(
         **base,
-        answer=llm.answer,
+        answer=from_claims(verified.claims) if verified.removed else llm.answer,
         claims=verified.claims,
         sources=verified.sources,
         events=group_by_event(verified.sources, state.get("index") or {}),
@@ -362,7 +384,7 @@ class QAService:
             return self.claim_check(response)
         except Exception:  # verification must never break an answer
             log.exception("T1 light verification failed")
-            return response
+            return _unchecked(response)
 
     def _t1_stream(
         self, question: str, query: str, r: Route, span: Any

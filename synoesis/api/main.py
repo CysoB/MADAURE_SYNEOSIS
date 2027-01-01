@@ -86,7 +86,7 @@ def _operation_id(route: APIRoute) -> str:
 
 app = FastAPI(
     title="MADAURE SYNOESIS",
-    version="0.7.0",
+    version="0.8.0",
     lifespan=lifespan,
     generate_unique_id_function=_operation_id,
 )

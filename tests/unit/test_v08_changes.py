@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import time
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -171,3 +173,40 @@ def test_the_instructions_are_the_same_text_at_each_call() -> None:
     first, second = prompts.fixed_first(a, "question"), prompts.fixed_first(b, "question")
     assert first[0] == second[0] and first[1] != second[1]
     assert first[0].endswith("sources.")  # the format asked for stays the last thing read
+
+
+@pytest.mark.parametrize("kind", [changes.DOCUMENT_UPDATED, changes.MODEL_VERSION])
+def test_a_proof_changed_while_the_answer_is_written_keeps_it_out(
+    cache: AnswerCache, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    monkeypatch.setattr("synoesis.projections.changes.correct_brief", lambda i: 0)
+    monkeypatch.setattr("synoesis.projections.changes.session_scope", MagicMock())
+    read_at = time.time()
+    ChangeHandler(cache)(kind, "d1", {})  # nothing is kept yet: nothing to drop
+    assert not cache.store(Q, found(Q), ANSWER, ["rss"], read_at)
+    assert cache.lookup(Q, found(Q)) is None
+    assert cache.store(Q, found(Q), ANSWER, ["rss"], time.time() + 1)  # read after the change
+
+
+def test_an_answer_the_verifier_could_not_read_is_neither_shown_nor_kept() -> None:
+    from synoesis.agents.graph import QAService
+    from synoesis.agents.schemas import AnswerClaim, Citation, QAResponse, Tier
+
+    def down(response: QAResponse) -> QAResponse:
+        raise ConnectionError
+
+    cite = Citation(
+        chunk_id="c", document_id="d", title="t", url="https://x", source_id="s",
+        reliability="B", excerpt="The ministers met in Algiers on Monday.",
+    )  # fmt: skip
+    written = AnswerClaim(text="A deal is done", epistemic_status="inference", citations=[cite])
+    service = QAService.__new__(QAService)
+    service.claim_check = down
+    response = QAResponse(
+        question="q", tier=Tier.T1, flow="research", answer="A deal is done", claims=[written],
+        sources=[cite],
+    )  # fmt: skip
+    shown = service._checked(response)
+    assert "A deal is done" not in shown.model_dump_json()
+    assert cite.excerpt in shown.answer and shown.degraded
+    assert not cacheable(shown.model_dump(mode="json"), ["rss"])

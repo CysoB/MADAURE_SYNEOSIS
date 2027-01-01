@@ -322,6 +322,7 @@ def test_t1_light_verification_removes_unsupported_and_never_promotes() -> None:
     assert [r.text for r in checked.removed_claims] == ["Rome cancelled the summit"]
     assert checked.faithfulness == 0.5
     assert not checked.abstained
+    assert checked.answer == "- Sonatrach signed a gas deal"  # the removed one left the text too
 
     alone = response.model_copy(update={"claims": response.claims[1:]})
     refused = verify_t1(alone, texts, Verifier(WordNli(), None))

@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -23,10 +24,11 @@ from synoesis.core.geo import without_countries
 from synoesis.processing.language import detect_language
 
 log = logging.getLogger(__name__)
-CODE_VERSION = "a1"  # raise it when the same question must be answered anew
+CODE_VERSION = "a2"  # raise it when the same question must be answered anew
 PREFIX = "synoesis:answers:"
 # Least cosine between two questions whose guards agree. Set on the `cache` suite (D110).
 SAME = 0.93
+CHANGED_S = 3600  # longer than any answer takes to be written
 CACHED_FLOWS = ("research",)  # numbers and states are read again: they cost no token
 PRIVATE_CHANNELS = ("imap", "newsletter", "manual", "upload")
 
@@ -234,8 +236,10 @@ class AnswerCache:
 
     def store(
         self, question: str, found: dict[str, Any], response: dict[str, Any],
-        channels: Sequence[str] = (),
+        channels: Sequence[str] = (), since: float | None = None,
     ) -> bool:  # fmt: skip
+        """`since`: when its evidence was read. A proof that changed while the answer was being
+        written had nothing to drop yet: the answer is checked once kept, then dropped."""
         if not cacheable(response, channels):
             self._bump("not_kept")
             return False
@@ -254,8 +258,18 @@ class AnswerCache:
             pipe.sadd(PREFIX + "needs:" + need, key)
             pipe.expire(PREFIX + "needs:" + need, int(timedelta(days=8).total_seconds()))
         pipe.execute()
+        if since is not None and self._changed_since(needed, since):
+            self._drop([key])
+            return False
         self._bump("stored")
         return True
+
+    def _changed_since(self, needed: Sequence[str], since: float) -> bool:
+        marks = (self.redis.get(PREFIX + "changed:" + need) for need in ["all", *needed])
+        return any(mark is not None and float(mark) >= since for mark in marks)
+
+    def _mark(self, what: str) -> None:
+        self.redis.set(PREFIX + "changed:" + what, repr(time.time()), ex=CHANGED_S)
 
     def _drop(self, keys: Sequence[str]) -> int:
         gone = sum(self.redis.delete(PREFIX + "row:" + key) for key in keys)
@@ -265,6 +279,7 @@ class AnswerCache:
 
     def invalidate(self, kind: str, identifier: str) -> int:
         """One of its proofs changed: the answer is written again at the next question."""
+        self._mark(f"{kind}:{identifier}")  # before the reading: see `store`
         index = f"{PREFIX}needs:{kind}:{identifier}"
         keys = self.redis.smembers(index)
         if not keys:
@@ -276,6 +291,7 @@ class AnswerCache:
         self._drop([_hash([found, normalize(question)])])
 
     def clear(self) -> int:
+        self._mark("all")
         start = PREFIX + "row:"
         return self._drop([k.removeprefix(start) for k in self.redis.scan_iter(start + "*", 500)])
 

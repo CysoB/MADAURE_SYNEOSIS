@@ -12,6 +12,8 @@ Règle commune : ces commandes n'agissent que sur les conteneurs `synoesis-*` et
 
 Une commande déjà faite peut être relancée : ce qui tourne n'est pas relancé. Un seul programme : `python -m synoesis.ops up --only worker`.
 
+Suspendre la collecte et l'analyse sans couper l'application : `python -m synoesis.ops down --only worker`. Les questions, les enquêtes et les écrans restent ouverts sur les données déjà en base ; les alertes, les sauvegardes automatiques et la relecture des articles s'arrêtent aussi.
+
 ## Arrêter
 
 - `make down` : programmes, puis conteneurs de données. Rien n'est effacé.

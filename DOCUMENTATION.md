@@ -259,7 +259,7 @@ Un article récent est relu chez sa source environ 6 heures puis 24 heures aprè
 
 ## L’application
 
-L’interface est une application Next.js. Elle occupe toute la hauteur de l’écran, fond `#05070D`, filet cyan, typographie Geist. Le fond porte une grille fine. Les panneaux sont des surfaces `#0A0F1B`, les accents cyan, ambre, rouge, vert et violet servent à distinguer un état, pas à décorer. Les libellés de navigation existent en français et en anglais ; le reste des écrans est en français. Le badge de version affiché est `MADAURE · v0.7`.
+L’interface est une application Next.js. Elle occupe toute la hauteur de l’écran, fond `#05070D`, filet cyan, typographie Geist. Le fond porte une grille fine. Les panneaux sont des surfaces `#0A0F1B`, les accents cyan, ambre, rouge, vert et violet servent à distinguer un état, pas à décorer. Les libellés de navigation existent en français et en anglais ; le reste des écrans est en français. Le badge de version affiché est `MADAURE · v0.8`.
 
 Le plancher analytique est le **1er septembre 2026**. Si l’URL n’a pas de date de début, ou une date antérieure, le bandeau la ramène à ce jour. Les documents plus anciens restent en base ; la chronologie de l’interface ne les explore pas comme période courante.
 

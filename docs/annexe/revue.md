@@ -1,10 +1,10 @@
 # Revue de code : liste, sans correction
 
-Lecture du 31/12/2026, sur la branche `v0.8`. Ordre : modules des versions 0.1 à 0.5, puis les plus modifiés. Rien n'est corrigé ici. Les trois points de gravité haute seront corrigés après la mesure de 6 heures, chacun avec son test.
+Lecture du 31/12/2026, sur la branche `v0.8`. Ordre : modules des versions 0.1 à 0.5, puis les plus modifiés. Les trois points de gravité haute ont été corrigés le 01/01/2027, après la mesure de 6 heures, chacun avec son test (D116). Les autres ne sont pas corrigés ; les numéros de ligne sont ceux du 31/12.
 
 « Constaté » : vu dans la base ou en exécution. « Lu » : déduit du code, sans l'avoir provoqué.
 
-## Haute
+## Haute (corrigés)
 
 **1. Une affirmation retirée reste dans le texte de la réponse** · `synoesis/agents/graph.py:228`, `synoesis/agents/verification.py:366` · lu
 - Scénario : le modèle rédige quatre affirmations, le vérificateur en écarte une. La liste passe à trois, mais `answer` garde les quatre phrases. L'écran affiche donc la phrase écartée, avec seulement « 1 assertion retirée » en petit.

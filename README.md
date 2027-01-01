@@ -1,4 +1,4 @@
-# MADAURE SYNOESIS — v0.7
+# MADAURE SYNOESIS — v0.8
 
 Plateforme OSINT multi-agentique et prospective (prototype de portfolio, **sans usage commercial**).
 
@@ -8,6 +8,7 @@ Plateforme OSINT multi-agentique et prospective (prototype de portfolio, **sans 
 
 - **v0.4 à v0.6** : brief du jour, couverture comparée, hypothèses concurrentes, traduction locale, affirmations lues sans modèle de langage, prévisions mensuelles à côté de VIEWS, signaux faibles, serveur MCP.
 - **v0.7** : mise en service. Toute la plateforme tient dans 4 Go, se lance en une commande, se surveille (écran Santé), se sauvegarde et se restaure.
+- **v0.8** : questions d'état répondues sans modèle, cache de réponses daté et retiré dès qu'une preuve change, articles corrigés ou supprimés suivis à leur source, délais et coûts par route dans l'écran Santé, contrôle de qualité avant chaque commit sensible.
 
 Utiliser : [docs/GUIDE.md](docs/GUIDE.md). Exploiter : [docs/RUNBOOK.md](docs/RUNBOOK.md). Comprendre : [DOCUMENTATION.md](DOCUMENTATION.md).
 Architecture de référence : [docs/architecture.md](docs/architecture.md).
@@ -138,7 +139,7 @@ Une source qui échoue 3 fois de suite passe en `degraded` et bascule sur son re
 - `python -m synoesis.eval run --suite all --tag <version> --compare v0.4` : bancs d'essai, avec un code de sortie 1 en cas de régression.
 - Avant une migration : `python -m synoesis.cli backup`.
 
-Un connecteur ou un fournisseur dont la clé manque dans `.env` reste désactivé et le dit dans la page Administration. Les choix de conception sont dans `docs/DECISIONS.md` (D88 à D99 pour la v0.7).
+Un connecteur ou un fournisseur dont la clé manque dans `.env` reste désactivé et le dit dans la page Administration. Les choix de conception sont dans `docs/DECISIONS.md` (D105 à D116 pour la v0.8).
 
 ## Tests
 
