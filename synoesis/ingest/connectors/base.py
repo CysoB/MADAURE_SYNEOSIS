@@ -18,14 +18,10 @@ from synoesis.core.storage import ObjectStore
 from synoesis.ingest.core.models import HealthStatus, QuarantinedItem, RawItem, SourceConfig
 from synoesis.ingest.core.quota import QuotaLimiter, SqlUsageStore, UsageStore
 from synoesis.ingest.core.ratelimit import DomainRateLimiter
-from synoesis.ingest.core.robots import RobotsCache
+from synoesis.ingest.core.robots import RobotsCache, RobotsDisallowed, RobotsUnreachable
 from synoesis.ingest.core.storage import store_raw
 
-
-class RobotsDisallowed(Exception):
-    pass
-
-
+__all__ = ["Connector", "IngestContext", "RobotsDisallowed", "RobotsUnreachable", "build_context"]
 RETRY_STATUSES = (429, 500, 502, 503, 504)
 RETRY_EXCEPTIONS = (httpx.ConnectTimeout, httpx.ReadTimeout, httpx.ConnectError)
 MAX_BACKOFF_S = 120.0
@@ -71,8 +67,8 @@ class IngestContext:
     ) -> httpx.Response:
         """Polite GET: robots, source quota, per-domain interval, exponential backoff on
         network errors, 429 and 5xx (honouring Retry-After). Never retries a refusal (403)."""
-        if check_robots and not self.robots.allowed(url):
-            raise RobotsDisallowed(url)
+        if check_robots:
+            self.robots.check(url)
         attempts = self.settings.http_retries if retries is None else retries
         for attempt in range(attempts + 1):
             if self.quota is not None:

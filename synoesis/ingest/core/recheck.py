@@ -18,7 +18,12 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from synoesis.core.db import session_scope
 from synoesis.core.models import Claim, Document, Source
-from synoesis.ingest.connectors.base import IngestContext, RobotsDisallowed, build_context
+from synoesis.ingest.connectors.base import (
+    IngestContext,
+    RobotsDisallowed,
+    RobotsUnreachable,
+    build_context,
+)
 from synoesis.ingest.core.models import RawItem
 from synoesis.ingest.core.runner import IngestServices, config_from_row
 from synoesis.ingest.extractors.article import extract_article
@@ -109,6 +114,8 @@ def check_one(ctx: IngestContext, services: IngestServices, key: Any) -> str:
             seen["last_modified"] = answer.headers.get("last-modified", "")
     except RobotsDisallowed:
         status = -1
+    except RobotsUnreachable:
+        log.info("recheck put off: robots.txt does not answer")
     except httpx.HTTPError as exc:
         log.info("recheck failed: %s", type(exc).__name__)
     now = datetime.now(UTC)
@@ -117,7 +124,8 @@ def check_one(ctx: IngestContext, services: IngestServices, key: Any) -> str:
         document = session.get(Document, key)
         if document is None:
             return "absent"
-        document.recheck_at = _next(document, now)
+        # No answer at all: asked again in two hours, the article is not let go for it.
+        document.recheck_at = _next(document, now) if status else now + timedelta(hours=2)
         if status in (404, 410):
             seen["missing"] = int(seen.get("missing", 0)) + 1
             document.meta = {**(document.meta or {}), MARK: seen}
@@ -135,7 +143,7 @@ def check_one(ctx: IngestContext, services: IngestServices, key: Any) -> str:
         flag_modified(document, "meta")
         if change is None:
             return {200: "inchangé", 304: "inchangé"}.get(
-                status, "refusé" if status < 500 else "panne"
+                status, "panne" if status == 0 or status >= 500 else "refusé"
             )
         source = session.get(Source, document.source_id)
         assert source is not None

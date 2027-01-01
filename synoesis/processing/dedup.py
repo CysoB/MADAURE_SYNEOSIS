@@ -88,6 +88,7 @@ class DedupIndex:
         # LSH recall is tuned on the lowest threshold; exact Jaccard estimates decide.
         self._lsh = MinHashLSH(threshold=wire_threshold, num_perm=NUM_PERM)
         self._entries: dict[str, tuple[MinHash, uuid.UUID, str | None]] = {}
+        self.added: list[str] = []  # in order: a transaction that fails takes its own back
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -100,6 +101,13 @@ class DedupIndex:
             return
         self._lsh.insert(key, mh)
         self._entries[key] = (mh, cluster_id, agency)
+        self.added.append(key)
+
+    def forget_since(self, count: int) -> None:
+        for key in self.added[count:]:
+            self._lsh.remove(key)
+            self._entries.pop(key, None)
+        del self.added[count:]
 
     def match(self, mh: MinHash, agency: str | None) -> OriginMatch | None:
         best: OriginMatch | None = None

@@ -33,6 +33,7 @@ class Task:
     name: str
     every_s: float
     run: Callable[[], object]
+    ready: Callable[[], bool] = lambda: True  # not ready: still due, asked again in seconds
 
 
 def read_last(path: Path = LAST) -> dict[str, float]:
@@ -44,8 +45,8 @@ def read_last(path: Path = LAST) -> dict[str, float]:
 
 
 class Keeper:
-    def __init__(self, tasks: list[Task], path: Path = LAST) -> None:
-        self.tasks, self.path = tasks, path
+    def __init__(self, tasks: list[Task], path: Path = LAST, workers: int = 4) -> None:
+        self.tasks, self.path, self.workers = tasks, path, workers
         self.last = read_last(path)
         self._busy: set[str] = set()
         self._lock = threading.Lock()
@@ -58,6 +59,7 @@ class Keeper:
                 # A clock put back must not silence a task until it catches up.
                 if t.name not in self._busy
                 and not 0 <= now - self.last.get(t.name, 0.0) < t.every_s
+                and t.ready()
             ]
 
     def run(self, task: Task) -> None:
@@ -74,7 +76,7 @@ class Keeper:
             self.path.write_text(json.dumps(self.last), encoding="utf-8")
 
     def loop(self, stop: threading.Event, every: float = 5.0) -> None:
-        with ThreadPoolExecutor(4, thread_name_prefix="keeper") as pool:
+        with ThreadPoolExecutor(self.workers, thread_name_prefix="task") as pool:
             while not stop.is_set():
                 for task in self.due(time.time()):
                     with self._lock:
@@ -120,7 +122,8 @@ def asked_alert(settings: Settings, sign: Path = heartbeat.RUN / "alert-test") -
 
 def build_tasks(settings: Settings) -> list[Task]:
     from synoesis.alerts.runner import run_cycle, send_digest
-    from synoesis.maintenance import apply_caps
+    from synoesis.flow.settings import current
+    from synoesis.maintenance import apply_caps, drop_raw
     from synoesis.supervisor import supervise
     from synoesis.system import journal
 
@@ -131,6 +134,7 @@ def build_tasks(settings: Settings) -> list[Task]:
         Task("alert-test", 30, lambda: asked_alert(settings)),
         Task("journal", 300, lambda: journal(settings)["memory"]["total_mb"]),
         Task("clean", day, lambda: apply_caps(settings)),
+        Task("raw-pages", day, lambda: drop_raw(settings, current().raw_days)),
     ]
     if settings.backup_interval_s > 0:
         tasks.append(Task("backup", settings.backup_interval_s, lambda: backup(settings)))

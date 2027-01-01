@@ -28,6 +28,9 @@ class MemoryObjectStore:
     def get(self, key: str) -> bytes:
         return self.objects[key]
 
+    def remove(self, key: str) -> None:
+        self.objects.pop(key, None)
+
     def exists(self, key: str) -> bool:
         return key in self.objects
 
@@ -51,6 +54,9 @@ class MinioObjectStore:
         self.client.put_object(
             self.bucket, key, io.BytesIO(data), len(data), content_type=content_type
         )
+
+    def remove(self, key: str) -> None:
+        self.client.remove_object(self.bucket, key)
 
     def get(self, key: str) -> bytes:
         response = self.client.get_object(self.bucket, key)

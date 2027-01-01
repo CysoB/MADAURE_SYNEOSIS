@@ -91,6 +91,8 @@ class Source(Base):
     ownership: Mapped[str | None] = mapped_column(String(24))
     profile: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     status: Mapped[str] = mapped_column(String(16), default="probation", index=True)
+    # What the user asked for this source (see `flow.sources.Control`); outlives the registry.
+    control: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     fetch_state: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -143,6 +145,10 @@ class Document(Base):
     # The page no longer exists at its source: kept for provenance, never cited again.
     retracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     recheck_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 2: followed subject or priority source, 1: ordinary, 0: low. Decides the order of work.
+    priority: Mapped[int] = mapped_column(SmallInteger, default=1, server_default="1")
+    # Why the analysis is put off (« métadonnées seulement »); null: it follows its course.
+    hold: Mapped[str | None] = mapped_column(String(24))
 
     chunks: Mapped[list[Chunk]] = relationship(back_populates="document", order_by="Chunk.ordinal")
 
@@ -1250,3 +1256,43 @@ class Annotation(Base):
     annotator: Mapped[str] = mapped_column(String(128))
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FlowSetting(Base):
+    """Settings of the ingestion and the analysis, one row per change: the last one is in force
+    and the others are its history."""
+
+    __tablename__ = "flow_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actor: Mapped[str] = mapped_column(String(64))
+    values: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    changes: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+
+
+class Calibration(Base):
+    """What this machine was measured to do: documents a minute and memory of each step."""
+
+    __tablename__ = "calibrations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    machine: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    steps: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    seconds: Mapped[float] = mapped_column(Float)
+
+
+class SourceProposal(Base):
+    """A source, or a change of one, offered to the user. Nothing is applied without a click."""
+
+    __tablename__ = "source_proposals"
+
+    id: Mapped[str] = mapped_column(String(160), primary_key=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    kind: Mapped[str] = mapped_column(String(24))  # source, replace
+    title: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text, default="", server_default="")
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    status: Mapped[str] = mapped_column(String(16), default="proposed", server_default="proposed")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

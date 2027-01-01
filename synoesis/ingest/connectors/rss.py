@@ -8,7 +8,7 @@ from typing import Any
 
 import feedparser
 
-from synoesis.ingest.connectors.base import Connector, RobotsDisallowed, require
+from synoesis.ingest.connectors.base import Connector, require
 from synoesis.ingest.core.models import RawItem, SourceConfig
 from synoesis.processing.normalize import html_to_text, parse_datetime
 
@@ -34,7 +34,7 @@ class RSSConnector(Connector):
         url = self.feed_url()
         allowed = self.ctx.robots.allowed(url)
         if not allowed and self.ctx.settings.robots_enforce_feeds:
-            raise RobotsDisallowed(url)
+            self.ctx.robots.check(url)
         self.robots_allowed = allowed
         response = self.ctx.get(url, headers=headers)
         if response.status_code == 304:
@@ -49,7 +49,8 @@ class RSSConnector(Connector):
         parsed = feedparser.parse(response.content)
         if parsed.bozo and not parsed.entries:
             raise ValueError(f"unparseable feed: {parsed.get('bozo_exception')}")
-        for entry in parsed.entries[: self.cfg.max_items]:
+        # The whole feed: the cap of one visit is applied later, to the articles not seen yet.
+        for entry in parsed.entries:
             item = self.entry_to_item(entry, raw_ref, sha)
             if item is None:
                 continue

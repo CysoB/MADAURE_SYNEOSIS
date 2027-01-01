@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import time
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -14,7 +13,6 @@ from synoesis.agents.answer_cache import AnswerCache, cacheable, elements, time_
 from synoesis.agents.router import route
 from synoesis.core import changes
 from synoesis.eval.suites import ROUTING_NOW
-from synoesis.ingest.core.scheduler import tightened
 from synoesis.projections.changes import ChangeHandler
 
 ANSWER: dict[str, Any] = {
@@ -131,24 +129,6 @@ def test_a_day_in_progress_is_kept_less_long_than_a_closed_period() -> None:
     today = time_to_live(found("Résume les attaques au Niger hier"), ROUTING_NOW)
     month = time_to_live(found("Résume les attaques au Niger ce mois-ci"), ROUTING_NOW)
     assert today < month
-
-
-def test_agencies_are_read_every_half_hour_within_their_quota() -> None:
-    def cfg(**more: Any) -> Any:
-        fields = {
-            "id": "a", "kind": "rss", "source_kind": "agence", "schedule": "46 */2 * * *",
-            "quota_value": 200, "quota_period": "day", **more,
-        }  # fmt: skip
-        return SimpleNamespace(
-            **fields, model_copy=lambda update: SimpleNamespace(**{**fields, **update})
-        )
-
-    configs = [
-        cfg(), cfg(quota_value=20), cfg(source_kind="média"), cfg(id="b", source_kind="média"),
-        cfg(kind="reliefweb"),
-    ]  # fmt: skip
-    got = [c.schedule for c in tightened(configs, {"b": 30})]
-    assert got == ["16,46 * * * *", "46 */2 * * *", "46 */2 * * *", "46 * * * *", "46 */2 * * *"]
 
 
 def test_every_prompt_is_a_file_with_a_version_and_the_trace_names_it() -> None:

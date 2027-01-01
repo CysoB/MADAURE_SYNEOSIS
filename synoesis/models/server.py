@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -14,10 +15,21 @@ from synoesis.core import heartbeat
 from synoesis.core.config import get_settings
 from synoesis.models.engine import ModelHouse
 
+log = logging.getLogger(__name__)
 settings = get_settings()
 house = ModelHouse(
     settings.model_threads, settings.model_service_max_mb, settings.model_service_idle_s
 )
+
+
+def follow_settings() -> None:
+    """Models that the budget can hold stay loaded: loading one costs seconds each time."""
+    from synoesis.flow.capacity import budget
+    from synoesis.flow.settings import current
+
+    flow = current()
+    room = min(4000, int(budget(flow).mb * 0.7))
+    house.follow(min(flow.cores, 8), max(settings.model_service_max_mb, room), flow.gpu)
 
 
 @asynccontextmanager
@@ -26,6 +38,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     def sweep() -> None:
         while not stop.wait(20):
+            try:
+                follow_settings()
+            except Exception as exc:
+                log.warning("settings not applied: %s", type(exc).__name__)
             house.sweep()
 
     threading.Thread(target=sweep, daemon=True, name="idle-models").start()
@@ -58,6 +74,13 @@ class Ner(Texts):
 
 @app.get("/state")
 def state() -> dict[str, Any]:
+    return house.state()
+
+
+@app.post("/free")
+def free() -> dict[str, Any]:
+    """Every model given back: the calibration measures each one from there."""
+    house.free()
     return house.state()
 
 

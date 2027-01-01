@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 import httpx
 import pytest
@@ -12,6 +12,16 @@ from synoesis.core.config import Settings
 from synoesis.core.storage import MemoryObjectStore
 from synoesis.ingest.connectors.base import IngestContext, build_context
 from synoesis.ingest.core.models import QuarantinedItem
+
+
+@pytest.fixture(autouse=True)
+def default_flow() -> Iterator[None]:
+    """The settings the user chose on this machine must not change a test."""
+    from synoesis.flow import settings as flow
+
+    flow._kept.update(at=float("inf"), value=flow.FlowSettings(collect=True, analyse=True))
+    yield
+    flow.forget()
 
 
 @pytest.fixture

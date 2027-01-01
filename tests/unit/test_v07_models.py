@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from filelock import Timeout
 
-from synoesis.core import heavy
+from synoesis.core import heavy, resources
 from synoesis.models.engine import SPECS, Loaded, ModelHouse
 
 
@@ -40,7 +40,7 @@ def test_idle_models_are_freed_with_their_tokenizer() -> None:
 
 
 def test_a_task_waits_for_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(heavy, "available_mb", lambda: 900)
+    monkeypatch.setattr(resources, "available_mb", lambda: 900)
     reasons: list[str] = []
     with (
         pytest.raises(Timeout),
@@ -52,13 +52,15 @@ def test_a_task_waits_for_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
 def test_an_investigation_passes_between_two_items(tmp_path: Path) -> None:
     order: list[str] = []
+    ask = resources.Need("enquête", "other", 1500, 1, resources.QUESTION, 0)
+    wide = resources.Need("traduction", "translate", 1500, 1, resources.BACKLOG, 0)
 
     def investigate() -> None:
-        with heavy.heavy_task("enquête", tmp_path, urgent=True):
+        with heavy.heavy_task("enquête", tmp_path, need=ask):
             order.append("enquête")
             assert heavy.running(tmp_path) == "enquête"
 
-    with heavy.heavy_task("traduction", tmp_path):
+    with heavy.heavy_task("traduction", tmp_path, need=wide):
         thread = threading.Thread(target=investigate)
         thread.start()
         time.sleep(1.2)

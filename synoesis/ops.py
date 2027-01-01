@@ -238,6 +238,51 @@ def status() -> None:
         console.print(f"[yellow]- {sentence}[/]")
 
 
+@app.command("flow")
+def flow_command(
+    collect: str = typer.Option("", help="on | off"),
+    analyse: str = typer.Option("", help="on | off"),
+    profile: str = typer.Option("", help="léger | standard | puissant | personnalisé"),
+) -> None:
+    """Pause or resume the collection and the analysis, change profile. Applied within seconds;
+    backups and alerts are not concerned."""
+    from synoesis.core.db import session_scope
+    from synoesis.flow import settings as flow
+    from synoesis.flow.machine import detect
+
+    with session_scope() as session:
+        new = flow.load(session)
+        if profile:
+            if profile not in (*flow.PROFILES, "personnalisé"):
+                raise typer.BadParameter("léger, standard, puissant ou personnalisé")
+            new = flow.with_profile(new, profile, detect())
+        for name, value in (("collect", collect), ("analyse", analyse)):
+            if value not in ("", "on", "off"):
+                raise typer.BadParameter("on ou off")
+            if value:
+                new = new.model_copy(update={name: value == "on"})
+        found = flow.save(session, new, "ops")
+    for key, (old, value) in found.items():
+        console.print(f"{key} : {old} → {value}")
+    console.print(
+        f"collecte {'active' if new.collect else 'en pause'}, "
+        f"analyse {'active' if new.analyse else 'en pause'}, profil {new.profile}"
+    )
+
+
+@app.command("calibrate")
+def calibrate_command() -> None:
+    """Measure what this machine does with each stage (under ten minutes)."""
+    from synoesis.flow.calibrate import calibrate
+
+    found = calibrate(get_settings())
+    table = Table("étape", "articles/min", "mémoire (Mo)", title="Calibration")
+    for name, row in found["steps"].items():
+        table.add_row(name, str(row["per_minute"]), str(row["mb"]))
+    console.print(table)
+    console.print(f"Profil proposé : {found['suggested']}")
+
+
 @app.command("alert-test")
 def alert_test() -> None:
     """Leave a test for the keeper: an alert must appear in the minute, collection or not."""

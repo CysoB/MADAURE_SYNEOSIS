@@ -4,6 +4,7 @@ GDELT pacing (interval + Retry-After)."""
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -61,7 +62,7 @@ def test_three_failures_degrade_the_source_and_switch_to_fallback(
         try:
             fetch_with_fallback(cfg, ctx, dict(row.fetch_state), None, degrade_after=3)
         except httpx.HTTPStatusError as exc:
-            _record_failure(session, cfg.id, exc, degrade_after=3)  # type: ignore[arg-type]
+            _record_failure(session, cfg.id, exc, 3, datetime.now(UTC))  # type: ignore[arg-type]
         assert row.status == SourceStatus.probation and row.fetch_state["failures"] == attempt
 
     ctx, _ = make_ctx()

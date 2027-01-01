@@ -34,6 +34,7 @@ PROGRAMS = {
     "next": "interface",
     "synoesis.cli mcp": "mcp",
     "synoesis.enrich.cli translate": "traduction",
+    "synoesis.flow.calibrate": "calibration",
     "synoesis.": "tâche",
 }
 BOXES = [f"synoesis-{n}-1" for n in ("postgres", "redis", "minio", "weaviate")]

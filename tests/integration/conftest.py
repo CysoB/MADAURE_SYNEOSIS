@@ -41,6 +41,9 @@ def integration_settings() -> Iterator[Settings]:
         "DATABASE_URL": test_url.render_as_string(hide_password=False),
         "DATABASE_URL_READONLY": reader_url.render_as_string(hide_password=False),
         "MINIO_BUCKET": "synoesis-test",
+        # Another base of Redis: an answer kept by a test must never reach the analyst, nor the
+        # other way round.
+        "REDIS_URL": f"{base.redis_url.rpartition('/')[0]}/15",
         "WEAVIATE_COLLECTION": "SynoesisChunkTest",
         "EMBEDDING_BACKEND": "hashing",
         "PROMPT_GUARD_ENABLED": "false",
@@ -50,6 +53,10 @@ def integration_settings() -> Iterator[Settings]:
     previous = {k: os.environ.get(k) for k in overrides}
     os.environ.update(overrides)
     _clear_caches()
+
+    from synoesis.core.jobs import get_redis
+
+    get_redis(get_settings().redis_url).flushdb()
 
     from alembic import command
     from alembic.config import Config

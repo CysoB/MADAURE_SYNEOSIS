@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
+from synoesis.flow.settings import current
 
 # Older than this when it was collected: an archive found with a new source, not a delay.
 ARCHIVE = "7 days"
@@ -61,13 +62,14 @@ def freshness(settings: Settings, hours: int = 24) -> dict[str, Any]:
     with session_scope(readonly=True) as session:
         rows = session.execute(text(_DOCS), {"hours": hours}).mappings().all()
         changed = dict(session.execute(text(_CHANGES), {"hours": hours}).mappings().one())
+    targets = {**settings.freshness_targets_min, **current().freshness}
     families: dict[str, dict[str, Any]] = {}
     for row in rows:
         family = families.setdefault(
             row["family"],
             {
                 "family": row["family"],
-                "target_min": settings.freshness_targets_min.get(row["family"]),
+                "target_min": targets.get(row["family"]),
                 "steps": dict.fromkeys(STEPS),
             },
         )

@@ -284,10 +284,16 @@ def lead_of(document: Document, sentences: int) -> str:
 
 
 def translate_handler(
-    service: TranslationService, sentences: int = 5
+    service: TranslationService, sentences: int = 5, scope: str = "début"
 ) -> Callable[[Sequence[QueuedTask]], list[int]]:
     """Title, first sentences and claims of a batch of documents, in French (shown) and in
-    English (working language), one language after the other so that a model loads once."""
+    English (working language), one language after the other so that a model loads once.
+    `titres`: the title alone. `texte`: every paragraph too, kept in the translation memory
+    where the reading page finds them."""
+    from synoesis.analysis.translate import paragraphs
+
+    if scope == "titres":
+        sentences = 0
 
     def handle(tasks: Sequence[QueuedTask]) -> list[int]:
         finished: list[int] = []
@@ -298,17 +304,23 @@ def translate_handler(
                 if document is None or route(document.language, "fr") is None:
                     finished.append(task.id)
                     continue
-                claims = session.scalars(
-                    select(Claim.text).where(
-                        Claim.document_id == document.id, Claim.extractor != "structured"
+                claims = list(
+                    session.scalars(
+                        select(Claim.text).where(
+                            Claim.document_id == document.id, Claim.extractor != "structured"
+                        )
                     )
-                ).all()
+                )
+                if scope == "titres":
+                    claims = []
+                elif scope == "texte":
+                    claims += paragraphs(document)
                 row = (
                     task,
                     document.id,
                     document.title,
                     lead_of(document, sentences),
-                    list(claims),
+                    claims,
                 )
                 groups.setdefault(base(document.language), []).append(row)
         for language, rows in groups.items():

@@ -9,6 +9,16 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 
+UNREACHABLE_S = 300  # asked again soon: a site that is down is not a site that refuses
+
+
+class RobotsDisallowed(Exception):
+    """The publisher refuses this address to robots."""
+
+
+class RobotsUnreachable(Exception):
+    """robots.txt did not answer: the page is left alone, but nobody refused anything."""
+
 
 class RobotsCache:
     def __init__(
@@ -47,6 +57,13 @@ class RobotsCache:
         _, parser, default = self._cache[f"{parts.scheme}://{parts.netloc}"]
         return parser is not None or default
 
+    def check(self, url: str) -> None:
+        """Raises `RobotsDisallowed` when the publisher refuses, `RobotsUnreachable` when it
+        could not be asked. Nothing is fetched in either case."""
+        if self.allowed(url):
+            return
+        raise RobotsDisallowed(url) if self.readable(url) else RobotsUnreachable(url)
+
     def sitemaps(self, url: str) -> list[str]:
         self.allowed(url)
         parts = urlsplit(url)
@@ -57,7 +74,9 @@ class RobotsCache:
         parts = urlsplit(url)
         base = f"{parts.scheme}://{parts.netloc}"
         cached = self._cache.get(base)
-        if cached is None or self._clock() - cached[0] > self.ttl_s:
+        if cached is None or self._clock() - cached[0] > (
+            self.ttl_s if cached[1] is not None or cached[2] else min(self.ttl_s, UNREACHABLE_S)
+        ):
             parser, default = self._load(base)
             cached = (self._clock(), parser, default)
             self._cache[base] = cached

@@ -77,6 +77,18 @@ def _names(text: str) -> list[str]:
     return list(dict.fromkeys(_LATIN.findall(text))) if _OTHER_SCRIPT.search(text) else []
 
 
+def _engine(settings: Settings) -> mt.Engine:
+    from synoesis.flow.settings import current
+
+    flow = current()
+    gpu = False
+    if flow.gpu:
+        import ctranslate2
+
+        gpu = ctranslate2.get_cuda_device_count() > 0
+    return mt.Engine(threads=min(settings.translate_threads, flow.cores), gpu=gpu)
+
+
 class TranslationService:
     def __init__(
         self,
@@ -84,7 +96,7 @@ class TranslationService:
         engine: mt.Engine | None = None,
         embedder: Embedder | None = None,
     ) -> None:
-        self.engine = engine or mt.Engine(threads=settings.translate_threads)
+        self.engine = engine or _engine(settings)
         self.embedder = embedder
         self.min_similarity = settings.translate_min_similarity
         self._lock = threading.Lock()

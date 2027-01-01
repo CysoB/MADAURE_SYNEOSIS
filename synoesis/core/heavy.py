@@ -1,8 +1,8 @@
-"""One heavy task at a time on this machine, whatever program starts it.
+"""Places for the tasks that load models or fill the memory, whatever program starts them.
 
-The worker, the command line and the benches each load models. Side by side they fill the
-memory, and the database container suffers first. A file lock, freed by the system when a
-program dies, makes them wait for each other. The peak memory of each task is noted."""
+`heavy_task` holds a place of `core.resources` for the time of a block, `give_way` lets a more
+urgent task pass between two items. What each task did and waited for is noted in
+`var/heavy.jsonl`."""
 
 from __future__ import annotations
 
@@ -13,22 +13,43 @@ import os
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
 import psutil
-from filelock import FileLock, Timeout
 
 from synoesis.core.config import get_settings
+from synoesis.core.resources import (
+    BACKLOG,
+    CHECK,
+    FOLLOWED,
+    MACHINE,
+    QUESTION,
+    Budget,
+    Need,
+    Place,
+    Places,
+    Row,
+    available_mb,
+)
 
+__all__ = ["available_mb", "give_way", "heavy_command", "heavy_task", "running"]
 log = logging.getLogger(__name__)
 FOLDER = Path("var")
-LOCK, JOURNAL, HOLDER, WAITERS = "heavy.lock", "heavy.jsonl", "heavy.holder", "heavy.wait"
-LOW_MEMORY = "mémoire disponible insuffisante"
-FRESH_S = 6.0
+JOURNAL = "heavy.jsonl"
+LOW_MEMORY = MACHINE
 TURN_S = 30.0  # work done before giving way to an ordinary task
-RESUME_MB = 300  # to go on with models already loaded
+RESUME_MB = 0  # to go on with models already loaded
+# task -> (group, class, cores). The others: an ordinary background task.
+TASKS = {
+    "investigation": ("other", QUESTION, 2),
+    "backup": ("other", FOLLOWED, 1),
+    "enrich": ("analysis", BACKLOG, 2),
+    "translate": ("translate", BACKLOG, 2),
+    "collecte": ("embed", BACKLOG, 1),
+    "bench": ("other", CHECK, 2),
+}
 _held = threading.local()
 
 
@@ -44,160 +65,74 @@ def peak_mb() -> int:
     return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1000)  # type: ignore[attr-defined,unused-ignore]
 
 
-def available_mb() -> int:
-    return int(psutil.virtual_memory().available / 1e6)
+def budget_in_force() -> Budget:
+    from synoesis.flow.capacity import budget
+
+    return budget()
+
+
+def _places(folder: Path) -> tuple[Places, Callable[[], Budget]]:
+    return Places(folder), budget_in_force if folder == FOLDER else Budget
 
 
 def running(folder: Path = FOLDER) -> str | None:
-    """Name of the task that holds the place, if any."""
-    lock = FileLock(folder / LOCK)
-    try:
-        lock.acquire(timeout=0)
-    except Timeout:
-        try:
-            return str(json.loads((folder / HOLDER).read_text(encoding="utf-8"))["task"])
-        except (OSError, ValueError, KeyError):
-            return "tâche inconnue"
-    except OSError:
-        return None
-    lock.release()
-    return None
+    """Names of the tasks that hold a place, if any."""
+    from synoesis.core.resources import alive
+
+    return ", ".join(sorted({r.task for r in Places(folder).read().held if alive(r)})) or None
 
 
-def _waiting(folder: Path, urgent_only: bool = False) -> bool:
-    """Is another task waiting? A sign older than a few seconds is one of a dead program."""
-    for sign in (folder / WAITERS).glob("*.urgent" if urgent_only else "*"):
-        try:
-            if time.time() - sign.stat().st_mtime < FRESH_S:
-                return True
-        except OSError:
-            continue
-    return False
-
-
-def _older(folder: Path, since: float) -> bool:
-    """Has another task been waiting for longer? Many short collections would starve it."""
-    for sign in (folder / WAITERS).glob("*.normal"):
-        try:
-            fresh = time.time() - sign.stat().st_mtime < FRESH_S
-            if fresh and float(sign.read_text(encoding="utf-8") or "inf") < since:
-                return True
-        except (OSError, ValueError):
-            continue
-    return False
-
-
-def _take_away(sign: Path) -> None:
-    """Windows refuses while another program reads the file: that reader is done in an instant,
-    and a sign left behind is ignored once its program has ended."""
-    for _ in range(20):
-        try:
-            sign.unlink(missing_ok=True)
-            return
-        except PermissionError:
-            time.sleep(0.05)
-    log.warning("waiting sign not removed: %s", sign.name)
-
-
-def _acquire(
-    lock: FileLock, name: str, folder: Path, wait: float, urgent: bool,
-    min_available_mb: int, on_wait: Callable[[str], None] | None,
-) -> None:  # fmt: skip
-    """Take the place when it is free, when memory allows it, and after an urgent task."""
-    started, since, told = time.monotonic(), time.time(), set[str]()
-    suffix = "urgent" if urgent else "normal"
-    sign = folder / WAITERS / f"{os.getpid()}-{threading.get_ident()}.{suffix}"
-    try:
-        while True:
-            reason = ""
-            if min_available_mb and available_mb() < min_available_mb:
-                reason = LOW_MEMORY
-            elif not urgent and _waiting(folder, urgent_only=True):
-                reason = "une enquête attend"
-            elif not urgent and _older(folder, since):
-                reason = "une tâche attend depuis plus longtemps"
-            else:
-                try:
-                    lock.acquire(timeout=0)
-                    return
-                except Timeout:
-                    reason = f"tâche en cours : {running(folder) or 'autre programme'}"
-            if 0 <= wait <= time.monotonic() - started:
-                raise Timeout(str(folder / LOCK))
-            if reason not in told:
-                told.add(reason)
-                log.warning("%s waits: %s", name, reason)
-                if on_wait:
-                    on_wait(reason)
-            # Without the memory to start, asking the others to leave would only slow them down.
-            if urgent or reason != LOW_MEMORY:
-                sign.parent.mkdir(exist_ok=True)
-                with suppress(PermissionError):  # being read: written again in half a second
-                    sign.write_text(repr(since), encoding="utf-8")
-            else:
-                _take_away(sign)
-            time.sleep(0.5)
-    finally:
-        _take_away(sign)
+def need_of(name: str, mb: int, urgent: bool = False) -> Need:
+    group, rank, cores = TASKS.get(name, ("other", BACKLOG, 1))
+    return Need(name, group, mb or 300, cores, QUESTION if urgent else rank, mb)
 
 
 @contextmanager
 def heavy_task(
     name: str, folder: Path = FOLDER, wait: float = -1, *, urgent: bool = False,
     min_available_mb: int = 0, on_wait: Callable[[str], None] | None = None,
-) -> Iterator[None]:  # fmt: skip
-    """Wait for the running heavy task to end, then hold the place."""
-    folder.mkdir(parents=True, exist_ok=True)
-    lock = FileLock(folder / LOCK)
-    asked = time.monotonic()
-    _acquire(lock, name, folder, wait, urgent, min_available_mb, on_wait)
-    _held.waited = time.monotonic() - asked
-    _note_holder(name, folder)
-    _held.place = (lock, name, folder, min_available_mb)
-    start = _held.since = time.monotonic()
+    need: Need | None = None, stop: Callable[[], bool] = lambda: False,
+) -> Iterator[Place]:  # fmt: skip
+    """Wait for a place, then hold it."""
+    places, budget = _places(folder)
+    need = need or need_of(name, min_available_mb, urgent)
+    place = Place(places, need, Row.of(need, time.time()), budget)
+    place.enter(wait, on_wait, stop)
+    _held.place = place
     try:
-        yield
+        yield place
     finally:
         _held.place = None
-        lock.release()
+        place.leave()
         row = {
-            "task": name, "pid": os.getpid(),
+            "task": name, "pid": os.getpid(), "group": need.group,
             "ended_at": datetime.now(UTC).isoformat("T", "seconds"),
-            "seconds": round(time.monotonic() - start), "peak_mb": peak_mb(),
-            "waited": round(_held.waited, 1),  # before the start and at each turn given
+            "seconds": round(place.worked, 1), "documents": place.documents, "peak_mb": peak_mb(),
+            "waited": round(sum(place.waits.values()), 1),
+            "waits": {k: round(v, 1) for k, v in place.waits.items()},
         }  # fmt: skip
         with (folder / JOURNAL).open("a", encoding="utf-8") as journal:
-            journal.write(json.dumps(row) + "\n")
-
-
-def _note_holder(name: str, folder: Path) -> None:
-    holder = {"task": name, "pid": os.getpid(), "since": datetime.now(UTC).isoformat()}
-    (folder / HOLDER).write_text(json.dumps(holder), encoding="utf-8")
+            journal.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def give_way(before: Callable[[], None] | None = None) -> bool:
-    """Called by long tasks between two items: let the ones that wait pass, then go on.
-    `before` frees what the task holds in memory."""
-    place = getattr(_held, "place", None)
-    if place is None or not _waiting(place[2]):
+    """Called by long tasks between two items: let the one that goes first pass, then go on.
+    `before` frees what the task holds in memory: as its models must then be loaded again, only
+    a question of the analyst is worth it."""
+    place: Place | None = getattr(_held, "place", None)
+    if place is None:
         return False
-    short_turn = time.monotonic() - getattr(_held, "since", 0.0) < TURN_S
-    # A task that must empty its memory to give way has a short pass: only an investigation
-    # stops it. Loading its models again for each collection took more time than its work.
-    if (short_turn or before) and not _waiting(place[2], urgent_only=True):
+    other = place.places.wanted_by(place.row, place.budget())
+    if other is None:
+        return False
+    if other.rank != QUESTION and (before or time.monotonic() - place.since < TURN_S):
         return False
     if before:
         before()
-    lock, name, folder, least = place
-    left = time.monotonic()
-    lock.release()
-    time.sleep(1.2)  # time for the others to take the place
-    # What `before` freed must be loaded again; otherwise the models are still in memory.
-    needed = least if before else min(least, RESUME_MB)
-    _acquire(lock, name, folder, -1, False, needed, None)
-    _held.since = time.monotonic()
-    _held.waited = getattr(_held, "waited", 0.0) + _held.since - left
-    _note_holder(name, folder)
+    place.leave()
+    time.sleep(1.2)  # time for the other one to take the place
+    place.row.since = time.time()
+    place.enter(load_mb=None if before else RESUME_MB)
     return True
 
 

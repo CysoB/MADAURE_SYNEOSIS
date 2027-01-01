@@ -163,7 +163,10 @@ class Engine:
 
     KEPT = 2
 
-    def __init__(self, threads: int = 6, beam: int = 2, cache_dir: Path | None = None) -> None:
+    def __init__(
+        self, threads: int = 6, beam: int = 2, cache_dir: Path | None = None, gpu: bool = False
+    ) -> None:
+        self.gpu = gpu
         self.threads, self.beam, self.cache_dir = threads, beam, cache_dir
         self._loaded: OrderedDict[str, tuple[Any, Any, Any]] = OrderedDict()
 
@@ -190,7 +193,7 @@ class Engine:
         source, target = (spm.SentencePieceProcessor(model_file=str(folder / f)) for f in files)
         translator = ctranslate2.Translator(
             str(folder),
-            device="cpu",
+            device="cuda" if self.gpu else "cpu",
             compute_type="int8",
             inter_threads=1,
             intra_threads=self.threads,

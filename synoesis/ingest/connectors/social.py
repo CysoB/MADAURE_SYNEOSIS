@@ -19,7 +19,7 @@ from urllib.parse import urlencode
 from bs4 import BeautifulSoup
 
 from synoesis.core.geo import _fold
-from synoesis.ingest.connectors.base import Connector, RobotsDisallowed
+from synoesis.ingest.connectors.base import Connector
 from synoesis.ingest.core.models import RawItem, SourceConfig
 
 NATURE = "revendication"
@@ -190,8 +190,7 @@ class TelegramConnector(Connector):
             raise NotImplementedError("telethon mode is prepared, not enabled: see D61")
         name = self.cfg.params["channel"]
         url = f"https://t.me/s/{name}"
-        if not self.ctx.robots.allowed(url):
-            raise RobotsDisallowed(url)
+        self.ctx.robots.check(url)
         response = self.ctx.get(url, follow_redirects=False)
         if response.status_code in (301, 302):
             raise ValueError(f"channel {name} has no public preview")

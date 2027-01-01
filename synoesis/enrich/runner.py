@@ -223,14 +223,16 @@ def _rules(enricher: Enricher, stats: EnrichStats, limit: int, expired: Callable
 def run_translations(settings: Settings, max_seconds: float | None = None) -> QueueStats:
     """The local translation queue: its own models, no quota. Memory is given back at the end."""
     from synoesis.enrich.tasks import translate_handler
+    from synoesis.flow.settings import current
     from synoesis.processing.translation import TranslationService
 
+    scope = current().translate_scope
     service = TranslationService(settings, embedder=embedder_from_settings(settings))
     try:
         return run_queue(
-            {"translate": translate_handler(service, settings.translate_sentences)},
+            {"translate": translate_handler(service, settings.translate_sentences, scope)},
             max_seconds or settings.translate_seconds,
-            {"translate": 24},
+            {"translate": 4 if scope == "texte" else 24},
             free=service.close,
         )
     finally:

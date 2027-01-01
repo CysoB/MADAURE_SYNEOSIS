@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
-from contextlib import AbstractContextManager, nullcontext
+from collections.abc import Iterator
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -14,20 +14,31 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from synoesis.core.config import Settings, get_settings
-from synoesis.core.db import session_scope
+from synoesis.core.db import get_engine, session_scope
 from synoesis.core.metrics import INGEST_ERRORS, INGEST_ITEMS
-from synoesis.core.models import AuditLog, IngestRun, Quarantine, Source
+from synoesis.core.models import AuditLog, Document, IngestRun, Quarantine, Source
 from synoesis.core.storage import ObjectStore
 from synoesis.core.telemetry import SYN_SOURCE_ID, SYN_TAINTED, current_trace_id, get_tracer
-from synoesis.ingest.connectors.base import RobotsDisallowed, build_context, quota_for
+from synoesis.ingest.connectors.base import (
+    RobotsDisallowed,
+    RobotsUnreachable,
+    build_context,
+    quota_for,
+)
 from synoesis.ingest.core.models import QuarantinedItem, RawItem, SourceConfig, SourceStatus
 from synoesis.ingest.core.quota import QuotaExceeded
 from synoesis.ingest.core.registry import build_connector
 from synoesis.ingest.core.sheet import SIGNAL_KINDS, blocked_reason, complete, missing
 from synoesis.processing.dedup import DedupIndex
 from synoesis.processing.embeddings import embedder_from_settings
-from synoesis.processing.injection import build_detector
-from synoesis.processing.pipeline import PipelineStats, Processor, load_dedup_index
+from synoesis.processing.injection import RegexDetector, build_detector
+from synoesis.processing.normalize import canonical_url, to_utc
+from synoesis.processing.pipeline import (
+    PipelineStats,
+    PreparedDocument,
+    Processor,
+    load_dedup_index,
+)
 
 log = logging.getLogger(__name__)
 PRIMARY_RETRY_AFTER = timedelta(hours=24)
@@ -50,17 +61,22 @@ class IngestServices:
     transport: httpx.BaseTransport | None = None
 
 
-def build_services(settings: Settings, store: ObjectStore) -> IngestServices:
-    detector = build_detector(
-        settings.prompt_guard_enabled,
-        settings.prompt_guard_model,
-        settings.injection_threshold,
-        settings.hf_token.get_secret_value(),
+def build_services(settings: Settings, store: ObjectStore, defer: bool = False) -> IngestServices:
+    """`defer`: no model is loaded here, the « embed » stage of the worker follows."""
+    detector = (
+        RegexDetector()
+        if defer
+        else build_detector(
+            settings.prompt_guard_enabled,
+            settings.prompt_guard_model,
+            settings.injection_threshold,
+            settings.hf_token.get_secret_value(),
+        )
     )
     dedup = DedupIndex(settings.near_dup_threshold, settings.wire_dup_threshold)
     with session_scope() as session:
         load_dedup_index(session, dedup, settings.dedup_lookback_days)
-    processor = Processor(embedder_from_settings(settings), detector, dedup)
+    processor = Processor(embedder_from_settings(settings), detector, dedup, defer)
     return IngestServices(settings, store, processor)
 
 
@@ -174,92 +190,169 @@ def config_from_row(row: Source) -> SourceConfig:
     return complete(SourceConfig.model_validate({**row.config, "status": row.status}))
 
 
+REFUSED, UNREACHABLE, SERVER, LIMITED, CONTENT, OTHER = (
+    "refus", "injoignable", "erreur serveur", "limite de débit", "contenu illisible", "autre",
+)  # fmt: skip
+
+
+def failure_kind(exc: BaseException) -> str:
+    """What happened, in the words of the screen: a site that is down did not refuse anything."""
+    if isinstance(exc, RobotsDisallowed):
+        return REFUSED
+    if isinstance(exc, RobotsUnreachable | httpx.TransportError):
+        return UNREACHABLE
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        if code == 429:
+            return LIMITED
+        if code >= 500:
+            return SERVER
+        return REFUSED if code in (401, 403, 451) else OTHER
+    return CONTENT if isinstance(exc, ValueError) else OTHER
+
+
+@contextmanager
+def _alone(source_id: str) -> Iterator[None]:
+    """The worker and a command never collect the same source together. A session lock on a
+    connection of its own, without transaction: freed by the database if the program dies."""
+    with get_engine().connect().execution_options(isolation_level="AUTOCOMMIT") as line:
+        key = func.hashtext(source_id)
+        if not line.scalar(select(func.pg_try_advisory_lock(key))):
+            raise SourceBusyError(f"source {source_id!r} is already being ingested elsewhere")
+        try:
+            yield
+        finally:
+            line.scalar(select(func.pg_advisory_unlock(key)))
+
+
+def keep_new(session: Session, items: list[RawItem], most: int) -> tuple[list[RawItem], int]:
+    """At most `most` articles not seen yet, the latest first, and how many are left for the next
+    visit. Those already known cost nothing and may bring a correction: they all pass."""
+    if len(items) <= most:
+        return items, 0
+    urls = {canonical_url(i.url) for i in items}
+    query = select(Document.canonical_url).where(Document.canonical_url.in_(urls))
+    known = set(session.scalars(query))
+    old = [i for i in items if canonical_url(i.url) in known]
+    new = [i for i in items if canonical_url(i.url) not in known]
+    oldest = datetime.min.replace(tzinfo=UTC)
+    new.sort(key=lambda i: to_utc(i.published_at) or oldest, reverse=True)
+    return [*new[:most], *old], max(0, len(new) - most)
+
+
 def run_source(
     cfg: SourceConfig,
     services: IngestServices,
     manual_urls: list[str] | None = None,
-    place: Callable[[], AbstractContextManager[None]] = nullcontext,
+    store_lock: AbstractContextManager[Any] | None = None,
 ) -> PipelineStats:
-    """`place` is taken once the download is over: the network needs no turn."""
+    """Read, download without any transaction open, then write. `store_lock` protects the index
+    of near copies when several sources are collected at once."""
     cfg = complete(cfg)
     if absent := missing(cfg):
         raise IncompleteSheetError(f"source {cfg.id!r} lacks: {', '.join(absent)}")
-    tracer = get_tracer()
-    with tracer.start_as_current_span("ingest.run") as span, session_scope() as session:
+    with get_tracer().start_as_current_span("ingest.run") as span, _alone(cfg.id):
         span.set_attribute(SYN_SOURCE_ID, cfg.id)
         span.set_attribute(SYN_TAINTED, True)
+        return _run(cfg, services, manual_urls, store_lock or nullcontext(), span)
+
+
+def _run(
+    cfg: SourceConfig, services: IngestServices, manual_urls: list[str] | None,
+    store_lock: AbstractContextManager[Any], span: Any,
+) -> PipelineStats:  # fmt: skip
+    from synoesis.flow.settings import current
+    from synoesis.flow.sources import METADATA, control_of, weight_of
+
+    settings, started = services.settings, datetime.now(UTC)
+    with session_scope() as session:
         row = session.get(Source, cfg.id)
         if row is None:
             raise ValueError(f"source {cfg.id!r} not seeded: run `make seed`")
-        # Transaction-scoped advisory lock: the worker and a CLI run never ingest the same
-        # source concurrently (it would race on dedup and fetch_state).
-        if not session.scalar(select(func.pg_try_advisory_xact_lock(func.hashtext(cfg.id)))):
-            raise SourceBusyError(f"source {cfg.id!r} is already being ingested elsewhere")
-        run = IngestRun(
-            source_id=cfg.id,
-            started_at=datetime.now(UTC),
-            status="running",
-            trace_id=current_trace_id(),
-        )
-        session.add(run)
-        quarantined: list[QuarantinedItem] = []
-        ctx = build_context(
-            services.settings,
-            services.store,
-            quarantined.append,
-            services.transport,
-            quota=quota_for(cfg, services.settings),
-        )
-        state = dict(row.fetch_state or {})
+        state, control = dict(row.fetch_state or {}), control_of(row)
         since = row.last_success_at - timedelta(days=1) if row.last_success_at else None
-        settings = services.settings
-        try:
-            items, new_state, primary_error = fetch_with_fallback(
-                cfg, ctx, state, since, settings.degrade_after_failures, manual_urls
+        seen_before = row.last_success_at is not None
+    hold = METADATA if control.mode == "métadonnées" and cfg.kind != "manual" else None
+    if hold:  # title, date and link: no page is asked for a text that will not be read
+        cfg = cfg.model_copy(update={"fulltext": "metadata_only"})
+    quarantined: list[QuarantinedItem] = []
+    ctx = build_context(
+        settings, services.store, quarantined.append, services.transport,
+        quota=quota_for(cfg, settings),
+    )  # fmt: skip
+    try:
+        items, new_state, primary_error = fetch_with_fallback(
+            cfg, ctx, state, since, settings.degrade_after_failures, manual_urls
+        )
+    except Exception as exc:
+        with session_scope() as session:
+            _record_quarantine(session, quarantined)
+            _record_failure(session, cfg.id, exc, settings.degrade_after_failures, started)
+        INGEST_ERRORS.labels(cfg.id).inc()
+        raise
+    finally:
+        ctx.http.close()
+    follow = current().follow
+
+    def weigh(p: PreparedDocument) -> int:
+        return weight_of(
+            control.priority, follow, countries=p.countries, language=p.language,
+            text=f"{p.title}\n{p.body}",
+        )  # fmt: skip
+
+    try:
+        with (
+            store_lock,
+            get_tracer().start_as_current_span("ingest.process"),
+            session_scope() as session,
+        ):
+            items, left = keep_new(session, items, control.max_per_run or cfg.max_items)
+            stats = services.processor.process(session, items, cfg, weigh, hold)
+            stats.left = left
+            if left:  # asked again in full at the next visit: the rest is still to take
+                for validator in ("etag", "last_modified"):
+                    new_state.pop(validator, None)
+            # Nothing known in a full feed: articles may have come and gone between two visits.
+            new_state["left"] = left
+            new_state["gap"] = bool(
+                seen_before and stats.fetched >= 10 and stats.new == stats.fetched
             )
-            with (
-                place() if items else nullcontext(),
-                tracer.start_as_current_span("ingest.process"),
-            ):
-                stats = services.processor.process(session, items, cfg)
-        except Exception as exc:
-            session.rollback()
-            _record_failure(session, cfg.id, exc, settings.degrade_after_failures)
-            INGEST_ERRORS.labels(cfg.id).inc()
-            raise
-        finally:
-            ctx.http.close()
-        _record_quarantine(session, quarantined)
-        now = datetime.now(UTC)
-        row.fetch_state, row.last_run_at, row.last_success_at, row.last_error = (
-            new_state,
-            now,
-            now,
-            f"fallback active - primary: {primary_error}" if primary_error else None,
+            new_state.pop("failure_kind", None)
+            _record_success(session, cfg.id, new_state, primary_error, stats, quarantined, started)
+    except Exception as exc:
+        with session_scope() as session:
+            _record_failure(session, cfg.id, exc, settings.degrade_after_failures, started)
+        INGEST_ERRORS.labels(cfg.id).inc()
+        raise
+    for outcome in ("new", "duplicate", "updated", "suspected"):
+        INGEST_ITEMS.labels(cfg.id, outcome).inc(getattr(stats, outcome))
+    span.set_attribute("synoesis.items_new", stats.new)
+    log.info(
+        "%s: %d fetched, %d new, %d dup, %d updated, %d suspected, %d quarantined, %d left",
+        cfg.id, stats.fetched, stats.new, stats.duplicate, stats.updated, stats.suspected,
+        len(quarantined), stats.left,
+    )  # fmt: skip
+    return stats
+
+
+def _record_success(
+    session: Session, source_id: str, state: dict[str, Any], primary_error: str | None,
+    stats: PipelineStats, quarantined: list[QuarantinedItem], started: datetime,
+) -> None:  # fmt: skip
+    now, row = datetime.now(UTC), session.get(Source, source_id)
+    assert row is not None
+    _record_quarantine(session, quarantined)
+    row.fetch_state, row.last_run_at, row.last_success_at = state, now, now
+    row.last_error = f"fallback active - primary: {primary_error}" if primary_error else None
+    _update_status(session, row, degraded=primary_error is not None)
+    session.add(
+        IngestRun(
+            source_id=source_id, started_at=started, finished_at=now, status="success",
+            trace_id=current_trace_id(), items_fetched=stats.fetched, items_new=stats.new,
+            items_duplicate=stats.duplicate, items_updated=stats.updated,
+            items_suspected=stats.suspected, items_quarantined=len(quarantined),
         )
-        _update_status(session, row, degraded=primary_error is not None)
-        run.finished_at, run.status = now, "success"
-        run.items_fetched, run.items_new, run.items_duplicate = (
-            stats.fetched,
-            stats.new,
-            stats.duplicate,
-        )
-        run.items_updated, run.items_suspected = stats.updated, stats.suspected
-        run.items_quarantined = len(quarantined)
-        for outcome in ("new", "duplicate", "updated", "suspected"):
-            INGEST_ITEMS.labels(cfg.id, outcome).inc(getattr(stats, outcome))
-        span.set_attribute("synoesis.items_new", stats.new)
-        log.info(
-            "%s: %d fetched, %d new, %d dup, %d updated, %d suspected, %d quarantined",
-            cfg.id,
-            stats.fetched,
-            stats.new,
-            stats.duplicate,
-            stats.updated,
-            stats.suspected,
-            len(quarantined),
-        )
-        return stats
+    )  # fmt: skip
 
 
 def _record_quarantine(session: Session, items: list[QuarantinedItem]) -> None:
@@ -301,26 +394,25 @@ def _update_status(session: Session, row: Source, degraded: bool) -> None:
         )
 
 
-def _record_failure(session: Session, source_id: str, exc: Exception, degrade_after: int) -> None:
+def _record_failure(
+    session: Session, source_id: str, exc: Exception, degrade_after: int, started: datetime
+) -> None:
     row = session.get(Source, source_id)
     if row is None:
         return
     failures = int((row.fetch_state or {}).get("failures", 0)) + 1
-    row.fetch_state = {**(row.fetch_state or {}), "failures": failures}
-    row.last_run_at, row.last_error = datetime.now(UTC), f"{type(exc).__name__}: {exc}"[:2000]
+    kind = failure_kind(exc)
+    row.fetch_state = {**(row.fetch_state or {}), "failures": failures, "failure_kind": kind}
+    now = datetime.now(UTC)
+    row.last_run_at, row.last_error = now, f"{type(exc).__name__}: {exc}"[:2000]
     if failures >= degrade_after:
         _update_status(session, row, degraded=True)
     session.add(
         IngestRun(
-            source_id=source_id,
-            started_at=datetime.now(UTC),
-            finished_at=datetime.now(UTC),
-            status="failed",
-            error=row.last_error,
-            trace_id=current_trace_id(),
+            source_id=source_id, started_at=started, finished_at=now, status="failed",
+            error=f"{kind} : {row.last_error}"[:2000], trace_id=current_trace_id(),
         )
-    )
-    session.commit()
+    )  # fmt: skip
 
 
 def runnable_sources(session: Session, source_id: str | None = None) -> list[SourceConfig]:

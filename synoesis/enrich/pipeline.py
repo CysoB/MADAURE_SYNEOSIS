@@ -22,13 +22,25 @@ from typing import Any
 import httpx
 from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import Point
-from sqlalchemy import ColumnElement, Select, and_, case, delete, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    case,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session
 
 from synoesis.analysis.admiralty import grade_claims
 from synoesis.analysis.classifier import active_classifier, features
 from synoesis.core.config import Settings
 from synoesis.core.models import (
+    Chunk,
     Claim,
     Document,
     Entity,
@@ -168,6 +180,9 @@ def eligible(query: Select[tuple[Document]]) -> Select[tuple[Document]]:
         Document.duplicate_of.is_(None),
         Document.injection_suspected.is_(False),
         Document.source_id.not_in(signal_sources),
+        Document.hold.is_(None),
+        # The injection model reads the passages with the vectors: nothing goes on before it.
+        ~exists().where(Chunk.document_id == Document.id, Chunk.embedding.is_(None)),
     )
 
 
@@ -814,7 +829,14 @@ def by_freshness(session: Session) -> tuple[Any, ...]:
     if followed:
         wanted = or_(wanted, Document.countries.overlap(sorted(followed)))
     fresh = moment >= datetime.now(UTC) - FRESH
-    return case((and_(fresh, wanted), 0), (fresh, 1), else_=2), moment.desc()
+    wanted = or_(wanted, Document.priority == 2)
+    return (
+        case(
+            (and_(fresh, Document.priority == 2), -1), (and_(fresh, wanted), 0), (fresh, 1), else_=2
+        ),
+        Document.priority.desc(),
+        moment.desc(),
+    )
 
 
 def entities_missing() -> Select[tuple[Document]]:

@@ -74,12 +74,22 @@ class ModelHouse:
 
     def __init__(self, threads: int = 4, max_mb: int = 1000, idle_s: float = 300) -> None:
         self.threads, self.max_mb, self.idle_s = threads, max_mb, idle_s
+        self.gpu = False
         self._lock = threading.RLock()
         self._models: dict[str, Loaded] = {}
         self._tokenizers: dict[str, Any] = {}
         self.calls: dict[str, int] = dict.fromkeys(SPECS, 0)
 
     # --- life of the models ----------------------------------------------------------------
+
+    def follow(self, threads: int, max_mb: int, gpu: bool) -> None:
+        """Settings of the user. Another number of threads, or the card: loaded again."""
+        with self._lock:
+            self.max_mb = max_mb
+            if (threads, gpu) != (self.threads, self.gpu):
+                self.threads, self.gpu = threads, gpu
+                for name in list(self._models):
+                    self._drop(name)
 
     def _get(self, name: str) -> Loaded:
         if (found := self._models.get(name)) is None:
@@ -97,12 +107,18 @@ class ModelHouse:
                     raise FileNotFoundError(f"{path}: run `python -m synoesis.ops models`")
                 log.warning("%s: light copy absent, published version used", name)
                 path = _snapshot(spec.repo, spec.fallback)
-            session = ort.InferenceSession(str(path), options, providers=["CPUExecutionProvider"])
+            session = ort.InferenceSession(str(path), options, providers=self._providers())
             found = Loaded(session, {i.name for i in session.get_inputs()})
             self._models[name] = found
         found.used = time.monotonic()
         self.calls[name] += 1
         return found
+
+    def _providers(self) -> list[str]:
+        import onnxruntime as ort
+
+        cuda = self.gpu and "CUDAExecutionProvider" in ort.get_available_providers()
+        return [*(["CUDAExecutionProvider"] if cuda else []), "CPUExecutionProvider"]
 
     def _tokenizer(self, family: str) -> Any:
         if family not in self._tokenizers:
@@ -128,6 +144,11 @@ class ModelHouse:
             del self._tokenizers[family]
         gc.collect()
 
+    def free(self) -> None:
+        with self._lock:
+            for name in list(self._models):
+                self._drop(name)
+
     def sweep(self, now: float | None = None) -> list[str]:
         """Free what has not been used for a while."""
         now = time.monotonic() if now is None else now
@@ -144,7 +165,8 @@ class ModelHouse:
     def state(self) -> dict[str, Any]:
         return {
             "loaded": sorted(self._models), "calls": dict(self.calls),
-            "memory_mb": self.memory_mb(), "max_mb": self.max_mb, "idle_s": self.idle_s,
+            "memory_mb": self.memory_mb(), "threads": self.threads, "gpu": self.gpu,
+            "max_mb": self.max_mb, "idle_s": self.idle_s,
         }  # fmt: skip
 
     # --- services -----------------------------------------------------------------

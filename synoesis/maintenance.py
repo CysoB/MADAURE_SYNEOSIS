@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import html
 import json
+import logging
 import subprocess
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy import CursorResult, delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from synoesis.core.config import Settings
@@ -27,6 +28,8 @@ from synoesis.core.models import (
     Relation,
 )
 from synoesis.processing.normalize import ENTITY
+
+log = logging.getLogger(__name__)
 
 BACKUP_DIR = Path("var/backups")
 BACKUP_MAX_AGE_S = 6 * 3600
@@ -169,6 +172,43 @@ def apply_caps(settings: Settings) -> dict[str, Any]:
         "files": removed, "cached_answers": cached, "index_messages": done, "models_mb": size,
         "models_over": size > MODELS_MAX_MB,
     }  # fmt: skip
+
+
+_RAW = """
+select d.raw_ref from documents d
+group by d.raw_ref
+having max(d.collected_at) < now() - make_interval(days => :days)
+   and bool_and(d.hold is null and not d.injection_suspected and (
+         d.duplicate_of is not null
+         or exists (select 1 from processing_steps p
+                    where p.document_id = d.id and p.step = 'claims')))
+   and bool_and((d.meta->>'raw_deleted_at') is null)
+limit 5000
+"""
+
+
+def drop_raw(settings: Settings, days: int) -> int:
+    """Raw pages older than what the user asked to keep. Only those whose articles are all
+    analysed: text, passages and claims stay, and each article says when its page was deleted."""
+    from synoesis.core.db import session_scope
+    from synoesis.core.storage import MinioObjectStore
+
+    if not days:
+        return 0
+    store = MinioObjectStore(settings)
+    with session_scope() as session:
+        refs = list(session.scalars(text(_RAW), {"days": days}))
+        for ref in refs:
+            store.remove(ref)
+        session.execute(
+            text(
+                "update documents set meta = coalesce(meta, '{}') || "
+                "jsonb_build_object('raw_deleted_at', now()) where raw_ref = any(:refs)"
+            ),
+            {"refs": refs},
+        )
+    log.info("%s raw pages older than %s days deleted, as asked in the settings", len(refs), days)
+    return len(refs)
 
 
 def rotate(directory: Path, keep: int) -> list[Path]:

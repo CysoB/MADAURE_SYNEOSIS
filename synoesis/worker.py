@@ -1,5 +1,7 @@
-"""Worker: scheduled ingestion, API jobs (ingest runs, manual uploads), outbox projection
-and nightly reconciliation. Ingestion runs are serialized (the dedup index is shared)."""
+"""Worker: collection, stages of the analysis, API jobs, projections (`flow` holds the rules).
+
+It can run with everything paused: it then holds neither model nor index, and starts to work
+within seconds when the application says so. Backups and alerts live in `synoesis.keeper`."""
 
 from __future__ import annotations
 
@@ -7,6 +9,7 @@ import logging
 import signal
 import threading
 from collections.abc import Callable
+from datetime import datetime
 from functools import partial
 from typing import Any
 
@@ -20,88 +23,37 @@ from synoesis.core.db import session_scope
 from synoesis.core.heavy import heavy_task
 from synoesis.core.jobs import get_redis, pop_job, set_status
 from synoesis.core.logging import setup_logging
-from synoesis.core.models import Source
 from synoesis.core.storage import MinioObjectStore
 from synoesis.core.telemetry import setup_telemetry
+from synoesis.flow.collect import Collector
+from synoesis.flow.engine import Engine, TranslateLoop, build_stages, closed, write_state
+from synoesis.flow.settings import current
 from synoesis.forecast.runner import run_cycle as run_forecast
-from synoesis.ingest.core.models import SourceConfig
-from synoesis.ingest.core.runner import (
-    IngestServices,
-    build_services,
-    config_from_row,
-    run_source,
-    runnable_sources,
-)
-from synoesis.ingest.core.scheduler import (
-    APSchedulerScheduler,
-    Scheduler,
-    recent_yield,
-    tightened,
-)
-from synoesis.models.client import ensure_service
+from synoesis.ingest.core.runner import IngestServices, runnable_sources
+from synoesis.ingest.core.scheduler import APSchedulerScheduler
+from synoesis.keeper import Keeper, Task
 from synoesis.projections.weaviate_sync import drain_outbox, reconcile_projection
 from synoesis.signals.runner import run_cycle as run_signals
 
 log = logging.getLogger("synoesis.worker")
-_ingest_lock = threading.Lock()
 
 
-def safe_run(
-    cfg: SourceConfig, services: IngestServices, manual_urls: list[str] | None = None
-) -> bool:
-    with _ingest_lock:
-        try:
-            least = get_settings().heavy_need("collecte")
-            place = partial(heavy_task, "collecte", min_available_mb=least)
-            run_source(cfg, services, manual_urls, place)
-        except Exception as exc:
-            log.warning("source %s failed: %s", cfg.id, exc)
-            return False
-    return True
-
-
-def schedule_all(scheduler: Scheduler, services: IngestServices) -> None:
-    with session_scope() as session:
-        configs = runnable_sources(session)
-        if services.settings.freshness_schedule:
-            configs = tightened(configs, recent_yield(session))
-    for cfg in configs:
-        scheduler.schedule_source(cfg, partial(safe_run, cfg, services))
-
-
-def handle_job(job: dict[str, Any], services: IngestServices) -> str:
+def handle_job(job: dict[str, Any], collector: Collector) -> str:
+    """Asked by a person: done even while the collection is paused."""
     if job["kind"] == "ingest":
         with session_scope() as session:
-            configs = runnable_sources(session, job["payload"].get("source_id"))
-        ok = sum(safe_run(cfg, services) for cfg in configs)
-        return f"{ok}/{len(configs)} source(s) succeeded"
+            ids = [c.id for c in runnable_sources(session, job["payload"].get("source_id"))]
+        ok = sum(collector.visit(source_id) for source_id in ids)
+        return f"{ok}/{len(ids)} source(s) succeeded"
     if job["kind"] == "manual":
-        with session_scope() as session:
-            row = session.get(Source, "manual-upload")
-            if row is None:
-                raise ValueError("manual-upload source not seeded")
-            cfg = config_from_row(row)
-        if not safe_run(cfg, services, [job["payload"]["url"]]):
+        if not collector.visit("manual-upload", [job["payload"]["url"]]):
             raise RuntimeError("manual upload failed (see worker logs)")
         return "ingested"
     raise ValueError(f"unknown job kind {job['kind']!r}")
 
 
-_enrich_services: list[Any] = []
 _queue_services: list[Any] = []
 _link_services: list[Any] = []
-
-
-def enrich_once(settings: Settings) -> None:
-    """Incremental enrichment of new documents (models load on the first run only)."""
-    from synoesis.enrich.runner import build_enrich_services, run_enrichment
-
-    if not _enrich_services:
-        _enrich_services.append(build_enrich_services(settings))
-    stats = run_enrichment(
-        settings, _enrich_services[0], None, max_seconds=settings.enrich_seconds, model_queue=False
-    )
-    log.info("enrichment: %s", stats)
 
 
 def model_queue_once(settings: Settings) -> None:
@@ -134,7 +86,7 @@ def changes_once(settings: Settings) -> None:
 def recheck_once(services: IngestServices) -> None:
     from synoesis.ingest.core.recheck import recheck
 
-    if done := recheck(services, services.settings.recheck_per_run):
+    if done := recheck(services, current().batch["recheck"]):
         log.info("articles read again: %s", done)
 
 
@@ -142,12 +94,6 @@ def tidy_once(settings: Settings) -> None:
     from synoesis.enrich.runner import tidy_entities
 
     log.info("entities tidied: %s", tidy_entities(settings))
-
-
-def translate_once(settings: Settings) -> str:
-    from synoesis.enrich.runner import translate_apart
-
-    return translate_apart(settings.translate_seconds)
 
 
 def sync_graph(settings: Settings) -> None:
@@ -160,16 +106,12 @@ def sync_graph(settings: Settings) -> None:
         driver.close()
 
 
-# Models, NLI and pg_dump never run side by side: the machine has little memory to spare.
-_heavy = threading.Lock()
-
-
 def heavy(name: str, job: Callable[[], object]) -> Callable[[], None]:
-    """One heavy job at a time. A job that finds the place taken waits for its turn."""
+    """A job that holds a place of its own among the heavy tasks (see `core.resources`)."""
 
     def run() -> None:
         least = get_settings().heavy_need(name)
-        with _heavy, heavy_task(name, min_available_mb=least):
+        with heavy_task(name, min_available_mb=least):
             log.info("%s: %s", name, job())
 
     return run
@@ -267,108 +209,107 @@ def serve_one(
         log.warning("state of job %s not written: %s", job["id"], type(exc).__name__)
 
 
+def _brief(settings: Settings) -> Callable[[], None]:
+    return heavy("daily brief", lambda: daily_brief(settings))
+
+
+def allowed(switch: str) -> bool:
+    """Does the user let the collection, or the analysis, work now?"""
+    flow = current()
+    return bool(getattr(flow, switch)) and not flow.paused(datetime.now())
+
+
+def periodic(settings: Settings) -> list[Task]:
+    """Work of the day that belongs to the analysis. While it is paused, a task stays due."""
+    day = 24 * 3600.0
+    jobs: list[tuple[str, float, Callable[[], object]]] = [
+        ("wikidata", 900, lambda: link_once(settings)),
+        ("entities", 3600, lambda: tidy_once(settings)),
+        ("living-briefs", 600, lambda: living_briefs(settings)),
+        ("llm-models", day, lambda: check_llm(settings)),
+        ("forecast", day, lambda: run_forecast(settings)),
+        ("novelty", settings.novelty_interval_s, heavy("novelty", lambda: watch_novelty(settings))),
+        ("forecast-monthly", day, heavy("monthly forecast", partial(monthly_forecast, settings))),
+        ("probation", day, lambda: end_probation(settings)),
+        ("reliability", settings.reliability_interval_s, lambda: recompute_ratings(settings)),
+        ("daily-brief", settings.brief_interval_s, _brief(settings)),
+    ]  # fmt: skip
+    tasks = [Task(n, s, job, lambda: allowed("analyse")) for n, s, job in jobs if s > 0]
+    often = min(settings.opensky_interval_s, settings.ioda_interval_s)
+    return [
+        *tasks,
+        Task(
+            "signals", often, lambda: run_signals(settings),
+            lambda: allowed("collect") and current().sensors,
+        ),
+    ]  # fmt: skip
+
+
 def main(settings: Settings | None = None) -> None:
     settings = settings or get_settings()
     setup_logging(settings.log_level)
     setup_telemetry("synoesis-worker", settings)
     start_http_server(settings.worker_metrics_port, settings.worker_metrics_host)
-    ensure_service()
-    services = build_services(settings, MinioObjectStore(settings))
     redis_client = get_redis(settings.redis_url)
+    stop = threading.Event()
+    collector = Collector(settings, MinioObjectStore(settings), stop)
+    stages = build_stages(settings)
+    translation = TranslateLoop(settings, stop)
+    other: dict[str, dict[str, Any]] = {}
+
+    def noted(name: str, job: Callable[[], object]) -> Callable[[], None]:
+        def run() -> None:
+            why = closed(name, current(), datetime.now())
+            other[name] = {"state": "en pause" if why else "travaille", "reason": why}
+            if why:
+                return
+            job()
+            other[name] = {"state": "à jour", "reason": ""}
+
+        return run
 
     scheduler = APSchedulerScheduler(max_workers=3)
-    schedule_all(scheduler, services)
-    scheduler.schedule_interval("registry-refresh", 600, lambda: schedule_all(scheduler, services))
-    scheduler.schedule_interval(
-        "outbox", settings.outbox_poll_interval_s, lambda: drain_outbox(settings), pool="light"
-    )
-    scheduler.schedule_interval(
-        "changes", settings.changes_interval_s, partial(changes_once, settings), pool="light"
-    )
-    if settings.recheck_per_run > 0:
-        scheduler.schedule_interval(
-            "recheck", 600, partial(recheck_once, services), immediate=False, pool="network"
-        )
-    scheduler.schedule_interval(
-        "reconcile", 24 * 3600, lambda: log.info("reconcile: %s", reconcile_projection(settings))
-    )
-    if settings.enrich_interval_s > 0:
-        scheduler.schedule_interval(
-            "enrich",
-            settings.enrich_interval_s,
-            heavy("enrich", partial(enrich_once, settings)),
-            immediate=False,
-        )
-        scheduler.schedule_interval(
-            "model-queue", settings.llm_queue_interval_s, partial(model_queue_once, settings),
-            immediate=False, pool="network",
-        )  # fmt: skip
-        scheduler.schedule_interval(
-            "wikidata", 900, partial(link_once, settings), immediate=False, pool="network"
-        )
-        scheduler.schedule_interval("entities", 3600, partial(tidy_once, settings), immediate=False)
-        scheduler.schedule_interval(
-            "translate",
-            settings.translate_interval_s,
-            lambda: log.info("translate: %s", translate_once(settings)),
-            immediate=False,
-        )
-        scheduler.schedule_interval(
-            "living-briefs", 600, lambda: log.info("living briefs: %s", living_briefs(settings))
-        )
-    scheduler.schedule_interval(
-        "llm-models", 24 * 3600, lambda: log.info("models served: %s", check_llm(settings))
-    )
+    every = scheduler.schedule_interval
+    every("outbox", settings.outbox_poll_interval_s, lambda: drain_outbox(settings), pool="light")
+    every("changes", settings.changes_interval_s, partial(changes_once, settings), pool="light")
+    every(
+        "recheck", 600, noted("recheck", lambda: recheck_once(collector.services)),
+        immediate=False, pool="network",
+    )  # fmt: skip
+    every("reconcile", 24 * 3600, lambda: log.info("reconcile: %s", reconcile_projection(settings)))
+    every(
+        "model-queue", settings.llm_queue_interval_s,
+        noted("llm", partial(model_queue_once, settings)), immediate=False, pool="network",
+    )  # fmt: skip
     if settings.graph_backend == "neo4j":
-        scheduler.schedule_interval("graph-outbox", 30, partial(sync_graph, settings))
-    scheduler.schedule_interval(
-        "forecast",
-        24 * 3600,
-        lambda: log.info("forecast: %s", run_forecast(settings)),
-    )
-    scheduler.schedule_interval(
-        "novelty",
-        settings.novelty_interval_s,
-        heavy("novelty", partial(watch_novelty, settings)),
-        immediate=False,
-    )
-    scheduler.schedule_interval(
-        "forecast-monthly",
-        24 * 3600,
-        heavy("monthly forecast", partial(monthly_forecast, settings)),
-        immediate=False,
-    )
-    scheduler.schedule_interval(
-        "probation", 24 * 3600, lambda: log.info("probation ended: %s", end_probation(settings))
-    )
-    if settings.reliability_interval_s > 0:
-        scheduler.schedule_interval(
-            "reliability",
-            settings.reliability_interval_s,
-            lambda: log.info("reliability: %s", recompute_ratings(settings)),
-        )
-    if settings.brief_interval_s > 0:
-        scheduler.schedule_interval(
-            "daily-brief",
-            settings.brief_interval_s,
-            heavy("daily brief", partial(daily_brief, settings)),
-            immediate=False,
-        )
-    scheduler.schedule_interval(
-        "signals",
-        min(settings.opensky_interval_s, settings.ioda_interval_s),
-        lambda: log.info("signals: %s", run_signals(settings)),
-    )
-    scheduler.start()
+        every("graph-outbox", 30, partial(sync_graph, settings))
 
-    stop = threading.Event()
+    def tell_state() -> None:
+        write_state(
+            {
+                "collect": collector.state,
+                "stages": {
+                    **{s.name: {**s.state, "failed": len(s.failed)} for s in stages},
+                    "translate": translation.state, **other,
+                },
+            }
+        )  # fmt: skip
+
+    every("state", 5, tell_state, pool="light")
+    scheduler.start()
+    collector.start()
+    Engine(stages, stop).start()
+    translation.start()
+    tasks = Keeper(periodic(settings), heartbeat.RUN / "worker-last.json", workers=2)
+    threading.Thread(target=tasks.loop, args=(stop,), daemon=True, name="periodic").start()
+
     # Beats while the main loop lives: the other threads go on for a while without it.
     beat = heartbeat.start("worker", threading.main_thread().is_alive)
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     log.info("worker ready")
     while not stop.is_set():
-        serve_one(redis_client, services, settings, stop)
+        serve_one(redis_client, collector, settings, stop)
     beat.set()
     scheduler.shutdown()
 

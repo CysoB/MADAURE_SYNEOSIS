@@ -8,16 +8,18 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from datasketch import MinHash
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from synoesis.core.changes import DOCUMENT_UPDATED, tell
 from synoesis.core.geo import detect_countries
 from synoesis.core.metrics import INJECTION_FLAGS
-from synoesis.core.models import Chunk, Document
+from synoesis.core.models import Chunk, Document, ProcessingStep
 from synoesis.core.outbox import DOCUMENT_INDEXED, enqueue
 from synoesis.enrich.names import arabic_variety
 from synoesis.ingest.core.models import RawItem, SourceConfig
@@ -77,6 +79,7 @@ class PipelineStats:
     duplicate: int = 0
     updated: int = 0
     suspected: int = 0
+    left: int = 0  # articles over the cap of the source, taken at the next visit
     withdrawn: int = 0  # claims whose sentence left the article
     changed: set[uuid.UUID] = field(default_factory=set)
     document_ids: list[uuid.UUID] = field(default_factory=list)
@@ -154,14 +157,35 @@ def _with_variety(meta: dict[str, object], p: PreparedDocument) -> dict[str, obj
 
 
 class Processor:
-    def __init__(self, embedder: Embedder, detector: InjectionDetector, dedup: DedupIndex) -> None:
+    """`defer`: nothing here loads a model. The passages wait without vector for the « embed »
+    stage, which also asks the injection model; an article is searchable only after it."""
+
+    def __init__(
+        self, embedder: Embedder, detector: InjectionDetector, dedup: DedupIndex,
+        defer: bool = False,
+    ) -> None:  # fmt: skip
         self.embedder = embedder
-        self.detector = detector
+        self.detector: InjectionDetector = RegexDetector() if defer else detector
         self.dedup = dedup
+        self.defer = defer
 
     def process(
-        self, session: Session, items: list[RawItem], source: SourceConfig
-    ) -> PipelineStats:
+        self, session: Session, items: list[RawItem], source: SourceConfig,
+        weigh: Callable[[PreparedDocument], int] | None = None, hold: str | None = None,
+    ) -> PipelineStats:  # fmt: skip
+        """`weigh` gives the priority of an article, `hold` why its analysis is put off."""
+        added = len(self.dedup.added)
+        try:
+            return self._process(session, items, source, weigh, hold)
+        except BaseException:
+            # The database goes back: the index of near copies must not remember ghosts.
+            self.dedup.forget_since(added)
+            raise
+
+    def _process(
+        self, session: Session, items: list[RawItem], source: SourceConfig,
+        weigh: Callable[[PreparedDocument], int] | None, hold: str | None,
+    ) -> PipelineStats:  # fmt: skip
         stats = PipelineStats(fetched=len(items))
         to_embed: list[tuple[Chunk, str]] = []
         for item in items:
@@ -169,6 +193,10 @@ class Processor:
             document = self._store(session, prepared, stats)
             if document is None:
                 continue
+            if weigh is not None:
+                document.priority = weigh(prepared)
+            if document.id not in stats.changed:
+                document.hold = hold
             kept: dict[str, Chunk] = {}
             changed = document.id in stats.changed
             if changed:
@@ -202,6 +230,13 @@ class Processor:
                 stats.suspected += 1
                 INJECTION_FLAGS.labels(prepared.injection_detector).inc()
 
+        if self.defer:
+            waiting = {chunk.document_id for chunk, _ in to_embed}
+            for document_id in stats.document_ids:
+                if document_id not in waiting:  # only fewer passages: nothing to compute
+                    enqueue(session, "document", str(document_id), DOCUMENT_INDEXED)
+            session.flush()
+            return stats
         vectors = self.embedder.embed([text for _, text in to_embed])
         for (chunk, _), vector in zip(to_embed, vectors, strict=True):
             chunk.embedding = vector
@@ -223,6 +258,9 @@ class Processor:
         if existing is not None:
             if existing.content_hash == p.content_hash:
                 stats.duplicate += 1
+                if existing.retracted_at is not None:
+                    # Gone for a while at its source, and back as it was: cited again.
+                    self._restore(session, existing)
                 return None
             # Same URL, new content: an update of the same document.
             keep_version(session, existing, p.title, p.body)
@@ -233,6 +271,14 @@ class Processor:
             existing.connector_version = item.connector_version
             existing.injection_suspected = p.injection_suspected
             existing.injection_score = p.injection_score
+            existing.injection_detector = p.injection_detector
+            # What was read from the former text goes with it.
+            existing.countries, existing.language = p.countries, p.language
+            existing.wire_agency, existing.sanitize_report = p.wire_agency, p.sanitize_report
+            existing.minhash = minhash_to_bytes(p.minhash) if p.minhash is not None else None
+            existing.meta = _with_variety(
+                {k: v for k, v in (existing.meta or {}).items() if k != "arabic_variety"}, p
+            )
             stats.changed.add(existing.id)
             stats.updated += 1
             return existing
@@ -268,7 +314,14 @@ class Processor:
             meta=_with_variety(item.metadata, p),
         )
         exact = session.scalars(
-            select(Document).where(Document.content_hash == p.content_hash).limit(1)
+            select(Document)
+            .where(
+                Document.content_hash == p.content_hash,
+                # The copy of an article its publisher took down stands by itself.
+                Document.retracted_at.is_(None),
+                Document.duplicate_of.is_(None),
+            )
+            .limit(1)
         ).first()
         if exact is not None:
             # Same content under another URL: keep it for provenance, do not index twice.
@@ -294,6 +347,19 @@ class Processor:
             self.dedup.add(document.id, document.origin_cluster_id, p.minhash, p.wire_agency)
         stats.new += 1
         return document
+
+    @staticmethod
+    def _restore(session: Session, document: Document) -> None:
+        """Published again: back in the index, and read again since its claims were withdrawn."""
+        document.retracted_at = None
+        document.meta = {k: v for k, v in (document.meta or {}).items() if k != "retracted"}
+        session.execute(
+            delete(ProcessingStep).where(
+                ProcessingStep.document_id == document.id, ProcessingStep.step == "claims"
+            )
+        )
+        enqueue(session, "document", str(document.id), DOCUMENT_INDEXED, {"reason": "restored"})
+        tell(session, DOCUMENT_UPDATED, document.id, {})
 
 
 def load_dedup_index(session: Session, index: DedupIndex, lookback_days: int) -> DedupIndex:

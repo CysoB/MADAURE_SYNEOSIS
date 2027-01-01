@@ -26,8 +26,9 @@ from synoesis.core.telemetry import (
     get_tracer,
 )
 from synoesis.llm.budgets import Budget, BudgetExceeded, CircuitBreaker
-from synoesis.llm.quota import QuotaBook, SqlStateStore
+from synoesis.llm.quota import ModelState, QuotaBook, SqlStateStore
 from synoesis.llm.ratelimit import RateLimitPacer
+from synoesis.llm.shares import daily_share
 from synoesis.llm.usage import UsageRecord, UsageRecorder, is_rate_limit
 from synoesis.prompts import fixed_first, name_of
 
@@ -144,7 +145,9 @@ class LangChainProvider:
         pacer: RateLimitPacer | None = None,
         routes: dict[str, list[str]] | None = None,
         quota: QuotaBook | None = None,
+        shares: Callable[[str, list[ModelState]], datetime | None] | None = None,
     ) -> None:
+        self.shares = shares
         self.routes = routes or {}
         self.quota = quota
         self.name = name
@@ -201,6 +204,12 @@ class LangChainProvider:
                 f"{self.name}: quota reserved or spent for {purpose}, "
                 f"next try {soonest:%Y-%m-%d %H:%M} UTC",
                 soonest,
+            )
+        if self.shares and (until := self.shares(purpose, [self.quota.state(m) for m in models])):
+            raise QuotaExhausted(
+                f"{self.name}: daily share of this use spent ({purpose}), "
+                f"next try {until:%Y-%m-%d %H:%M} UTC",
+                until,
             )
         return ready
 
@@ -463,7 +472,9 @@ def _groq(settings: Settings, recorder: UsageRecorder | None) -> LangChainProvid
         "light": settings.llm_model_light,
         "large": settings.llm_model_heavy,
     }
-    return LangChainProvider("groq", models, factory, recorder, pacer, settings.routes(), quota)
+    return LangChainProvider(
+        "groq", models, factory, recorder, pacer, settings.routes(), quota, daily_share()
+    )
 
 
 def check_models(settings: Settings) -> dict[str, bool]:
