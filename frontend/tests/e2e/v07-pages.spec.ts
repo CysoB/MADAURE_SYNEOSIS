@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
   page.on("pageerror", (error) => crashes.push(error.message));
   await page.route(`${API}/**`, async (route) => {
     if (["GET", "HEAD", "OPTIONS"].includes(route.request().method())) return route.fallback();
+    if (route.request().url().endsWith("/flow/estimate")) return route.fallback(); // computes, writes nothing
     return route.fulfill({ json: {}, headers: { "access-control-allow-origin": "*" } });
   });
 });
