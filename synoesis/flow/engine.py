@@ -27,8 +27,9 @@ from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
 from synoesis.core.heavy import give_way, heavy_task
 from synoesis.core.models import Document, LLMTask
-from synoesis.core.resources import BACKLOG, FOLLOWED, FRESH, Need
+from synoesis.core.resources import BACKLOG, FOLLOWED, FRESH, MACHINE, Need
 from synoesis.flow.settings import FlowSettings, current
+from synoesis.models.client import ModelsBusy
 
 log = logging.getLogger(__name__)
 STATE = Path("var/flow/state.json")
@@ -114,6 +115,9 @@ class Engine:
                 wait = self.turn(stage)
             except Timeout:
                 continue  # asked to stop while waiting
+            except ModelsBusy:  # nothing is counted against the articles
+                stage.state = {"state": "attend", "reason": MACHINE}
+                wait = 60.0
             except Exception as exc:
                 log.exception("stage %s failed", stage.name)
                 stage.state = {"state": "erreur", "reason": type(exc).__name__}
@@ -177,6 +181,12 @@ class Engine:
             return [d for d in stage.pick(session, size + len(out)) if d.id not in out][:size]
 
 
+def lost(ids: list[uuid.UUID], errors: list[str]) -> set[uuid.UUID]:
+    if any(ModelsBusy.__name__ in e for e in errors):
+        raise ModelsBusy
+    return {i for i in ids if any(e.startswith(str(i)) for e in errors)}
+
+
 # --- the stages of the worker -------------------------------------------------------------------
 
 
@@ -204,7 +214,7 @@ def build_stages(settings: Settings) -> list[Stage]:
         for doc_id in ids:
             _entities_of(mine, stats, doc_id)
             give_way()
-        return {i for i in ids if any(e.startswith(str(i)) for e in stats.errors)}
+        return lost(ids, stats.errors)
 
     def pick_rules(session: Session, limit: int) -> list[Document]:
         from synoesis.enrich.pipeline import pending_records
@@ -243,6 +253,8 @@ def build_stages(settings: Settings) -> list[Stage]:
                     attach_document(mine, stats, doc_id, None)
                 else:
                     rules_step(mine, stats, doc_id, watched["rows"])
+            except ModelsBusy:
+                raise
             except Exception:
                 log.exception("rule extraction failed for %s", doc_id)
                 failed.add(doc_id)

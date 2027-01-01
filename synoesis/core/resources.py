@@ -41,7 +41,7 @@ ALONE = "mémoire de la machine : une étape à la fois"
 REASONS = (TOKENS, MACHINE, CORES, SHARE, URGENT, BUSY, ALONE)
 # Under this much free memory the system puts the models back on the disk between two batches, and
 # three stages side by side read them again at each one: they then take turns.
-TIGHT_MB, BIG_MB = 1500, 200
+TIGHT_MB, BIG_MB = 2500, 200
 ASK_S, ASK_MOST_S = 0.5, 2.0  # a background task asks less and less often, under SEEN_S
 
 

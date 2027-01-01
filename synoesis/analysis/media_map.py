@@ -6,10 +6,13 @@ sources), never from a model."""
 
 from __future__ import annotations
 
+import hashlib
 import uuid
+import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -22,6 +25,7 @@ from synoesis.processing.translation import lookup
 
 SUITE = "media-map"  # kept with the other measured results, one row per run
 WINDOW = timedelta(days=30)
+VECTORS = Path("var/cache/title-vectors.npz")
 MIN_DOCUMENTS, MIN_SOURCES = 15, 20
 MIN_TONE = 5  # sentences with a tone word before a tone is given
 NOTE = (
@@ -216,6 +220,30 @@ class _Known:
         return [self._vectors[t] for t in texts]
 
 
+def remembered(embedder: Any, texts: list[str], path: Path = VECTORS) -> np.ndarray:
+    """Vectors of the titles of the month, kept from one run to the next: only the new ones go
+    through the model. Reading them all again held it for a quarter of an hour, every six hours."""
+    names = [hashlib.sha1(f"{embedder.model_name}|{t}".encode()).hexdigest() for t in texts]
+    known: dict[str, np.ndarray] = {}
+    try:
+        with np.load(path, allow_pickle=False) as kept:
+            known = dict(zip(kept["names"].tolist(), kept["vectors"], strict=True))
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        pass  # first run, or a file cut short: everything is computed again
+    missing = {n: t for n, t in zip(names, texts, strict=True) if n not in known}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    todo = list(missing)
+    for start in range(0, len(todo), 1024):  # what is done is kept, even if the rest is cut
+        part = todo[start : start + 1024]
+        found = embedder.embed([missing[n] for n in part])
+        known |= {n: np.asarray(v, np.float32) for n, v in zip(part, found, strict=True)}
+        used = [n for n in dict.fromkeys(names) if n in known]
+        draft = path.with_suffix(".part.npz")
+        np.savez(draft, names=np.array(used), vectors=np.stack([known[n] for n in used]))
+        draft.replace(path)
+    return np.stack([known[n] for n in names])
+
+
 def compute(session: Session, embedder: Any, now: datetime | None = None) -> dict[str, Any]:
     from synoesis.analysis.classifier import active_classifier, label_text
 
@@ -232,7 +260,7 @@ def compute(session: Session, embedder: Any, now: datetime | None = None) -> dic
     if not rows or classifier is None:
         return {"skipped": "no document or no local classifier"}
     texts = [label_text(d.title, d.summary) for d in rows]
-    vectors = unit(embedder.embed(texts))
+    vectors = unit(remembered(embedder, texts))
     known = _Known(embedder, texts, vectors)
     categories = [g.category for g in classifier.predict(texts, known)]
     english = lookup(session, [d.title for d in rows], "en")

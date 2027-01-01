@@ -21,6 +21,13 @@ log = logging.getLogger(__name__)
 RETRY_S = 30.0
 
 
+class ModelsBusy(RuntimeError):
+    """No memory on the machine: the work waits, its texts are not at fault."""
+
+
+MEMORY_WAITS_S = (2.0, 5.0, 10.0)
+
+
 class Models:
     """Same calls as `ModelHouse`. The service answers; if it is down, a local copy does."""
 
@@ -35,10 +42,19 @@ class Models:
         if self.url and time.monotonic() >= self._down_until:
             try:
                 answer = self._http.post(f"{self.url}/{name}", json=body)
+                for pause in MEMORY_WAITS_S:
+                    if answer.status_code != 503:
+                        break
+                    time.sleep(pause)  # the machine lacks memory: others will give some back
+                    answer = self._http.post(f"{self.url}/{name}", json=body)
+                if answer.status_code == 503:
+                    raise ModelsBusy("the machine has no memory left for the models")
                 answer.raise_for_status()
                 if self._local is not None:
                     self._local = None  # the service is back: the local copy is freed
                 return answer.json()
+            except httpx.ReadTimeout as exc:  # alive, and very late: no second copy beside it
+                raise ModelsBusy("the models do not answer in time") from exc
             except httpx.TransportError:
                 self._down_until = time.monotonic() + RETRY_S
                 log.warning("model service unreachable: local copy used")

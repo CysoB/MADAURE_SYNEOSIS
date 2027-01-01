@@ -8,7 +8,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from synoesis.core import heartbeat
@@ -70,6 +71,16 @@ class Pairs(BaseModel):
 class Ner(Texts):
     labels: list[str]
     threshold: float = Field(0.5, gt=0, lt=1)
+
+
+@app.exception_handler(Exception)
+def short_of_memory(_: Request, exc: Exception) -> JSONResponse:
+    """The machine has no memory left: give back what is held, and say so. It is not the fault
+    of the text, which must not be counted as unreadable."""
+    if isinstance(exc, MemoryError) or "bad allocation" in str(exc):
+        house.free()
+        return JSONResponse({"detail": "mémoire"}, 503)
+    return JSONResponse({"detail": type(exc).__name__}, 500)
 
 
 @app.get("/state")

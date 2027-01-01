@@ -369,3 +369,58 @@ def test_big_stages_take_turns_when_the_machine_is_short_of_memory(
     assert [w.task for w in places.read().waiting] == ["embed"]  # seen by the others: its turn
     monkeypatch.setattr(r, "available_mb", lambda: 6000)
     assert places.ask(rows[1], budget, 0) == ""
+
+
+def test_titles_already_read_are_not_read_again(tmp_path: Path) -> None:
+    from synoesis.analysis.media_map import remembered
+
+    asked: list[list[str]] = []
+
+    class Model:
+        model_name = "m"
+
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            asked.append(texts)
+            return [[float(len(t)), 1.0] for t in texts]
+
+    path = tmp_path / "v.npz"
+    assert remembered(Model(), ["un", "deux", "un"], path).tolist() == [[2, 1], [4, 1], [2, 1]]
+    assert remembered(Model(), ["deux", "trois"], path).tolist() == [[4, 1], [5, 1]]
+    assert asked == [["un", "deux"], ["trois"]]
+
+
+def test_a_machine_without_memory_is_not_an_unreadable_article(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+    import uuid
+
+    from fastapi.testclient import TestClient
+
+    from synoesis.flow.engine import Engine, Stage, lost
+    from synoesis.models import client, server
+
+    def full(_: list[str]) -> Any:
+        raise RuntimeError("[ONNXRuntimeError] : 1 : FAIL : bad allocation")
+
+    monkeypatch.setattr(server.house, "embed", full)
+    monkeypatch.setattr(client, "MEMORY_WAITS_S", (0.0, 0.0))
+    models = client.Models("http://models")
+    models._http = TestClient(server.app, "http://models", raise_server_exceptions=False)  # type: ignore[assignment]
+    with pytest.raises(client.ModelsBusy):
+        models.embed(["x"])
+    assert models._local is None  # no second copy on a machine that lacks memory
+
+    article, stop = uuid.uuid4(), threading.Event()
+    with pytest.raises(client.ModelsBusy):
+        lost([article], [f"{article}: ModelsBusy: the machine has no memory left"])
+    stage = Stage("entities", lambda *_: [], lambda _: set())
+    engine = Engine([stage], stop)
+
+    def turn(_: Stage) -> float:
+        stop.set()
+        raise client.ModelsBusy
+
+    monkeypatch.setattr(engine, "turn", turn)
+    engine.loop(stage)
+    assert (stage.state["reason"], stage.failed) == (r.MACHINE, {})
