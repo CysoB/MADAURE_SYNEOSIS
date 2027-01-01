@@ -540,3 +540,32 @@ Format : **contexte** / **choix** / **conséquence**.
 ## D116 — Une réponse ne montre que ce qui a été vérifié
 - Contexte : la revue de code a trouvé trois écarts aux invariants 2, 5 et 11.
 - Choix : dès qu'une affirmation est retirée, le texte du modèle est remplacé par la liste des affirmations gardées. Si le vérificateur ne répond pas, seuls les passages cités s'affichent, avec le motif, et rien n'entre en cache. Une preuve qui change pendant la rédaction laisse une marque d'une heure : la réponse est écartée au moment d'être gardée.
+
+## D117 — Un gardien séparé du worker
+- Contexte : arrêter la collecte arrêtait aussi les sauvegardes et les alertes.
+- Choix : un programme `keeper` porte sauvegardes, alertes, surveillance, nettoyage et relevés. Le worker ne fait que collecter et analyser. Les tâches du jour notent leur dernier passage sur disque : un redémarrage ne les repousse plus.
+
+## D118 — Un budget de mémoire au lieu d'une place unique
+- Contexte : une seule tâche lourde à la fois, et la collecte passait devant l'analyse.
+- Choix : chaque tâche réserve sa mémoire mesurée ; plusieurs travaillent ensemble tant que la somme tient dans le budget du profil et que la machine a de la mémoire libre. Ordre : priorité, part de temps due, attente. L'analyse peut toujours réclamer sa part minimale.
+
+## D119 — Étapes séparées, files dans PostgreSQL
+- Choix : `processing_steps` note chaque étape finie, sans nouveau système de files. Un article « métadonnées seulement » porte sa raison et reste récupérable.
+- Écart à la demande : normalisation et dédoublonnage se font dans la même passe que la récupération. Ils prennent quelques millisecondes ; les séparer aurait ajouté une file sans gain.
+
+## D120 — Calibrer sur des textes inventés
+- Choix : les vraies étapes, sur 16 textes écrits pour cela, dans une transaction annulée. Rien de collecté n'entre dans le dépôt, rien d'inventé n'entre dans la base. Les vitesses observées en travail réel corrigent ensuite l'estimation.
+
+## D121 — Un profil ne remplace pas un choix
+- Choix : changer de profil ne touche que les valeurs restées à celles du profil précédent. Chaque changement est une ligne datée et signée. Un réglage au-dessus de la capacité est accepté ; l'écran annonce le retard par heure.
+
+## D122 — Une source se propose, elle ne s'ajoute pas seule
+- Choix : les 13 candidates, le flux officiel de ReliefWeb et les fichiers de GDELT sont des propositions. `robots.txt` est lu d'abord ; un refus (401, 403, 429, 451) arrête la recherche, sans essayer une autre adresse. Une panne n'est pas notée comme un refus. Une source ajoutée commence en probation, fiabilité F.
+
+## D123 — GDELT par fichiers
+- Contexte : l'interface de GDELT ne répond plus depuis ce poste ; ses fichiers de 15 minutes répondent.
+- Choix : ne garder que les lignes qui citent un pays ou un acteur suivi. Une heure de retard au plus est rattrapée ; au-delà, l'écran le dit. C'est un signal de couverture, jamais une preuve.
+
+## D124 — Huit fusions d'entités défaites
+- Contexte : huit fusions automatiques réunissaient deux identifiants Wikidata différents.
+- Choix : elles sont annulées, avec le motif dans l'historique. Deux identifiants différents ne sont plus jamais réunis par la machine, et un nom sans identifiant n'est alors rattaché à aucun des deux. L'analyste peut les réunir à la main.

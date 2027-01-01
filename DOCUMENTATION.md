@@ -241,7 +241,7 @@ Un service (127.0.0.1:28010) charge une seule copie des modèles pour l’API, l
 
 ### 19. Exploitation — `synoesis/ops.py`, `system.py`, `envcheck.py`
 
-`make up`, `down` et `status` gèrent toute la plateforme sans toucher aux autres projets de la machine. Le worker écrit un relevé toutes les cinq minutes (`var/journal.jsonl`) : services, collectes, files, quotas, mémoire, disque, durée d’une recherche. Un problème crée une alerte. Une sauvegarde part chaque jour ; `ops restore-test` la restaure à côté et compte ses lignes. `ops env-check` teste chaque variable et n’affiche que « présente », « absente » ou « invalide ». Chaque programme donne un signe de vie toutes les 30 secondes ; `synoesis/supervisor.py`, lancé toutes les deux minutes par Windows, relance celui qui manque et l’inscrit dans Santé. Procédures : `docs/RUNBOOK.md`.
+`make up`, `down` et `status` gèrent toute la plateforme sans toucher aux autres projets de la machine. Le gardien (`keeper`) écrit un relevé toutes les cinq minutes (`var/journal.jsonl`) : services, collectes, files, quotas, mémoire, disque, durée d’une recherche. Un problème crée une alerte. Une sauvegarde part chaque jour ; `ops restore-test` la restaure à côté et compte ses lignes. `ops env-check` teste chaque variable et n’affiche que « présente », « absente » ou « invalide ». Chaque programme donne un signe de vie toutes les 30 secondes ; `synoesis/supervisor.py`, lancé toutes les deux minutes par Windows, relance celui qui manque et l’inscrit dans Santé. Procédures : `docs/RUNBOOK.md`.
 
 ### 20. Sécurité de la collecte et de l’API — `core/netguard.py`, `api/limits.py`
 
@@ -257,9 +257,27 @@ Le consommateur réindexe les seuls passages modifiés, retire les réponses gar
 
 Un article récent est relu chez sa source environ 6 heures puis 24 heures après sa collecte, par une demande conditionnelle et dans le respect de `robots.txt`. Santé compare, par famille de sources, le délai mesuré à chaque étape à l’objectif écrit dans la configuration.
 
+### 22. Débit réglable — `synoesis/flow/`
+
+Chaque article passe par des étapes séparées, chacune avec sa file dans PostgreSQL : récupération et dédoublonnage, vecteurs et index, entités, affirmations par règles, lecture par modèle de langue, traduction. Un arrêt ne perd rien : l’étape reprend là où elle en était.
+
+| Fichier | Rôle |
+| --- | --- |
+| `settings.py` | Réglages, profils, historique. La dernière ligne de `flow_settings` fait foi, relue toutes les quelques secondes |
+| `machine.py`, `calibrate.py` | Ce que la machine a, et ce qu’elle fait : chaque étape essayée sur 16 textes inventés, dans une transaction annulée |
+| `capacity.py` | Estimation : articles attendus, articles lisibles, délai pour vider la file, fraîcheur tenable |
+| `engine.py` | Choisit l’étape suivante selon sa priorité, sa part et son attente |
+| `collect.py`, `sources.py` | Rythme de chaque source, ralentissement des sources secondaires quand la file est longue |
+| `discover.py`, `manage.py` | Ajouter, suspendre ou retirer une source ; propositions |
+| `health.py` | Files, entrées, sorties, attentes, et le réglage le plus utile |
+
+Plusieurs tâches travaillent ensemble tant que leur mémoire réservée tient dans le budget du profil (`core/resources.py`). Les questions de l’analyste passent d’abord. L’analyse garde une part minimale du temps, que la collecte ne peut pas prendre.
+
+Sauvegardes, alertes, surveillance et nettoyage sont dans un programme à part, `keeper` : suspendre la collecte ne les arrête pas.
+
 ## L’application
 
-L’interface est une application Next.js. Elle occupe toute la hauteur de l’écran, fond `#05070D`, filet cyan, typographie Geist. Le fond porte une grille fine. Les panneaux sont des surfaces `#0A0F1B`, les accents cyan, ambre, rouge, vert et violet servent à distinguer un état, pas à décorer. Les libellés de navigation existent en français et en anglais ; le reste des écrans est en français. Le badge de version affiché est `MADAURE · v0.8`.
+L’interface est une application Next.js. Elle occupe toute la hauteur de l’écran, fond `#05070D`, filet cyan, typographie Geist. Le fond porte une grille fine. Les panneaux sont des surfaces `#0A0F1B`, les accents cyan, ambre, rouge, vert et violet servent à distinguer un état, pas à décorer. Les libellés de navigation existent en français et en anglais ; le reste des écrans est en français. Le badge de version affiché est `MADAURE · v0.9`.
 
 Le plancher analytique est le **1er septembre 2026**. Si l’URL n’a pas de date de début, ou une date antérieure, le bandeau la ramène à ce jour. Les documents plus anciens restent en base ; la chronologie de l’interface ne les explore pas comme période courante.
 
@@ -338,11 +356,13 @@ Le panneau **Fusionner ou séparer** réunit deux fiches d’un même acteur, ou
 
 **Alertes** (`/alerts`). Filtres par statut (non lue, lue, traitée, archivée), gravité et pays, tri par gravité. Le détail donne le motif, le corps, le nombre d’occurrences et le lien vers l’événement. Actions : marquer lue ou non lue, archiver. La page indique si la notification ntfy est configurée. La gravité affichée est celle de la règle ; elle ne mesure pas la confiance dans l’information.
 
-**Sources** (`/sources`). Tableau des collecteurs : statut, fiabilité, nombre de documents, âge du dernier succès, échecs consécutifs, dernière erreur. On ajoute une source (RSS par défaut, planification toutes les 30 minutes, plein texte en métadonnées seulement), on la teste, on l’active ou on la met en pause. Une source sans clé apparaît « désactivée, clé absente ». Une source neuve entre en probation. Elle en sort seule quand elle remplit tous les critères ; un panneau liste ces sorties et un clic les annule. Un autre propose les sorties que l’historique justifie sans remplir tous les critères  ; un troisième propose de mettre en pause les sources arabes redondantes, ce qui demande toujours un clic.
+**Sources** (`/sources`). Tableau des collecteurs : statut, fiabilité, nombre de documents, âge du dernier succès, échecs consécutifs, dernière erreur. On ajoute une source par l’adresse de son site : `robots.txt` et la réponse du site sont vérifiés, la fiche trouvée est montrée, et rien n’est ajouté sans confirmation. Un refus du site est affiché tel quel, sans autre essai. Un tableau règle la priorité, le rythme, le plafond et la profondeur d’analyse, source par source ou par groupe. Une source retirée garde ses articles. Des propositions et suggestions attendent un clic. Une source sans clé apparaît « désactivée, clé absente ». Une source neuve entre en probation. Elle en sort seule quand elle remplit tous les critères ; un panneau liste ces sorties et un clic les annule. Un autre propose les sorties que l’historique justifie sans remplir tous les critères  ; un troisième propose de mettre en pause les sources arabes redondantes, ce qui demande toujours un clic.
 
 **Annotation** (`/annotation`). Files d’étiquettes à valider pour le banc : routage, NLI, catégories, couverture, contradictions, extraction. Une touche par réponse, une touche pour annuler. Le jeu de test passe d’abord, puis les cas où les modèles hésitent le plus.
 
-**Santé** (`/health`). Ce qui demande attention, puis services, mémoire par programme, files, quotas, connecteurs en échec, sauvegardes et test de restauration. Courbes de mémoire, de durée de recherche, de files et d’échecs sur 6 heures à 7 jours.
+**Santé** (`/health`). Ce qui demande attention, puis services, mémoire par programme, files, quotas, connecteurs en échec, sauvegardes et test de restauration. Un tableau suit l’ingestion étape par étape : file, entrées, sorties, raison de l’attente, parts de calcul réelles et réglées. Courbes de mémoire, réservée et réelle, de durée de recherche, de files et d’échecs sur 6 heures à 7 jours.
+
+**Ingestion et analyse** (`/admin/ingestion`). Deux interrupteurs, collecte et analyse. Profil, mémoire, cœurs, carte graphique et recalibrage ; curseur de « discret » à « maximal » ou objectif chiffré ; plages horaires ; étapes ; parts du temps de calcul ; fraîcheur visée par famille ; partage du quota des modèles de langue ; conservation des pages brutes ; pays, acteurs et langues à lire d’abord. À côté, l’estimation dit ce que le réglage permet et ce qu’il coûte avant de l’appliquer. Un réglage trop ambitieux est accepté, avec le retard qu’il crée par heure. Historique, export et import.
 
 **Administration** (`/admin`). Un panneau donne l’état de chaque variable de `.env`, jamais sa valeur, et l’accord pour envoyer des textes privés à un fournisseur de secours. Choix de la langue de navigation : les titres et citations des sources restent dans leur langue d’origine. Quatre tuiles : jetons consommés depuis minuit UTC, budget quotidien restant, réponses 429 sur sept jours, délai médian du premier jeton mesuré dans le navigateur. Un graphique empilé (cyan pour l’entrée, violet pour la sortie) et un tableau par jour, modèle et usage (appels, jetons, latence p50/p95, TTFT, 429, erreurs). Le panneau Qualité analytique affiche la précision lexicale, la précision du modèle lorsqu’un lot existe, et la fidélité moyenne des investigations. Les panneaux de capacité montrent les modèles en rotation, leurs limites mesurées, la file et l’heure prévue pour la vider, les connecteurs désactivés faute de clé, le banc d’évaluation, et les modèles locaux avec leur licence. Les traces récentes listent le nom, le service, la durée et le statut, ou indiquent qu’aucune trace locale n’est disponible.
 

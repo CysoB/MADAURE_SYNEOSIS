@@ -1,4 +1,4 @@
-# MADAURE SYNOESIS — v0.8
+# MADAURE SYNOESIS — v0.9
 
 Plateforme OSINT multi-agentique et prospective (prototype de portfolio, **sans usage commercial**).
 
@@ -9,8 +9,9 @@ Plateforme OSINT multi-agentique et prospective (prototype de portfolio, **sans 
 - **v0.4 à v0.6** : brief du jour, couverture comparée, hypothèses concurrentes, traduction locale, affirmations lues sans modèle de langage, prévisions mensuelles à côté de VIEWS, signaux faibles, serveur MCP.
 - **v0.7** : mise en service. Toute la plateforme tient dans 4 Go, se lance en une commande, se surveille (écran Santé), se sauvegarde et se restaure.
 - **v0.8** : questions d'état répondues sans modèle, cache de réponses daté et retiré dès qu'une preuve change, articles corrigés ou supprimés suivis à leur source, délais et coûts par route dans l'écran Santé, contrôle de qualité avant chaque commit sensible.
+- **v0.9** : la collecte et l'analyse se règlent dans l'application, selon la machine : débit, mémoire, plages horaires, parts de calcul, priorité et rythme de chaque source, avec le coût annoncé avant de valider.
 
-Utiliser : [docs/GUIDE.md](docs/GUIDE.md). Exploiter : [docs/RUNBOOK.md](docs/RUNBOOK.md). Comprendre : [DOCUMENTATION.md](DOCUMENTATION.md).
+Installer ailleurs : [docs/INSTALLER.md](docs/INSTALLER.md). Utiliser : [docs/GUIDE.md](docs/GUIDE.md). Exploiter : [docs/RUNBOOK.md](docs/RUNBOOK.md). Comprendre : [DOCUMENTATION.md](DOCUMENTATION.md).
 Architecture de référence : [docs/architecture.md](docs/architecture.md).
 Écarts assumés : [docs/DECISIONS.md](docs/DECISIONS.md). Tests reportés : [docs/TODO_FINAL_TESTS.md](docs/TODO_FINAL_TESTS.md).
 
@@ -38,7 +39,7 @@ make seed && make geonames                           # 6. registre des sources, 
 make env-check                                       # 7. chaque clé : présente, absente ou invalide
 ```
 
-Ouvrir <http://127.0.0.1:3200>. Les premiers articles arrivent en quelques minutes, les premiers événements après la première passe de lecture. Les modèles locaux publiés sont téléchargés au premier usage (environ 1 Go). `python -m synoesis.ops models` construit des versions plus légères : une fois, 4 Go de disque temporaire, une dizaine de minutes ; ce n'est pas nécessaire pour commencer.
+Ouvrir <http://127.0.0.1:3200>. La collecte et l'analyse s'activent dans Administration → Ingestion et analyse. Les premiers articles arrivent en quelques minutes, les premiers événements après la première passe de lecture. Les modèles locaux publiés sont téléchargés au premier usage (environ 1 Go). `python -m synoesis.ops models` construit des versions plus légères : une fois, 4 Go de disque temporaire, une dizaine de minutes ; ce n'est pas nécessaire pour commencer.
 
 Ensuite : `make up`, `make down`, `make status`.
 
@@ -139,7 +140,7 @@ Une source qui échoue 3 fois de suite passe en `degraded` et bascule sur son re
 - `python -m synoesis.eval run --suite all --tag <version> --compare v0.4` : bancs d'essai, avec un code de sortie 1 en cas de régression.
 - Avant une migration : `python -m synoesis.cli backup`.
 
-Un connecteur ou un fournisseur dont la clé manque dans `.env` reste désactivé et le dit dans la page Administration. Les choix de conception sont dans `docs/DECISIONS.md` (D105 à D116 pour la v0.8).
+Un connecteur ou un fournisseur dont la clé manque dans `.env` reste désactivé et le dit dans la page Administration. Les choix de conception sont dans `docs/DECISIONS.md` (D117 à D124 pour la v0.9).
 
 ## Tests
 

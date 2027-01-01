@@ -18,7 +18,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +36,13 @@ MACHINE = "mémoire disponible insuffisante"
 CORES = "processeur occupé"
 SHARE = "part de temps"
 URGENT = "une tâche plus urgente attend"
-REASONS = (TOKENS, MACHINE, CORES, SHARE, URGENT)
+BUSY = "registre occupé"  # the machine is so loaded that the ledger itself is late
+ALONE = "mémoire de la machine : une étape à la fois"
+REASONS = (TOKENS, MACHINE, CORES, SHARE, URGENT, BUSY, ALONE)
+# Under this much free memory the system puts the models back on the disk between two batches, and
+# three stages side by side read them again at each one: they then take turns.
+TIGHT_MB, BIG_MB = 1500, 200
+ASK_S, ASK_MOST_S = 0.5, 2.0  # a background task asks less and less often, under SEEN_S
 
 
 @dataclass(frozen=True)
@@ -58,6 +64,7 @@ class Budget:
     )
     analysis_min: float = 0.4
     floor_mb: int = FLOOR_MB
+    alone: bool = False  # the machine is short of memory: one big task at a time
 
 
 @dataclass
@@ -102,7 +109,13 @@ def fits(row: Row, held: list[Row], budget: Budget) -> str:
         return TOKENS
     if sum(h.cores for h in held) + row.cores > budget.cores:
         return CORES
+    if budget.alone and row.mb >= BIG_MB and any(h.mb >= BIG_MB for h in held):
+        return ALONE
     return ""
+
+
+def now_on(budget: Budget) -> Budget:
+    return replace(budget, alone=available_mb() < TIGHT_MB)
 
 
 def debt(group: str, ledger: Ledger, budget: Budget) -> float:
@@ -130,7 +143,10 @@ def verdict(row: Row, ledger: Ledger, budget: Budget) -> str:
             continue
         # Only one that could start: a big task that waits must not stop the small ones, unless
         # it has waited long enough for the room to be kept for it.
-        if not fits(other, ledger.held, budget) or time.time() - other.since > 120:
+        why = fits(other, ledger.held, budget)
+        if why == ALONE and row.mb < BIG_MB:
+            continue  # it waits for the other big one, a small one takes nothing from it
+        if not why or time.time() - other.since > 120:
             return URGENT if order(other, ledger, budget)[0] < mine[0] else SHARE
     return ""
 
@@ -180,6 +196,7 @@ class Places:
 
     def ask(self, row: Row, budget: Budget, load_mb: int) -> str:
         """One try: takes the place and says nothing, or says why not."""
+        budget = now_on(budget)
 
         def edit(ledger: Ledger) -> str:
             row.seen = time.time()
@@ -203,12 +220,18 @@ class Places:
             ledger.waiting = [w for w in ledger.waiting if w.id != row.id]
             ledger.used[row.group] = ledger.used.get(row.group, 0.0) + seconds
 
-        self.change(edit)
+        for left in range(5, -1, -1):  # a place that is not given back would be lost for all
+            try:
+                self.change(edit)
+                return
+            except (Timeout, PermissionError):
+                if not left:
+                    raise
 
     def wanted_by(self, row: Row, budget: Budget) -> Row | None:
         """The task for which `row` should step aside: it goes before, and it only lacks the
         room `row` takes."""
-        ledger, now = self.read(), time.time()
+        ledger, now, budget = self.read(), time.time(), now_on(budget)
         others = [h for h in ledger.held if h.id != row.id]
         mine = order(row, ledger, budget)
         best = None
@@ -242,6 +265,12 @@ class Place:
     worked: float = 0.0
     documents: int = 0  # said by the task, for the rates of the health page
 
+    def _ask(self, load_mb: int) -> str:
+        try:
+            return self.places.ask(self.row, self.budget(), load_mb)
+        except (Timeout, PermissionError):
+            return BUSY
+
     def enter(
         self, wait: float = -1, on_wait: Callable[[str], None] | None = None,
         stop: Callable[[], bool] = lambda: False, load_mb: int | None = None,
@@ -250,8 +279,9 @@ class Place:
         least = self.need.mb if self.need.load_mb is None else self.need.load_mb
         load = least if load_mb is None else load_mb
         told: set[str] = set()
+        pause = ASK_S
         try:
-            while why := self.places.ask(self.row, self.budget(), load):
+            while why := self._ask(load):
                 if stop() or 0 <= wait <= time.monotonic() - began:
                     raise Timeout(str(self.places.folder / LEDGER))
                 if why not in told:
@@ -260,7 +290,9 @@ class Place:
                     if on_wait:
                         on_wait(why)
                 before = time.monotonic()
-                time.sleep(0.5)
+                time.sleep(pause)
+                if self.need.rank > QUESTION:
+                    pause = min(ASK_MOST_S, pause * 1.3)
                 self.waits[why] = self.waits.get(why, 0.0) + time.monotonic() - before
         except BaseException:
             self.places.leave(self.row, 0.0)

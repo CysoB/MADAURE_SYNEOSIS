@@ -15,9 +15,12 @@ from synoesis.ingest.core.models import QuarantinedItem
 
 
 @pytest.fixture(autouse=True)
-def default_flow() -> Iterator[None]:
-    """The settings the user chose on this machine must not change a test."""
+def default_flow(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The settings the user chose on this machine, and its free memory, must not change a test."""
+    from synoesis.core import resources
     from synoesis.flow import settings as flow
+
+    monkeypatch.setattr(resources, "available_mb", lambda: 8000)
 
     flow._kept.update(at=float("inf"), value=flow.FlowSettings(collect=True, analyse=True))
     yield

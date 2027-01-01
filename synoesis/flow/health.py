@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from synoesis.core.config import get_settings
 from synoesis.core.models import Document, Entity, LLMTask
+from synoesis.core.resources import ALONE, MACHINE, SHARE, TOKENS, URGENT
 from synoesis.core.resources import CORES as CORE_WAIT
-from synoesis.core.resources import MACHINE, SHARE, TOKENS, URGENT
 from synoesis.flow.capacity import last_calibration, waiting_now
 from synoesis.flow.engine import closed, read_state
 from synoesis.flow.settings import GROUPS, FlowSettings
@@ -82,11 +82,14 @@ def advise(
     free = int(machine.get("memory_mb", 0) * 0.75) - flow.memory_mb
     if enough and top == TOKENS and free >= 512:
         return say("memory_mb", flow.memory_mb + min(free, 1024), "Augmenter la mémoire accordée.")
-    if enough and top == MACHINE and flow.translate_scope != "titres":
-        return say(
-            "translate_scope", "titres",
-            "La mémoire de la machine manque : ne traduire que les titres.",
-        )  # fmt: skip
+    if enough and top in (MACHINE, ALONE):
+        if flow.translate_scope != "titres":
+            return say(
+                "translate_scope", "titres",
+                "La mémoire de la machine manque : ne traduire que les titres, et fermer les "
+                "programmes inutiles.",
+            )  # fmt: skip
+        return say("machine", None, "La mémoire de la machine manque : fermer des programmes.")
     if enough and top == CORE_WAIT and flow.cores < machine.get("cores", 1):
         return say("cores", flow.cores + 1, "Accorder un cœur de plus.")
     if flow.duty(now) < 0.95:

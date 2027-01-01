@@ -1,6 +1,6 @@
-# Revue de code : liste, sans correction
+# Revue de code
 
-Lecture du 31/12/2026, sur la branche `v0.8`. Ordre : modules des versions 0.1 à 0.5, puis les plus modifiés. Les trois points de gravité haute ont été corrigés le 01/01/2027, après la mesure de 6 heures, chacun avec son test (D116). Les autres ne sont pas corrigés ; les numéros de ligne sont ceux du 31/12.
+Lecture du 31/12/2026, sur la branche `v0.8`. Ordre : modules des versions 0.1 à 0.5, puis les plus modifiés. Les trois points de gravité haute ont été corrigés le 01/01/2027, après la mesure de 6 heures, chacun avec son test (D116). La v0.9 a corrigé les points 4 à 14, 19, 20, 22, 23, 24, 26, 27, 30 et 31, chacun avec un test. Restent 15, 16, 17, 18, 21, 25, 28, 29, 32, 33, 34 et 35. Les numéros de ligne sont ceux du 31/12.
 
 « Constaté » : vu dans la base ou en exécution. « Lu » : déduit du code, sans l'avoir provoqué.
 
@@ -23,48 +23,48 @@ Lecture du 31/12/2026, sur la branche `v0.8`. Ordre : modules des versions 0.1 �
 
 ## Moyenne
 
-**4. Les alertes « changement de confirmation » ne partent jamais** · `synoesis/alerts/runner.py:133` · constaté
+**4. Les alertes « changement de confirmation » ne partent jamais** · `synoesis/alerts/runner.py:133` · constaté · **corrigé (v0.9)**
 - Le moteur cherche `kind == "confirmation"` ; `enrich/pipeline.py:119` écrit `confirmation_changed`. En base : 791 changements, aucune alerte de cette règle.
 - Correction : une constante commune aux deux modules. Prévoir un plafond, sinon des centaines d'alertes arrivent d'un coup.
 
-**5. Deux entités Wikidata différentes sont fusionnées** · `synoesis/enrich/entity_merge.py:270` · constaté
+**5. Deux entités Wikidata différentes sont fusionnées** · `synoesis/enrich/entity_merge.py:270` · constaté · **corrigé (v0.9)**
 - `identity()` ne regarde pas l'identifiant Wikidata d'une personne. En base : 8 fusions actives entre identifiants différents. Certaines réunissent sans doute une même entité mal liée (António Guterres), mais deux homonymes seraient fusionnés de la même façon.
 - Correction : ne jamais fusionner automatiquement deux identifiants différents ; les proposer à l'analyste.
 
-**6. Transaction ouverte pendant le téléchargement et l'attente de la place** · `synoesis/ingest/core/runner.py:188` · constaté
+**6. Transaction ouverte pendant le téléchargement et l'attente de la place** · `synoesis/ingest/core/runner.py:188` · constaté · **corrigé (v0.9)**
 - La session et son verrou couvrent le réseau et `place()`. Une collecte a attendu 1 689 s le 31/12 : une connexion est restée « idle in transaction » pendant 28 min.
 - Correction : lire la configuration, fermer la session, télécharger, prendre la place, puis rouvrir pour écrire. Un verrou Redis ou de session remplace le verrou de transaction.
 
-**7. Une panne réseau est notée comme un refus de robots.txt** · `synoesis/ingest/core/robots.py:36`, `synoesis/ingest/connectors/rss.py:35` · constaté
+**7. Une panne réseau est notée comme un refus de robots.txt** · `synoesis/ingest/core/robots.py:36`, `synoesis/ingest/connectors/rss.py:35` · constaté · **corrigé (v0.9)**
 - Cinq sources portent `RobotsDisallowed` alors que leur robots.txt est seulement injoignable : tsa-algerie, burkina24, tchadinfos, initium-zh, mosaiquefm-ar. Le refus supposé dure 6 h en cache.
 - S'abstenir de collecter reste juste ; c'est le motif affiché qui est faux.
 - Correction : tester `readable()`, déjà écrit, lever une erreur distincte et réessayer après quelques minutes.
 
-**8. Un article republié à l'identique reste « retiré »** · `synoesis/processing/pipeline.py:224` · lu
+**8. Un article republié à l'identique reste « retiré »** · `synoesis/processing/pipeline.py:224` · lu · **corrigé (v0.9)**
 - Scénario : une page répond 404 deux fois pendant une panne du site, puis revient sans changement. L'empreinte est la même : la fonction sort avant la ligne qui efface `retracted_at`.
 - Correction : si `existing.retracted_at` est rempli, le vider et réindexer même à empreinte égale.
 
-**9. La copie d'un article retiré n'est pas indexée** · `synoesis/processing/pipeline.py:270` · lu
+**9. La copie d'un article retiré n'est pas indexée** · `synoesis/processing/pipeline.py:270` · lu · **corrigé (v0.9)**
 - Scénario : un média retire une dépêche, un autre publie le même texte. La copie est marquée doublon du document retiré et devient introuvable.
 - Correction : ajouter `retracted_at IS NULL` et `duplicate_of IS NULL` à la recherche du doublon exact.
 
-**10. Une mise à jour laisse d'anciennes informations sur l'article** · `synoesis/processing/pipeline.py:228` · lu
+**10. Une mise à jour laisse d'anciennes informations sur l'article** · `synoesis/processing/pipeline.py:228` · lu · **corrigé (v0.9)**
 - Titre et texte changent, mais pas `countries`, `language`, `minhash`, `wire_agency` ni `sanitize_report`. Un article corrigé de « Mali » en « Niger » reste filtré sous Mali.
 - Correction : recopier ces champs depuis `p`.
 
-**11. La réconciliation peut effacer un passage tout juste indexé** · `synoesis/projections/weaviate_sync.py:259` · lu
+**11. La réconciliation peut effacer un passage tout juste indexé** · `synoesis/projections/weaviate_sync.py:259` · lu · **corrigé (v0.9)**
 - La liste attendue est lue avant celle de Weaviate. Un document indexé entre les deux paraît en trop et est supprimé. Il manque alors à la recherche jusqu'au lendemain.
 - Correction : relire en base les identifiants « en trop » juste avant de les supprimer.
 
-**12. Les cinq essais d'un événement d'indexation peuvent brûler en quelques secondes** · `synoesis/projections/weaviate_sync.py:286` · lu
+**12. Les cinq essais d'un événement d'indexation peuvent brûler en quelques secondes** · `synoesis/projections/weaviate_sync.py:286` · lu · **corrigé (v0.9)**
 - La boucle continue tant qu'un événement réussit, et reprend chaque fois ceux qui viennent d'échouer. Après cinq tours, ils sont abandonnés.
 - Correction : ne présenter chaque événement qu'une fois par appel.
 
-**13. L'index anti-doublon garde des documents annulés** · `synoesis/processing/pipeline.py:294` · lu
+**13. L'index anti-doublon garde des documents annulés** · `synoesis/processing/pipeline.py:294` · lu · **corrigé (v0.9)**
 - `dedup.add` a lieu avant la validation. Si l'encodage échoue ensuite, la base revient en arrière, pas l'index. Au passage suivant, l'article ressemble à un fantôme et hérite d'un `origin_cluster_id` inexistant.
 - Correction : remplir l'index après le `flush`, ou retirer les ajouts en cas d'erreur.
 
-**14. Un article illisible pour un modèle ouvre le disjoncteur de tout le service** · `synoesis/llm/provider.py:425` · lu
+**14. Un article illisible pour un modèle ouvre le disjoncteur de tout le service** · `synoesis/llm/provider.py:425` · lu · **corrigé (v0.9)**
 - `InvalidOutput` et `RequestRefused` (HTTP 400, 413) comptent comme des pannes. Le 28/12, 64 appels sur 75 ont répondu 400 : assez pour couper aussi les réponses de l'analyste.
 - Correction : ne compter que les erreurs réseau et 5xx.
 
@@ -84,11 +84,11 @@ Lecture du 31/12/2026, sur la branche `v0.8`. Ordre : modules des versions 0.1 �
 - `_active` est déjà vidé ; `recover()` ne tourne qu'au démarrage. L'enquête est figée jusqu'au prochain redémarrage.
 - Correction : appeler `recover()` aussi dans la boucle, toutes les quelques minutes.
 
-**19. Tâches de 24 h repoussées à chaque redémarrage** · `synoesis/worker.py:367` et `:384` · lu
+**19. Tâches de 24 h repoussées à chaque redémarrage** · `synoesis/worker.py:367` et `:384` · lu · **corrigé (v0.9)**
 - Le résumé des alertes et la prévision mensuelle attendent 24 h après le démarrage. Sur une machine arrêtée chaque nuit, ils ne partent jamais.
 - Correction : garder en base la date du dernier passage et partir de là.
 
-**20. Traduction sans durée maximale** · `synoesis/enrich/runner.py:244` · lu
+**20. Traduction sans durée maximale** · `synoesis/enrich/runner.py:244` · lu · **corrigé (v0.9)**
 - `subprocess.run` n'a pas de `timeout`. Un processus bloqué occupe un des trois fils du planificateur, et la place lourde s'il l'a prise.
 - Correction : `timeout=seconds + 600`, avec une erreur claire.
 
@@ -96,26 +96,26 @@ Lecture du 31/12/2026, sur la branche `v0.8`. Ordre : modules des versions 0.1 �
 - `select(Document)` ramène près de 17 000 articles complets pour compter les traductions.
 - Correction : un `count` sur `metadata->'translations'->'fr'`.
 
-**22. Événements non lus par les alertes au-delà de 400** · `synoesis/alerts/runner.py:84` · lu
+**22. Événements non lus par les alertes au-delà de 400** · `synoesis/alerts/runner.py:84` · lu · **corrigé (v0.9)**
 - `limit(400)` sans tri : après une grosse journée, des événements sont ignorés au hasard.
 - Correction : filtrer en SQL par pays et catégorie, et trier du plus récent au plus ancien.
 
-**23. Notification envoyée à l'intérieur de la transaction** · `synoesis/alerts/runner.py:284` · lu
+**23. Notification envoyée à l'intérieur de la transaction** · `synoesis/alerts/runner.py:284` · lu · **corrigé (v0.9)**
 - `send` appelle ntfy avant la validation. Si celle-ci échoue, la notification est partie, l'alerte n'existe pas et le cycle suivant l'envoie encore.
 - Correction : valider, puis envoyer, puis noter `notified_at`.
 
 ## Basse
 
-**24. Panne réseau comptée comme « refusé » à la relecture** · `synoesis/ingest/core/recheck.py:138` · lu
+**24. Panne réseau comptée comme « refusé » à la relecture** · `synoesis/ingest/core/recheck.py:138` · lu · **corrigé (v0.9)**
 - Le statut vaut 0 sans réponse, et 0 < 500. Correction : tester `status == 0`.
 
 **25. Dates futures comparées comme du texte** · `synoesis/agents/verification.py:278` · lu
 - « 23:30+03:00 » paraît postérieur à « 20:45+00:00 ». L'effet est prudent : l'affirmation baisse à tort. Correction : comparer des `datetime`.
 
-**26. Articles perdus au-delà de `max_items`** · `synoesis/ingest/connectors/rss.py:52` · lu
+**26. Articles perdus au-delà de `max_items`** · `synoesis/ingest/connectors/rss.py:52` · lu · **corrigé (v0.9)**
 - Le reste du flux est ignoré, puis l'ETag enregistré donne 304. Correction : journaliser le nombre laissé et ne pas garder l'ETag dans ce cas.
 
-**27. Quarantaine perdue quand la collecte échoue** · `synoesis/ingest/core/runner.py:225` · lu
+**27. Quarantaine perdue quand la collecte échoue** · `synoesis/ingest/core/runner.py:225` · lu · **corrigé (v0.9)**
 - `_record_quarantine` n'est appelé qu'en cas de succès. Correction : l'appeler aussi après `_record_failure`.
 
 **28. Jetons non comptés quand le lecteur quitte la page** · `synoesis/llm/provider.py:336` · lu
@@ -124,10 +124,10 @@ Lecture du 31/12/2026, sur la branche `v0.8`. Ordre : modules des versions 0.1 �
 **29. Préchauffage muet** · `synoesis/api/main.py:66` · lu
 - `except Exception: return` sans trace : une première question lente reste inexpliquée. Correction : une ligne de journal.
 
-**30. MinIO en panne vu comme « objet absent »** · `synoesis/core/storage.py:66` · lu
+**30. MinIO en panne vu comme « objet absent »** · `synoesis/core/storage.py:66` · lu · **corrigé (v0.9)**
 - Correction : ne renvoyer `False` que pour `NoSuchKey`.
 
-**31. Colonnes filtrées sans index** · `documents.collected_at`, `ingest_runs.started_at` · constaté pour l'absence d'index
+**31. Colonnes filtrées sans index** · `documents.collected_at`, `ingest_runs.started_at` · constaté pour l'absence d'index · **corrigé (v0.9)**
 - Lues par l'anti-doublon, la fraîcheur et le journal. Sans effet visible à 17 000 lignes. Correction : une migration, avec l'index partiel `outbox (id) WHERE processed_at IS NULL` (36 000 lignes relues à chaque passage).
 
 **32. Compteurs « 0 » pendant le chargement ou la panne** · `frontend/src/app/map/page.tsx:157`, `frontend/src/app/alerts/page.tsx:89`, `frontend/src/components/shell/AlertBell.tsx:31` · lu

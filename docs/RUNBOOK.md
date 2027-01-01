@@ -12,7 +12,21 @@ Règle commune : ces commandes n'agissent que sur les conteneurs `synoesis-*` et
 
 Une commande déjà faite peut être relancée : ce qui tourne n'est pas relancé. Un seul programme : `python -m synoesis.ops up --only worker`.
 
-Suspendre la collecte et l'analyse sans couper l'application : `python -m synoesis.ops down --only worker`. Les questions, les enquêtes et les écrans restent ouverts sur les données déjà en base ; les alertes, les sauvegardes automatiques et la relecture des articles s'arrêtent aussi.
+## Arrêter ou reprendre la collecte et l'analyse
+
+Écran **Administration → Ingestion et analyse**, ou :
+
+```bash
+python -m synoesis.ops flow                               # où en est-on
+python -m synoesis.ops flow --collect off --analyse off   # tout suspendre
+python -m synoesis.ops flow --collect on --analyse on     # reprendre
+```
+
+L'effet vient en quelques secondes ; l'article en cours est fini. Ne pas arrêter le worker pour cela. Les sauvegardes, les alertes, la surveillance et le nettoyage vivent dans un autre programme (`keeper`) et continuent. Une tâche du jour manquée pendant la pause part à la reprise. Vérifier les alertes à tout moment : `python -m synoesis.ops alert-test`.
+
+## Changer de profil
+
+`python -m synoesis.ops flow --profile léger` (ou `standard`, `puissant`), ou le même écran. Les valeurs réglées à la main sont gardées. L'historique de l'écran dit qui a changé quoi, et l'ancienne valeur.
 
 ## Arrêter
 
@@ -85,14 +99,25 @@ Mettre la même valeur dans `POSTGRES_PASSWORD` **et** `DATABASE_URL` (`SYNOESIS
 
 | Ce qu'on voit | Ce que c'est | Que faire |
 |---|---|---|
-| `heavy` reste sur la même tâche des heures | un programme lourd est bloqué | trouver le programme dans `var/heavy.holder`, l'arrêter : le système libère la place aussitôt. Ne pas effacer `var/heavy.lock` |
-| « mémoire disponible insuffisante » dans `var/logs/worker.log` | une tâche attend de la mémoire | fermer un autre programme ; elle part seule |
+| une tâche garde sa place des heures | un programme lourd est bloqué | `make status` donne son numéro ; l'arrêter libère la mémoire réservée aussitôt |
+| « budget mémoire du profil » ou « mémoire de la machine » dans Santé, Attentes | une tâche attend de la mémoire | budget : monter la mémoire du profil ; machine : fermer un autre programme. Elle part seule |
 | `llm` : beaucoup de `claims` ou `retitle` en attente | quota gratuit du jour épuisé | attendre ; il se recharge au fil des 24 h. `python -m synoesis.cli llm status` montre ce qui reste |
 | `translate` élevé | traductions locales en retard | `python -m synoesis.cli translate-missing --minutes 60` |
-| beaucoup de documents sans entités | lecture en retard | `python -m synoesis.enrich.cli run --limit 500 --max-minutes 60` |
+| beaucoup de documents sans entités | lecture en retard | « Résorber un retard », plus bas |
 | `index` ne descend pas | Weaviate ne répond pas | `docker compose restart weaviate` ; rien n'est perdu, la file est dans la base |
 
 Des tâches restées « running » après une coupure sont remises en attente par le passage suivant de la file.
+
+## Résorber un retard
+
+Santé, « Ingestion, étape par étape » : la file, ce qui entre, ce qui sort, et pourquoi une étape attend. Une alerte part si la file grandit pendant une heure. Dans l'ordre :
+
+1. Appliquer le réglage conseillé sous le tableau, si le poste peut le supporter. Rien n'est changé sans vous.
+2. Suspendre la seule collecte : `python -m synoesis.ops flow --collect off`. L'analyse prend tout le temps de calcul.
+3. Dans **Sources**, passer les sources secondaires en « métadonnées seulement » ou en priorité basse. Leurs articles restent comptés et consultables ; « Envoyer à l'analyse » les reprend.
+4. La nuit : activer les plages horaires avec rattrapage de nuit.
+
+Au-delà du seuil de file, la collecte espace seule les sources secondaires. Aucun article n'est jeté.
 
 ## Une source en échec
 
@@ -115,7 +140,7 @@ Des tâches restées « running » après une coupure sont remises en attente pa
 
 ## Alertes d'exploitation
 
-Le worker surveille les services, les sources, les quotas, la mémoire, le disque et l'âge de la sauvegarde. Un problème crée une alerte dans l'écran **Alertes**. L'envoi sur téléphone demande `NTFY_ENABLED=true` : le message dit seulement qu'il y a une alerte, sans contenu.
+Le gardien (`keeper`) surveille les services, les sources, les quotas, la mémoire, le disque et l'âge de la sauvegarde. Un problème crée une alerte dans l'écran **Alertes**. L'envoi sur téléphone demande `NTFY_ENABLED=true` : le message dit seulement qu'il y a une alerte, sans contenu.
 
 ## Essai d'endurance
 

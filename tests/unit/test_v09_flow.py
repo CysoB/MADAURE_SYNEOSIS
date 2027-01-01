@@ -331,3 +331,41 @@ def test_real_work_corrects_the_calibration(tmp_path: Path) -> None:
     steps = {"rules": {"per_minute": 99, "mb": 1}, "embed": {"per_minute": 50, "mb": 2}}
     got = capacity.known_rates(steps, seen)
     assert got["rules"] == {"per_minute": 20.0, "mb": 1} and got["embed"]["per_minute"] == 50
+
+
+def test_a_ledger_that_is_late_makes_a_task_wait_and_never_fail(tmp_path: Path) -> None:
+    from filelock import Timeout
+
+    places = r.Places(tmp_path)
+    real, late = places.change, [2]
+
+    def change(edit: Any) -> Any:
+        if late[0]:
+            late[0] -= 1
+            raise Timeout("ledger.lock")
+        return real(edit)
+
+    places.change = change  # type: ignore[method-assign]
+    need = r.Need("x", mb=10)
+    place = r.Place(places, need, r.Row.of(need, time.time()), lambda: r.Budget(floor_mb=0))
+    place.enter(load_mb=0)
+    assert set(place.waits) == {"registre occupé"}
+    late[0] = 3
+    place.leave()
+    assert places.read().held == []
+
+
+def test_big_stages_take_turns_when_the_machine_is_short_of_memory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    places, budget = r.Places(tmp_path), r.Budget(mb=5000, cores=8, floor_mb=0)
+    rows = [
+        r.Row.of(r.Need("entities", "analysis", 1151, 2), 1.0),
+        r.Row.of(r.Need("embed", "embed", 671, 2), 2.0),
+        r.Row.of(r.Need("collecte", "other", 50, 1), 3.0),
+    ]
+    monkeypatch.setattr(r, "available_mb", lambda: 900)
+    assert [places.ask(row, budget, 0) for row in rows] == ["", r.ALONE, ""]
+    assert [w.task for w in places.read().waiting] == ["embed"]  # seen by the others: its turn
+    monkeypatch.setattr(r, "available_mb", lambda: 6000)
+    assert places.ask(rows[1], budget, 0) == ""
