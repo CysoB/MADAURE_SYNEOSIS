@@ -44,7 +44,7 @@ REASONS = (TOKENS, MACHINE, CORES, SHARE, URGENT, BUSY, ALONE)
 TIGHT_MB, BIG_MB = 2500, 200
 # A busy computer never has a whole model's worth of memory free. What is asked shrinks while the
 # task waits: after this delay the floor alone counts, and the system makes the room itself.
-PATIENCE_S = 600.0
+PATIENCE_S = 120.0
 ASK_S, ASK_MOST_S = 0.5, 2.0  # a background task asks less and less often, under SEEN_S
 
 

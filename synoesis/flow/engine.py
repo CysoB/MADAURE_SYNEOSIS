@@ -27,7 +27,7 @@ from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
 from synoesis.core.heavy import give_way, heavy_task
 from synoesis.core.models import Document, LLMTask
-from synoesis.core.resources import BACKLOG, FOLLOWED, FRESH, MACHINE, Need
+from synoesis.core.resources import BACKLOG, FOLLOWED, FRESH, MACHINE, TIGHT_MB, Need, available_mb
 from synoesis.flow.settings import FlowSettings, current
 from synoesis.models.client import ModelsBusy
 
@@ -296,13 +296,22 @@ class TranslateLoop:
                     continue
                 self.state = {"state": "travaille", "reason": ""}
                 began = time.monotonic()
-                log.info("translate: %s", translate_apart(self.settings.translate_seconds))
+                alone = available_mb() < TIGHT_MB
+                seconds = self.settings.translate_seconds / (2 if alone else 1)
+                log.info("translate: %s", translate_apart(seconds))
                 worked = time.monotonic() - began
-                self.stop.wait(max(20.0, min(300.0, worked * (1 / flow.duty(now) - 1))))
+                self.stop.wait(rest_s(worked, flow, now, alone))
             except Exception as exc:
                 log.warning("translation failed: %s", type(exc).__name__)
                 self.state = {"state": "erreur", "reason": type(exc).__name__}
                 self.stop.wait(60)
+
+
+def rest_s(worked: float, flow: FlowSettings, now: datetime, alone: bool) -> float:
+    """Rest after a batch. When the stages take turns, the translation would fill every pause of
+    the analysis and hold it for minutes: it then keeps to its share by itself."""
+    part = flow.shares["translate"] / sum(flow.shares.values()) if alone else 1.0
+    return max(20.0, min(1800.0 if alone else 300.0, worked * (1 / (flow.duty(now) * part) - 1)))
 
 
 NOT_CHOSEN = "langue non choisie"

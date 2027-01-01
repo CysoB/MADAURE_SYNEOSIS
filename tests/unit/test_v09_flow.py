@@ -426,15 +426,23 @@ def test_a_machine_without_memory_is_not_an_unreadable_article(
     assert (stage.state["reason"], stage.failed) == (r.MACHINE, {})
 
 
+def test_the_translation_keeps_to_its_share_when_stages_take_turns() -> None:
+    from synoesis.flow.engine import rest_s
+
+    flow, now = FlowSettings(intensity=100), datetime(2027, 1, 4, 12)
+    assert rest_s(120, flow, now, alone=False) == 20
+    assert rest_s(120, flow, now, alone=True) == pytest.approx(680)  # 15 % of the time
+
+
 def test_a_busy_machine_delays_a_stage_and_never_bars_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(r, "available_mb", lambda: 700)
-    assert [r.still_asked(1000, s) for s in (0, 300, 600, 9999)] == [1000, 500, 0, 0]
+    assert [r.still_asked(1000, s) for s in (0, 60, 120, 9999)] == [1000, 500, 0, 0]
     need, places = r.Need("entities", "analysis", 1151, 2), r.Places(tmp_path)
     row = r.Row.of(need, time.time())
     assert places.ask(row, r.Budget(mb=5000), r.still_asked(1151, 0)) == r.MACHINE
-    assert places.ask(row, r.Budget(mb=5000), r.still_asked(1151, 500)) == ""
+    assert places.ask(row, r.Budget(mb=5000), r.still_asked(1151, 100)) == ""
     monkeypatch.setattr(r, "available_mb", lambda: 200)  # the floor holds, whatever the wait
     places.leave(row, 0)
     assert places.ask(row, r.Budget(mb=5000), 0) == r.MACHINE
