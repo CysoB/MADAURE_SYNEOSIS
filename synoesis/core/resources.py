@@ -42,6 +42,9 @@ REASONS = (TOKENS, MACHINE, CORES, SHARE, URGENT, BUSY, ALONE)
 # Under this much free memory the system puts the models back on the disk between two batches, and
 # three stages side by side read them again at each one: they then take turns.
 TIGHT_MB, BIG_MB = 2500, 200
+# A busy computer never has a whole model's worth of memory free. What is asked shrinks while the
+# task waits: after this delay the floor alone counts, and the system makes the room itself.
+PATIENCE_S = 600.0
 ASK_S, ASK_MOST_S = 0.5, 2.0  # a background task asks less and less often, under SEEN_S
 
 
@@ -112,6 +115,10 @@ def fits(row: Row, held: list[Row], budget: Budget) -> str:
     if budget.alone and row.mb >= BIG_MB and any(h.mb >= BIG_MB for h in held):
         return ALONE
     return ""
+
+
+def still_asked(load_mb: int, waited_s: float) -> int:
+    return int(load_mb * max(0.0, 1 - waited_s / PATIENCE_S))
 
 
 def now_on(budget: Budget) -> Budget:
@@ -281,7 +288,7 @@ class Place:
         told: set[str] = set()
         pause = ASK_S
         try:
-            while why := self._ask(load):
+            while why := self._ask(still_asked(load, time.monotonic() - began)):
                 if stop() or 0 <= wait <= time.monotonic() - began:
                     raise Timeout(str(self.places.folder / LEDGER))
                 if why not in told:
