@@ -122,6 +122,8 @@ def _supervise(settings: Settings, but: str) -> list[tuple[str, str]]:
         return []
     if 0 < _last_life() < psutil.boot_time():
         faults = {n: "redémarrage du PC" for n in faults}
+    # Stopped by hand while this was looking: it stays stopped.
+    faults = {n: why for n, why in faults.items() if n in wanted()}
     for name, why in faults.items():
         _stop(name)
         command, folder = known[name]

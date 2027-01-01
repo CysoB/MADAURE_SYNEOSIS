@@ -275,6 +275,14 @@ def _search_ms(settings: Settings) -> int | None:
         return None
 
 
+def flow_sample(session: Any) -> dict[str, Any]:
+    from synoesis.flow.health import sample as measured
+    from synoesis.flow.settings import current
+
+    flow = current()
+    return {**measured(session), "collect": flow.collect, "analyse": flow.analyse}
+
+
 def sample(settings: Settings) -> dict[str, Any]:
     now = state(settings)
     since = datetime.now(UTC) - timedelta(minutes=5)
@@ -287,8 +295,10 @@ def sample(settings: Settings) -> dict[str, Any]:
             {"since": since},
         ).one()
         documents = session.scalar(text("select count(*) from documents"))
+        flow = flow_sample(session)
     return {
-        **now, "search_ms": _search_ms(settings), "runs": runs[0], "failed_runs": runs[1],
+        **now, "flow": flow, "search_ms": _search_ms(settings),
+        "runs": runs[0], "failed_runs": runs[1],
         "documents": documents,
     }  # fmt: skip
 
@@ -303,7 +313,34 @@ def journal(settings: Settings, path: Path = JOURNAL) -> dict[str, Any]:
             kept = deque(lines, maxlen=JOURNAL_LINES)
         path.write_text("".join(kept), encoding="utf-8")
     raise_alerts(settings, line)
+    watch_backlog(settings)
     return line
+
+
+def watch_backlog(settings: Settings) -> int | None:
+    """Queue that grows for more than an hour: said with the setting that would help most."""
+    from synoesis.alerts.system import raise_alert
+    from synoesis.flow.capacity import last_calibration
+    from synoesis.flow.health import advise, growing, recent_turns, waits
+    from synoesis.flow.settings import current
+
+    flow = current()
+    if not (flow.collect or flow.analyse):
+        return None
+    more = growing(read_journal(1.3), datetime.now(UTC))
+    if more is None:
+        return None
+    with session_scope() as session:
+        row = last_calibration(session)
+        advice = advise(
+            flow, waits(recent_turns()), row.machine if row else {}, datetime.now()
+        )["sentence"]  # fmt: skip
+        raise_alert(
+            session, settings, "backlog", f"file d'analyse : {more} articles de plus en une heure",
+            f"Réglage le plus utile : {advice} Rien n'est changé sans vous.", "warning", "growing",
+            "admin",
+        )  # fmt: skip
+    return more
 
 
 def read_journal(hours: float, points: int = 300, path: Path = JOURNAL) -> list[dict[str, Any]]:
@@ -357,6 +394,7 @@ def problems(line: dict[str, Any], now: datetime | None = None) -> list[tuple[st
             f"{f['target_min']} min",
         )
         for f in line.get("late") or []
+        if line.get("flow", {}).get("collect", True)  # paused by the user: late on purpose
     ]  # fmt: skip
     used = line.get("memory", {})
     if used.get("total_mb", 0) > MEMORY_BUDGET_MB:

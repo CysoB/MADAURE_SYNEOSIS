@@ -6,6 +6,7 @@ import io
 from typing import Protocol
 
 from minio import Minio
+from minio.error import S3Error
 
 from synoesis.core.config import Settings
 
@@ -69,6 +70,8 @@ class MinioObjectStore:
     def exists(self, key: str) -> bool:
         try:
             self.client.stat_object(self.bucket, key)
-        except Exception:
-            return False
+        except S3Error as exc:
+            if exc.code in ("NoSuchKey", "NoSuchObject"):
+                return False
+            raise  # a store that is down is not an absent object
         return True

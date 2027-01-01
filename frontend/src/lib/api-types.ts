@@ -388,6 +388,261 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read */
+        get: operations["read"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Save
+         * @description Applied within seconds, kept with who, when and the old value.
+         */
+        patch: operations["save"];
+        trace?: never;
+    };
+    "/flow/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Estimate
+         * @description Effect of these settings, without applying them.
+         */
+        post: operations["estimate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Profile
+         * @description The settings this profile would give on this machine. Nothing is saved.
+         */
+        post: operations["profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Settings */
+        get: operations["export_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read File
+         * @description Checks a file and gives its settings, to be looked at before they are applied. The two
+         *     switches stay as they are here: a file never starts a collection.
+         */
+        post: operations["read_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/calibrate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Calibration */
+        post: operations["start_calibration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/calibration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calibration Progress */
+        get: operations["calibration_progress"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Flow Health
+         * @description Stages, queues, shares, waits, and the most useful setting when the backlog grows.
+         */
+        get: operations["flow_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Source Controls */
+        get: operations["source_controls"];
+        put?: never;
+        /**
+         * Confirm Source
+         * @description The sheet the user has read and corrected. The source enters in probation.
+         */
+        post: operations["confirm_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Sources
+         * @description One or many sources at once. Removed: no longer visited, its articles stay.
+         */
+        patch: operations["change_sources"];
+        trace?: never;
+    };
+    "/flow/sources/{source_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Source
+         * @description Analyse the articles kept as metadata only.
+         */
+        post: operations["release_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discover Source
+         * @description Looks for the feed of a site. Nothing is recorded; a refusal is never worked around.
+         */
+        post: operations["discover_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Offers
+         * @description Sources proposed and changes suggested. Nothing here is applied by itself.
+         */
+        get: operations["offers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/flow/proposals/{proposal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide */
+        post: operations["decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/documents": {
         parameters: {
             query?: never;
@@ -2555,6 +2810,26 @@ export interface components {
             /** Facts */
             facts: number;
         };
+        /** CalibrationOut */
+        CalibrationOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Seconds */
+            seconds: number;
+            /** Steps */
+            steps: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Suggested */
+            suggested: string | null;
+            /** Base Mb */
+            base_mb: number | null;
+        };
         /** CapacityOut */
         CapacityOut: {
             /** Models */
@@ -3085,6 +3360,32 @@ export interface components {
              */
             keyless_mode: string | null;
         };
+        /** DiscoverRequest */
+        DiscoverRequest: {
+            /** Url */
+            url: string;
+        };
+        /** Discovered */
+        Discovered: {
+            /** Ok */
+            ok: boolean;
+            /** Refused */
+            refused: boolean;
+            /** Reason */
+            reason: string;
+            /** Steps */
+            steps: {
+                [key: string]: unknown;
+            }[];
+            /** Feed */
+            feed?: {
+                [key: string]: unknown;
+            } | null;
+            /** Entry */
+            entry?: {
+                [key: string]: unknown;
+            } | null;
+        };
         /** DocumentOut */
         DocumentOut: {
             /** Id */
@@ -3251,6 +3552,44 @@ export interface components {
             detail: string;
             /** Tested */
             tested: boolean;
+        };
+        /** Estimate */
+        Estimate: {
+            /** Incoming Per Hour */
+            incoming_per_hour: number;
+            /** To Analyse Per Hour */
+            to_analyse_per_hour: number;
+            /** Analysis Per Hour */
+            analysis_per_hour: number | null;
+            /** Analysis Time Share */
+            analysis_time_share?: number | null;
+            /** Margin Per Hour */
+            margin_per_hour: number | null;
+            /** Waiting */
+            waiting: number;
+            /** Hours To Clear */
+            hours_to_clear: number | null;
+            /** Freshness */
+            freshness: {
+                [key: string]: unknown;
+            }[];
+            /** Memory Mb */
+            memory_mb: number | null;
+            /** Memory Budget Mb */
+            memory_budget_mb: number;
+            /** Warnings */
+            warnings: string[];
+            /** Calibrated At */
+            calibrated_at: string | null;
+            /** Sources */
+            sources: number;
+            /**
+             * Changes
+             * @default {}
+             */
+            changes: {
+                [key: string]: unknown;
+            };
         };
         /** EvalComparison */
         EvalComparison: {
@@ -3589,6 +3928,208 @@ export interface components {
             /** Text */
             text: string;
         };
+        /**
+         * FlowFile
+         * @description File of settings, to carry a configuration to another computer.
+         */
+        FlowFile: {
+            /**
+             * Format
+             * @constant
+             */
+            format: "synoesis-flow";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            /** Settings */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** Exported At */
+            exported_at?: string | null;
+        };
+        /** FlowOut */
+        FlowOut: {
+            settings: components["schemas"]["FlowSettings"];
+            defaults: components["schemas"]["FlowSettings"];
+            /** Profiles */
+            profiles: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            /** Regions */
+            regions: string[];
+            machine: components["schemas"]["Machine"];
+            calibration: components["schemas"]["CalibrationOut"] | null;
+            /** History */
+            history: components["schemas"]["SettingChange"][];
+            /** Worker */
+            worker: boolean;
+        };
+        /** FlowSettings */
+        FlowSettings: {
+            /**
+             * Collect
+             * @default false
+             */
+            collect: boolean;
+            /**
+             * Analyse
+             * @default false
+             */
+            analyse: boolean;
+            /**
+             * Profile
+             * @default standard
+             * @enum {string}
+             */
+            profile: "léger" | "standard" | "puissant" | "personnalisé";
+            /**
+             * Memory Mb
+             * @default 5120
+             */
+            memory_mb: number;
+            /**
+             * Cores
+             * @default 4
+             */
+            cores: number;
+            /**
+             * Gpu
+             * @default false
+             */
+            gpu: boolean;
+            /**
+             * Intensity
+             * @default 80
+             */
+            intensity: number;
+            /** Collect Per Hour */
+            collect_per_hour?: number | null;
+            /** Analyse Per Hour */
+            analyse_per_hour?: number | null;
+            /**
+             * @default {
+             *       "enabled": false,
+             *       "start": "08:00",
+             *       "end": "19:00",
+             *       "days": [
+             *         0,
+             *         1,
+             *         2,
+             *         3,
+             *         4
+             *       ],
+             *       "mode": "discret",
+             *       "night_catch_up": true
+             *     }
+             */
+            hours: components["schemas"]["Hours"];
+            /**
+             * Backlog Limit
+             * @default 300
+             */
+            backlog_limit: number;
+            /**
+             * Fetchers
+             * @default 4
+             */
+            fetchers: number;
+            /** Steps */
+            steps?: {
+                [key: string]: "on" | "pause" | "off";
+            };
+            /** Batch */
+            batch?: {
+                [key: string]: number;
+            };
+            /**
+             * Social
+             * @default true
+             */
+            social: boolean;
+            /**
+             * Sensors
+             * @default true
+             */
+            sensors: boolean;
+            /**
+             * Translate Scope
+             * @default début
+             * @enum {string}
+             */
+            translate_scope: "titres" | "début" | "texte";
+            /**
+             * Translate Languages
+             * @default []
+             */
+            translate_languages: string[];
+            /** Shares */
+            shares?: {
+                [key: string]: number;
+            };
+            /**
+             * Analysis Min
+             * @default 40
+             */
+            analysis_min: number;
+            /** Freshness */
+            freshness?: {
+                [key: string]: number;
+            };
+            /** Llm Shares */
+            llm_shares?: {
+                [key: string]: number;
+            };
+            /**
+             * Raw Days
+             * @default 0
+             */
+            raw_days: number;
+            /**
+             * Disk Min Gb
+             * @default 10
+             */
+            disk_min_gb: number;
+            /**
+             * @default {
+             *       "countries": [],
+             *       "regions": [],
+             *       "actors": [],
+             *       "languages": []
+             *     }
+             */
+            follow: components["schemas"]["Follow"];
+        };
+        /**
+         * Follow
+         * @description An article about one of these goes first, whatever its source.
+         */
+        Follow: {
+            /**
+             * Countries
+             * @default []
+             */
+            countries: string[];
+            /**
+             * Regions
+             * @default []
+             */
+            regions: string[];
+            /**
+             * Actors
+             * @default []
+             */
+            actors: string[];
+            /**
+             * Languages
+             * @default []
+             */
+            languages: string[];
+        };
         /** ForecastOut */
         ForecastOut: {
             /**
@@ -3827,6 +4368,49 @@ export interface components {
             low?: number | null;
             /** High */
             high?: number | null;
+        };
+        /**
+         * Hours
+         * @description Hours of the machine's own clock when the program keeps quiet.
+         */
+        Hours: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Start
+             * @default 08:00
+             */
+            start: string;
+            /**
+             * End
+             * @default 19:00
+             */
+            end: string;
+            /**
+             * Days
+             * @default [
+             *       0,
+             *       1,
+             *       2,
+             *       3,
+             *       4
+             *     ]
+             */
+            days: number[];
+            /**
+             * Mode
+             * @default discret
+             * @enum {string}
+             */
+            mode: "discret" | "pause";
+            /**
+             * Night Catch Up
+             * @default true
+             */
+            night_catch_up: boolean;
         };
         /** Hypothesis */
         Hypothesis: {
@@ -4195,6 +4779,30 @@ export interface components {
              */
             lang: "fr" | "en";
         };
+        /**
+         * Machine
+         * @description What this computer is. `suggested` comes with the last calibration.
+         */
+        Machine: {
+            /** Memory Mb */
+            memory_mb: number;
+            /** Available Mb */
+            available_mb?: number | null;
+            /** Docker Memory Mb */
+            docker_memory_mb?: number | null;
+            /** Cores */
+            cores: number;
+            /** System */
+            system?: string | null;
+            /** Gpu */
+            gpu?: {
+                [key: string]: unknown;
+            } | null;
+            /** Disk Free Gb */
+            disk_free_gb?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** ManualRequest */
         ManualRequest: {
             /**
@@ -4503,6 +5111,15 @@ export interface components {
             /** Channel */
             channel: string;
         };
+        /** Offers */
+        Offers: {
+            /** Proposals */
+            proposals: components["schemas"]["ProposalOut"][];
+            /** Suggestions */
+            suggestions: {
+                [key: string]: unknown;
+            }[];
+        };
         /** OptionOut */
         OptionOut: {
             /** Value */
@@ -4685,6 +5302,14 @@ export interface components {
             /** Missing */
             missing: string[];
         };
+        /** ProfileChoice */
+        ProfileChoice: {
+            /**
+             * Profile
+             * @enum {string}
+             */
+            profile: "léger" | "standard" | "puissant" | "personnalisé";
+        };
         /** ProfileEvent */
         ProfileEvent: {
             /** Id */
@@ -4733,6 +5358,28 @@ export interface components {
             term: string | null;
             /** Indicators */
             indicators: string[];
+        };
+        /** ProposalDecision */
+        ProposalDecision: {
+            /** Accept */
+            accept: boolean;
+        };
+        /** ProposalOut */
+        ProposalOut: {
+            /** Id */
+            id: string;
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Reason */
+            reason: string;
+            /** Status */
+            status: string;
+            /** Entry */
+            entry: {
+                [key: string]: unknown;
+            };
         };
         /** QAResponse */
         QAResponse: {
@@ -5072,6 +5719,20 @@ export interface components {
              */
             user_id: string;
         };
+        /** SettingChange */
+        SettingChange: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Actor */
+            actor: string;
+            /** Changes */
+            changes: {
+                [key: string]: unknown;
+            };
+        };
         /** SheetChange */
         SheetChange: {
             /** Field */
@@ -5192,6 +5853,45 @@ export interface components {
             documents: components["schemas"]["CitedDocument"][];
             /** Events */
             events: components["schemas"]["CitedEvent"][];
+        };
+        /** SourceControl */
+        SourceControl: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Language */
+            language: string | null;
+            /** Country */
+            country: string | null;
+            /** Family */
+            family: string | null;
+            /** Status */
+            status: string;
+            /** Priority */
+            priority: string;
+            /** Interval Min */
+            interval_min: number | null;
+            /** Max Per Run */
+            max_per_run: number | null;
+            /** Mode */
+            mode: string;
+            /** Sheet Minutes */
+            sheet_minutes: number;
+            /** Minutes */
+            minutes: number | null;
+            /** Per Day */
+            per_day: number;
+            /** Held */
+            held: number;
+            /** Failure Kind */
+            failure_kind: string | null;
+            /** Failures */
+            failures: number;
+            /** Left */
+            left: number;
+            /** Gap */
+            gap: boolean;
         };
         /** SourceCover */
         SourceCover: {
@@ -5361,6 +6061,20 @@ export interface components {
             tone: number;
             /** Documents */
             documents: number;
+        };
+        /** SourcesChange */
+        SourcesChange: {
+            /** Ids */
+            ids: string[];
+            /**
+             * Control
+             * @default {}
+             */
+            control: {
+                [key: string]: unknown;
+            };
+            /** Status */
+            status?: ("paused" | "retired" | "resume") | null;
         };
         /** SplitRequest */
         SplitRequest: {
@@ -6321,6 +7035,474 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowOut"];
+                };
+            };
+        };
+    };
+    save: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    estimate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Estimate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowFile"];
+                };
+            };
+        };
+    };
+    read_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlowFile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlowSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_calibration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    calibration_progress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    flow_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    source_controls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceControl"][];
+                };
+            };
+        };
+    };
+    confirm_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourcesChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string[];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: number;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discovered"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    offers: {
+        parameters: {
+            query?: {
+                everything?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Offers"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
                     };
                 };
             };

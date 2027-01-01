@@ -138,7 +138,7 @@ def estimate(
         # The other groups take what they need, never more than leaves the analysis its least.
         others = min(duty * (1 - flow.analysis_min / 100), sum(cost.values()))
         mine = max(duty * flow.analysis_min / 100, duty - others)
-        if flow.steps["entities"] != "on" or flow.steps["rules"] != "on" or not flow.analyse:
+        if flow.steps["entities"] != "on" or flow.steps["rules"] != "on":
             mine = 0.0
         possible = alone * mine
         if flow.analyse_per_hour:
@@ -168,10 +168,9 @@ def estimate(
             f"Mémoire : il faut environ {base + heaviest} Mo, le budget est de {flow.memory_mb}. "
             "Les étapes passeront une à une, plus lentement."
         )
-    if not flow.collect:
-        notes.append("Collecte en pause : rien n'entre tant qu'elle n'est pas relancée.")
-    if not flow.analyse:
-        notes.append("Analyse en pause : les articles collectés attendent en file.")
+    off = [n for n, on in (("collecte", flow.collect), ("analyse", flow.analyse)) if not on]
+    if off:
+        notes.append(f"En pause : {' et '.join(off)}. Ces chiffres valent une fois relancées.")
     return out
 
 

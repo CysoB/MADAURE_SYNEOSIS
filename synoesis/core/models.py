@@ -365,6 +365,10 @@ class Event(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# Kind of an `EventUpdate`, written by the enrichment and read by the alerts.
+CONFIRMATION_CHANGED = "confirmation_changed"
+
+
 class EventUpdate(Base):
     """History of an event: creation, attached claims, confirmation changes, contradictions."""
 

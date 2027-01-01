@@ -3,6 +3,7 @@ import {
   Bell,
   ClipboardCheck,
   Flag,
+  Gauge,
   Scale,
   Binoculars,
   Globe2,
@@ -40,6 +41,7 @@ export const NAV_EN: Record<(typeof NAV)[number]["href"], string> = {
   "/sources": "Sources",
   "/annotation": "Annotation",
   "/health": "Health",
+  "/admin/ingestion": "Ingestion and analysis",
   "/admin": "Administration",
 };
 
@@ -63,6 +65,7 @@ export const NAV = [
   { href: "/sources", label: "Sources", icon: Radar, key: "9" },
   { href: "/annotation", label: "Annotation", icon: ClipboardCheck, key: "" },
   { href: "/health", label: "Santé", icon: HeartPulse, key: "" },
+  { href: "/admin/ingestion", label: "Ingestion et analyse", icon: Gauge, key: "" },
   { href: "/admin", label: "Administration", icon: Settings2, key: "0" },
 ] as const;
 

@@ -56,10 +56,12 @@ def health(response: Response) -> dict[str, Any]:
 @router.get("/health/state")
 def system_state() -> dict[str, Any]:
     """Services, connectors, queues, quota, memory, disk, backups, and what needs attention."""
+    from synoesis.flow.settings import current
     from synoesis.system import problems, state
 
     found = state(get_settings(), api=False)
     found["services"]["api"] = "ok"
+    found["flow"] = {"collect": current().collect, "analyse": current().analyse}
     return {**found, "problems": [sentence for _, _, sentence in problems(found)]}
 
 
@@ -104,6 +106,8 @@ def system_journal(hours: float = Query(24, gt=0, le=720)) -> list[dict[str, Any
             "failed_runs": r.get("failed_runs"), "runs": r.get("runs"),
             "documents": r.get("documents"), "llm_queue": sum(r["queues"].get("llm", {}).values()),
             "disk_free_gb": r["disk"].get("free_gb"),
+            "reserved_mb": r["memory"].get("reserved_mb"),
+            "backlog": (r.get("flow") or {}).get("waiting"),
         }
         for r in read_journal(hours)
     ]  # fmt: skip

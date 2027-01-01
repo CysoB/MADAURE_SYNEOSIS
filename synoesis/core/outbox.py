@@ -45,8 +45,13 @@ class SqlOutboxStore:
     """Outbox reader for consumers. `fetch_pending` locks rows (SKIP LOCKED) so several
     consumers can run concurrently without double processing."""
 
-    def __init__(self, session: Session, max_attempts: int = 5) -> None:
+    def __init__(
+        self, session: Session, max_attempts: int = 5, seen: set[int] | None = None
+    ) -> None:
         self.session = session
+        # Shown once in one pass: what has just failed waits for the next one, or its five tries
+        # would be spent in a few seconds of a breakdown.
+        self.seen = seen
         self.max_attempts = max_attempts
 
     def fetch_pending(
@@ -58,11 +63,14 @@ class SqlOutboxStore:
                 Outbox.processed_at.is_(None),
                 Outbox.attempts < self.max_attempts,
                 Outbox.event_type.in_(event_types),
+                *([Outbox.id > max(self.seen)] if self.seen else []),
             )
             .order_by(Outbox.id)
             .limit(limit)
             .with_for_update(skip_locked=True)
         ).all()
+        if self.seen is not None:
+            self.seen.update(r.id for r in rows)
         return [OutboxEvent(r.id, r.event_type, r.aggregate_id, r.payload) for r in rows]
 
     def mark_done(self, event_id: int) -> None:

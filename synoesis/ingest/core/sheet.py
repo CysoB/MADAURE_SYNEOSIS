@@ -197,6 +197,15 @@ KIND_FACTS: dict[str, dict[str, Any]] = {
         "endpoint": "https://api.viewsforecasting.org",
         "terms_url": "https://viewsforecasting.org/data/",
     },
+    "gdelt_files": {
+        "connector_type": "bulk_file",
+        "auth_type": "none",
+        "quota_value": 1000,
+        "quota_period": "day",
+        "source_kind": "capteur",
+        "endpoint": "https://data.gdeltproject.org/gdeltv2",
+        "terms_url": "https://www.gdeltproject.org/about.html#termsofuse",
+    },
     "gdelt_volume": {
         "connector_type": "rest_api",
         "auth_type": "none",
@@ -212,7 +221,7 @@ SIGNAL_KINDS = frozenset({"opensky", "aisstream", "ioda", "portwatch", "gdelt_vo
 # These still work without their secret, with fewer features.
 KEYLESS_KINDS = frozenset({"firms", "ucdp"})
 # Media-monitoring signal: which outlets talk about a place, never evidence of a fact.
-NOT_EVIDENCE_KINDS = frozenset({"gdelt", "gdelt_volume"})
+NOT_EVIDENCE_KINDS = frozenset({"gdelt", "gdelt_files", "gdelt_volume"})
 # A post is a claim by its author: it never counts as one more independent origin.
 SOCIAL_KINDS = frozenset({"bluesky", "telegram"})
 # Published once a month: asking once a day is enough.

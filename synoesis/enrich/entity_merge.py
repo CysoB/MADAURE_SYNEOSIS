@@ -100,6 +100,7 @@ def merge(session: Session, kept: Entity, merged: Entity, actor: str, reason: st
 
     row = EntityMerge(
         id=uuid.uuid4(), kept_id=kept.id, merged_id=merged.id, actor=actor, reason=reason,
+        created_at=datetime.now(UTC),  # not the hour of the transaction: undoing needs the order
         snapshot={
             "kept": {"name": kept.name, "aliases": list(kept.aliases or []),
                      "mention_count": kept.mention_count},
@@ -291,11 +292,16 @@ def merge_duplicates(session: Session, limit: int = 500) -> dict[str, int]:
     for entity in entities:
         if entity.mention_count and (key := identity(entity)):
             groups[key].append(entity)
-    done = 0
+    done = doubtful = 0
     for key, rows in groups.items():
         if len(rows) < 2 or done >= limit:
             continue
-        rows.sort(key=lambda e: (e.wikidata_qid is None, -(e.mention_count or 0)))
+        # Two Wikidata identifiers are two entities, or one badly linked: the machine cannot
+        # tell, the analyst can. A name without identifier could then belong to either.
+        linked = {e.wikidata_qid for e in rows if e.wikidata_qid}
+        if len(linked) > 1:
+            doubtful += 1
+            continue
         kept = max(rows, key=lambda e: e.mention_count or 0)
         for other in rows:
             # A person undid this merge: the machine does not do it again.
@@ -307,7 +313,52 @@ def merge_duplicates(session: Session, limit: int = 500) -> dict[str, int]:
             known = shared_identity(kept.name, kept.entity_type)
             if known:
                 kept.entity_type = known[0]
-    return {"entities": len(entities), "merged": done, "false_actors": detached}
+    return {
+        "entities": len(entities),
+        "merged": done,
+        "doubtful": doubtful,
+        "false_actors": detached,
+    }
+
+
+def separate_conflicts(session: Session) -> dict[str, int]:
+    """Undo the automatic merges of entities with two different Wikidata identifiers. A later
+    merge that stands in the way is undone, then made again. Every step stays in the history."""
+    done = again = 0
+    for row in _active(session):
+        kept, merged = session.get(Entity, row.kept_id), session.get(Entity, row.merged_id)
+        if row.actor != AUTO or kept is None or merged is None or row.undone_at is not None:
+            continue
+        if not (kept.wikidata_qid and merged.wikidata_qid):
+            continue
+        if kept.wikidata_qid == merged.wikidata_qid:
+            continue
+        mine = {row.kept_id, row.merged_id}
+        later = [
+            r for r in _active(session) if _rank(r) > _rank(row) and mine & {r.kept_id, r.merged_id}
+        ]
+        for other in later:  # newest first
+            undo(session, other)
+        undo(session, row)
+        row.reason += " ; annulée : deux identifiants Wikidata différents"
+        done += 1
+        for other in reversed(later):
+            a, b = session.get(Entity, other.kept_id), session.get(Entity, other.merged_id)
+            if a and b and not (a.wikidata_qid and b.wikidata_qid):
+                merge(session, a, b, other.actor, other.reason)
+                again += 1
+    session.flush()
+    return {"separated": done, "made_again": again}
+
+
+def _rank(row: EntityMerge) -> tuple[datetime, int]:
+    """Merges made before v0.9 in one pass share one hour: the kept entity grew at each of them."""
+    return row.created_at, row.snapshot["kept"]["mention_count"] or 0
+
+
+def _active(session: Session) -> list[EntityMerge]:
+    rows = session.scalars(select(EntityMerge).where(EntityMerge.undone_at.is_(None)))
+    return sorted(rows, key=_rank, reverse=True)
 
 
 def _drop_false_actors(session: Session, entities: Iterable[Entity]) -> int:

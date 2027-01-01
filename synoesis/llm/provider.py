@@ -432,7 +432,9 @@ class FallbackProvider:
                     retry_at = min(retry_at or exc.retry_at, exc.retry_at)
                 continue
             except Exception as exc:
-                breaker.failure()
+                # A text this model cannot read says nothing about the health of the service.
+                if not isinstance(exc, InvalidOutput | RequestRefused):
+                    breaker.failure()
                 LLM_ERRORS.labels(provider.name).inc()
                 log.warning("LLM provider %s failed: %s", provider.name, exc)
                 errors.append(f"{provider.name}: {type(exc).__name__}")

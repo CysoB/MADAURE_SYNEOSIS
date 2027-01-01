@@ -945,6 +945,590 @@
         }
       }
     },
+    "/flow": {
+      "get": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Read",
+        "operationId": "read",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowOut"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Save",
+        "description": "Applied within seconds, kept with who, when and the old value.",
+        "operationId": "save",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Values"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Save"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/estimate": {
+      "post": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Estimate",
+        "description": "Effect of these settings, without applying them.",
+        "operationId": "estimate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Values"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Estimate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/profile": {
+      "post": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Profile",
+        "description": "The settings this profile would give on this machine. Nothing is saved.",
+        "operationId": "profile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/export": {
+      "get": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Export Settings",
+        "operationId": "export_settings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowFile"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/import": {
+      "post": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Read File",
+        "description": "Checks a file and gives its settings, to be looked at before they are applied. The two\nswitches stay as they are here: a file never starts a collection.",
+        "operationId": "read_file",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlowFile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlowSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/calibrate": {
+      "post": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Start Calibration",
+        "operationId": "start_calibration",
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Start Calibration"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/calibration": {
+      "get": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Calibration Progress",
+        "operationId": "calibration_progress",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Calibration Progress"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/health": {
+      "get": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Flow Health",
+        "description": "Stages, queues, shares, waits, and the most useful setting when the backlog grows.",
+        "operationId": "flow_health",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Flow Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/sources": {
+      "get": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Source Controls",
+        "operationId": "source_controls",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SourceControl"
+                  },
+                  "type": "array",
+                  "title": "Response Source Controls"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Confirm Source",
+        "description": "The sheet the user has read and corrected. The source enters in probation.",
+        "operationId": "confirm_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Entry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Confirm Source"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Change Sources",
+        "description": "One or many sources at once. Removed: no longer visited, its articles stay.",
+        "operationId": "change_sources",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourcesChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array",
+                  "title": "Response Change Sources"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/sources/{source_id}/release": {
+      "post": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Release Source",
+        "description": "Analyse the articles kept as metadata only.",
+        "operationId": "release_source",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "title": "Response Release Source"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/discover": {
+      "post": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Discover Source",
+        "description": "Looks for the feed of a site. Nothing is recorded; a refusal is never worked around.",
+        "operationId": "discover_source",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discovered"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/offers": {
+      "get": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Offers",
+        "description": "Sources proposed and changes suggested. Nothing here is applied by itself.",
+        "operationId": "offers",
+        "parameters": [
+          {
+            "name": "everything",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Everything"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offers"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/flow/proposals/{proposal_id}": {
+      "post": {
+        "tags": [
+          "flow"
+        ],
+        "summary": "Decide",
+        "operationId": "decide",
+        "parameters": [
+          {
+            "name": "proposal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposalDecision"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Decide"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents": {
       "get": {
         "tags": [
@@ -8545,6 +9129,58 @@
         ],
         "title": "BriefVersion"
       },
+      "CalibrationOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "seconds": {
+            "type": "number",
+            "title": "Seconds"
+          },
+          "steps": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Steps"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested"
+          },
+          "base_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Mb"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "seconds",
+          "steps",
+          "suggested",
+          "base_mb"
+        ],
+        "title": "CalibrationOut"
+      },
       "CapacityOut": {
         "properties": {
           "models": {
@@ -10155,6 +10791,77 @@
         ],
         "title": "DisabledConnector"
       },
+      "DiscoverRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 4,
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "DiscoverRequest"
+      },
+      "Discovered": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "refused": {
+            "type": "boolean",
+            "title": "Refused"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "steps": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "feed": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "refused",
+          "reason",
+          "steps"
+        ],
+        "title": "Discovered"
+      },
       "DocumentOut": {
         "properties": {
           "id": {
@@ -10763,6 +11470,133 @@
           "tested"
         ],
         "title": "EnvVariable"
+      },
+      "Estimate": {
+        "properties": {
+          "incoming_per_hour": {
+            "type": "integer",
+            "title": "Incoming Per Hour"
+          },
+          "to_analyse_per_hour": {
+            "type": "integer",
+            "title": "To Analyse Per Hour"
+          },
+          "analysis_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Per Hour"
+          },
+          "analysis_time_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Time Share"
+          },
+          "margin_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Per Hour"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting"
+          },
+          "hours_to_clear": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours To Clear"
+          },
+          "freshness": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Freshness"
+          },
+          "memory_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memory Mb"
+          },
+          "memory_budget_mb": {
+            "type": "integer",
+            "title": "Memory Budget Mb"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "calibrated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calibrated At"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          },
+          "changes": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Changes",
+            "default": {}
+          }
+        },
+        "type": "object",
+        "required": [
+          "incoming_per_hour",
+          "to_analyse_per_hour",
+          "analysis_per_hour",
+          "margin_per_hour",
+          "waiting",
+          "hours_to_clear",
+          "freshness",
+          "memory_mb",
+          "memory_budget_mb",
+          "warnings",
+          "calibrated_at",
+          "sources"
+        ],
+        "title": "Estimate"
       },
       "EvalComparison": {
         "properties": {
@@ -11840,6 +12674,360 @@
         ],
         "title": "FieldOut"
       },
+      "FlowFile": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "const": "synoesis-flow",
+            "title": "Format"
+          },
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Version"
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Settings"
+          },
+          "exported_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exported At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "format",
+          "version",
+          "settings"
+        ],
+        "title": "FlowFile",
+        "description": "File of settings, to carry a configuration to another computer."
+      },
+      "FlowOut": {
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/FlowSettings"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/FlowSettings"
+          },
+          "profiles": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Profiles"
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Regions"
+          },
+          "machine": {
+            "$ref": "#/components/schemas/Machine"
+          },
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/SettingChange"
+            },
+            "type": "array",
+            "title": "History"
+          },
+          "worker": {
+            "type": "boolean",
+            "title": "Worker"
+          }
+        },
+        "type": "object",
+        "required": [
+          "settings",
+          "defaults",
+          "profiles",
+          "regions",
+          "machine",
+          "calibration",
+          "history",
+          "worker"
+        ],
+        "title": "FlowOut"
+      },
+      "FlowSettings": {
+        "properties": {
+          "collect": {
+            "type": "boolean",
+            "title": "Collect",
+            "default": false
+          },
+          "analyse": {
+            "type": "boolean",
+            "title": "Analyse",
+            "default": false
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "léger",
+              "standard",
+              "puissant",
+              "personnalisé"
+            ],
+            "title": "Profile",
+            "default": "standard"
+          },
+          "memory_mb": {
+            "type": "integer",
+            "maximum": 262144.0,
+            "minimum": 2048.0,
+            "title": "Memory Mb",
+            "default": 5120
+          },
+          "cores": {
+            "type": "integer",
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Cores",
+            "default": 4
+          },
+          "gpu": {
+            "type": "boolean",
+            "title": "Gpu",
+            "default": false
+          },
+          "intensity": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 10.0,
+            "title": "Intensity",
+            "default": 80
+          },
+          "collect_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collect Per Hour"
+          },
+          "analyse_per_hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analyse Per Hour"
+          },
+          "hours": {
+            "$ref": "#/components/schemas/Hours",
+            "default": {
+              "enabled": false,
+              "start": "08:00",
+              "end": "19:00",
+              "days": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ],
+              "mode": "discret",
+              "night_catch_up": true
+            }
+          },
+          "backlog_limit": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": 20.0,
+            "title": "Backlog Limit",
+            "default": 300
+          },
+          "fetchers": {
+            "type": "integer",
+            "maximum": 32.0,
+            "minimum": 1.0,
+            "title": "Fetchers",
+            "default": 4
+          },
+          "steps": {
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "on",
+                "pause",
+                "off"
+              ]
+            },
+            "type": "object",
+            "title": "Steps"
+          },
+          "batch": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Batch"
+          },
+          "social": {
+            "type": "boolean",
+            "title": "Social",
+            "default": true
+          },
+          "sensors": {
+            "type": "boolean",
+            "title": "Sensors",
+            "default": true
+          },
+          "translate_scope": {
+            "type": "string",
+            "enum": [
+              "titres",
+              "début",
+              "texte"
+            ],
+            "title": "Translate Scope",
+            "default": "début"
+          },
+          "translate_languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Translate Languages",
+            "default": []
+          },
+          "shares": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Shares"
+          },
+          "analysis_min": {
+            "type": "integer",
+            "maximum": 90.0,
+            "minimum": 10.0,
+            "title": "Analysis Min",
+            "default": 40
+          },
+          "freshness": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Freshness"
+          },
+          "llm_shares": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Llm Shares"
+          },
+          "raw_days": {
+            "type": "integer",
+            "maximum": 3650.0,
+            "minimum": 0.0,
+            "title": "Raw Days",
+            "default": 0
+          },
+          "disk_min_gb": {
+            "type": "integer",
+            "maximum": 10000.0,
+            "minimum": 2.0,
+            "title": "Disk Min Gb",
+            "default": 10
+          },
+          "follow": {
+            "$ref": "#/components/schemas/Follow",
+            "default": {
+              "countries": [],
+              "regions": [],
+              "actors": [],
+              "languages": []
+            }
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FlowSettings"
+      },
+      "Follow": {
+        "properties": {
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 80,
+            "title": "Countries",
+            "default": []
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Regions",
+            "default": []
+          },
+          "actors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 80,
+            "title": "Actors",
+            "default": []
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Languages",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Follow",
+        "description": "An article about one of these goes first, whatever its source."
+      },
       "ForecastOut": {
         "properties": {
           "id": {
@@ -12510,6 +13698,60 @@
           "count"
         ],
         "title": "HistogramBin"
+      },
+      "Hours": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Start",
+            "default": "08:00"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "End",
+            "default": "19:00"
+          },
+          "days": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 7,
+            "title": "Days",
+            "default": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "discret",
+              "pause"
+            ],
+            "title": "Mode",
+            "default": "discret"
+          },
+          "night_catch_up": {
+            "type": "boolean",
+            "title": "Night Catch Up",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Hours",
+        "description": "Hours of the machine's own clock when the program keeps quiet."
       },
       "Hypothesis": {
         "properties": {
@@ -13524,6 +14766,82 @@
         ],
         "title": "LookupIn"
       },
+      "Machine": {
+        "properties": {
+          "memory_mb": {
+            "type": "integer",
+            "title": "Memory Mb"
+          },
+          "available_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Mb"
+          },
+          "docker_memory_mb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Docker Memory Mb"
+          },
+          "cores": {
+            "type": "integer",
+            "title": "Cores"
+          },
+          "system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System"
+          },
+          "gpu": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu"
+          },
+          "disk_free_gb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disk Free Gb"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "memory_mb",
+          "cores"
+        ],
+        "title": "Machine",
+        "description": "What this computer is. `suggested` comes with the last calibration."
+      },
       "ManualRequest": {
         "properties": {
           "url": {
@@ -14344,6 +15662,31 @@
         ],
         "title": "NewsletterStatus"
       },
+      "Offers": {
+        "properties": {
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalOut"
+            },
+            "type": "array",
+            "title": "Proposals"
+          },
+          "suggestions": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Suggestions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proposals",
+          "suggestions"
+        ],
+        "title": "Offers"
+      },
       "OptionOut": {
         "properties": {
           "value": {
@@ -14887,6 +16230,25 @@
         ],
         "title": "ProbationProposal"
       },
+      "ProfileChoice": {
+        "properties": {
+          "profile": {
+            "type": "string",
+            "enum": [
+              "léger",
+              "standard",
+              "puissant",
+              "personnalisé"
+            ],
+            "title": "Profile"
+          }
+        },
+        "type": "object",
+        "required": [
+          "profile"
+        ],
+        "title": "ProfileChoice"
+      },
       "ProfileEvent": {
         "properties": {
           "id": {
@@ -15058,6 +16420,58 @@
           "indicators"
         ],
         "title": "ProfileScenario"
+      },
+      "ProposalDecision": {
+        "properties": {
+          "accept": {
+            "type": "boolean",
+            "title": "Accept"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accept"
+        ],
+        "title": "ProposalDecision"
+      },
+      "ProposalOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "entry": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Entry"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "reason",
+          "status",
+          "entry"
+        ],
+        "title": "ProposalOut"
       },
       "QAResponse": {
         "properties": {
@@ -16071,6 +17485,31 @@
         ],
         "title": "SessionReset"
       },
+      "SettingChange": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "actor": {
+            "type": "string",
+            "title": "Actor"
+          },
+          "changes": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "actor",
+          "changes"
+        ],
+        "title": "SettingChange"
+      },
       "SheetChange": {
         "properties": {
           "field": {
@@ -16421,6 +17860,153 @@
           "events"
         ],
         "title": "SignalSheet"
+      },
+      "SourceControl": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Family"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "priority": {
+            "type": "string",
+            "title": "Priority"
+          },
+          "interval_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Min"
+          },
+          "max_per_run": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Per Run"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "sheet_minutes": {
+            "type": "integer",
+            "title": "Sheet Minutes"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "per_day": {
+            "type": "number",
+            "title": "Per Day"
+          },
+          "held": {
+            "type": "integer",
+            "title": "Held"
+          },
+          "failure_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Kind"
+          },
+          "failures": {
+            "type": "integer",
+            "title": "Failures"
+          },
+          "left": {
+            "type": "integer",
+            "title": "Left"
+          },
+          "gap": {
+            "type": "boolean",
+            "title": "Gap"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "language",
+          "country",
+          "family",
+          "status",
+          "priority",
+          "interval_min",
+          "max_per_run",
+          "mode",
+          "sheet_minutes",
+          "minutes",
+          "per_day",
+          "held",
+          "failure_kind",
+          "failures",
+          "left",
+          "gap"
+        ],
+        "title": "SourceControl"
       },
       "SourceCover": {
         "properties": {
@@ -17015,6 +18601,46 @@
           "documents"
         ],
         "title": "SourceTone"
+      },
+      "SourcesChange": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Ids"
+          },
+          "control": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Control",
+            "default": {}
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "paused",
+                  "retired",
+                  "resume"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "SourcesChange"
       },
       "SplitRequest": {
         "properties": {

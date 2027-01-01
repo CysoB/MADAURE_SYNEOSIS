@@ -1,0 +1,291 @@
+# Sources proposées à l'utilisateur, jamais appliquées d'elles-mêmes (voir docs/annexe/sources-candidats.md).
+- id: algerie360
+  kind: source
+  title: Algérie360
+  reason: Proposée à la place de gnews-algerie-fr, tsa-algerie. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: algerie360
+    name: Algérie360
+    kind: rss
+    url: https://www.algerie360.com/feed/
+    language: fr
+    country: DZ
+    categories:
+    - general
+    - maghreb
+    reliability: C
+    source_kind: média
+    schedule: 33 * * * *
+    max_items: 40
+    license: Conditions éditeur - métadonnées uniquement
+- id: humanite
+  kind: source
+  title: L'Humanité
+  reason: Proposée à la place de marianne. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: humanite
+    name: L'Humanité
+    kind: rss
+    url: https://www.humanite.fr/feed
+    language: fr
+    country: FR
+    categories:
+    - general
+    reliability: C
+    source_kind: média
+    schedule: 13 * * * *
+    max_items: 20
+    license: Conditions éditeur - métadonnées uniquement
+- id: causeur
+  kind: source
+  title: Causeur
+  reason: Proposée à la place de marianne. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: causeur
+    name: Causeur
+    kind: rss
+    url: https://www.causeur.fr/feed
+    language: fr
+    country: FR
+    categories:
+    - general
+    reliability: C
+    source_kind: média
+    schedule: 27 */3 * * *
+    max_items: 10
+    license: Conditions éditeur - métadonnées uniquement
+- id: sudouest
+  kind: source
+  title: Sud Ouest
+  reason: Proposée à la place de ouest-france. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: sudouest
+    name: Sud Ouest
+    kind: rss
+    url: https://www.sudouest.fr/rss.xml
+    language: fr
+    country: FR
+    categories:
+    - general
+    reliability: B
+    source_kind: média
+    schedule: 11,41 * * * *
+    max_items: 20
+    license: Conditions éditeur - métadonnées uniquement
+- id: ladepeche
+  kind: source
+  title: La Dépêche du Midi
+  reason: Proposée à la place de ouest-france. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: ladepeche
+    name: La Dépêche du Midi
+    kind: rss
+    url: https://www.ladepeche.fr/rss.xml
+    language: fr
+    country: FR
+    categories:
+    - general
+    reliability: B
+    source_kind: média
+    schedule: 19 * * * *
+    max_items: 40
+    license: Conditions éditeur - métadonnées uniquement
+- id: mainichi-en
+  kind: source
+  title: The Mainichi
+  reason: Proposée à la place de japan-times. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: mainichi-en
+    name: The Mainichi
+    kind: rss
+    url: https://mainichi.jp/rss/etc/english_latest.rss
+    language: en
+    country: JP
+    categories:
+    - general
+    - asia
+    reliability: B
+    source_kind: média
+    schedule: 34 * * * *
+    max_items: 20
+    license: Publisher terms - metadata only
+- id: nippon-com-en
+  kind: source
+  title: Nippon.com
+  reason: Proposée à la place de japan-times. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: nippon-com-en
+    name: Nippon.com
+    kind: rss
+    url: https://www.nippon.com/list/feed/rss_en
+    language: en
+    country: JP
+    categories:
+    - general
+    - asia
+    reliability: B
+    source_kind: média
+    schedule: 46 */3 * * *
+    max_items: 20
+    license: Publisher terms - metadata only
+- id: rollcall
+  kind: source
+  title: Roll Call
+  reason: Proposée à la place de politico-playbook. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: rollcall
+    name: Roll Call
+    kind: rss
+    url: https://rollcall.com/feed/
+    language: en
+    country: US
+    categories:
+    - politics
+    reliability: B
+    source_kind: média
+    schedule: 22 */3 * * *
+    max_items: 20
+    license: Publisher terms - metadata only
+- id: netafrique
+  kind: source
+  title: NetAfrique
+  reason: Proposée à la place de burkina24. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: netafrique
+    name: NetAfrique
+    kind: rss
+    url: https://netafrique.net/feed/
+    language: fr
+    country: BF
+    categories:
+    - general
+    - sahel
+    reliability: D
+    source_kind: média
+    schedule: 44 * * * *
+    max_items: 20
+    license: Reproduction libre avec mention de la source, selon l'éditeur
+- id: lepays-tchad
+  kind: source
+  title: Le Pays Tchad
+  reason: Proposée à la place de tchadinfos. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: lepays-tchad
+    name: Le Pays Tchad
+    kind: rss
+    url: https://www.lepaystchad.com/feed/
+    language: fr
+    country: TD
+    categories:
+    - general
+    - sahel
+    reliability: C
+    source_kind: média
+    schedule: 12 */2 * * *
+    max_items: 20
+    license: Conditions éditeur - métadonnées uniquement
+- id: ndjamena-hebdo
+  kind: source
+  title: N'Djaména Hebdo
+  reason: Proposée à la place de tchadinfos. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: ndjamena-hebdo
+    name: N'Djaména Hebdo
+    kind: rss
+    url: https://ndjamenahebdo.net/feed/
+    language: fr
+    country: TD
+    categories:
+    - general
+    - sahel
+    reliability: C
+    source_kind: média
+    schedule: 31 */3 * * *
+    max_items: 20
+    license: Conditions éditeur - métadonnées uniquement
+- id: babnet-ar
+  kind: source
+  title: Babnet (باب نات)
+  reason: Proposée à la place de mosaiquefm-ar. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: babnet-ar
+    name: Babnet (باب نات)
+    kind: rss
+    url: https://www.babnet.net/feed.php
+    language: ar
+    country: TN
+    categories:
+    - general
+    - maghreb
+    reliability: C
+    source_kind: média
+    schedule: 38 * * * *
+    max_items: 40
+    license: Conditions éditeur - métadonnées uniquement
+- id: ocha-en
+  kind: source
+  title: OCHA
+  reason: Appoint de ReliefWeb pour l'humanitaire. Flux et robots.txt vérifiés le 31/12/2026.
+  entry:
+    id: ocha-en
+    name: OCHA
+    kind: rss
+    url: https://www.unocha.org/rss.xml
+    language: en
+    categories:
+    - humanitarian
+    reliability: B
+    source_kind: officiel
+    schedule: 30 */3 * * *
+    max_items: 20
+    license: United Nations - site terms, metadata only
+- id: reliefweb-officiel
+  kind: replace
+  title: 'ReliefWeb : retour au flux officiel'
+  reason: Le flux officiel répond de nouveau (HTTP 200, robots.txt favorable, le 31/12/2026). Il avait
+    été coupé le 12/12/2026 sur un refus 406. Accepter coupe les 14 variantes par Google News, refusées
+    par robots.txt. Si le refus revient, la source se met en échec et rien n'est contourné.
+  entry:
+    id: reliefweb-officiel
+    name: ReliefWeb (flux officiel)
+    kind: rss
+    url: https://reliefweb.int/updates/rss.xml
+    language: en
+    categories:
+    - humanitarian
+    reliability: B
+    source_kind: ONG
+    schedule: 30 * * * *
+    max_items: 40
+    license: ReliefWeb - conditions du site ; droits propres aux documents tiers
+  retire_prefix: reliefweb-gnews
+- id: gdelt-fichiers
+  kind: replace
+  title: GDELT par ses fichiers officiels
+  reason: L'interface de GDELT ne répond plus depuis ce poste. Ses fichiers de 15 minutes sont gratuits
+    et répondent. Filtrés sur les pays et acteurs suivis ; signal de couverture, jamais une preuve.
+  entry:
+    id: gdelt-fichiers
+    name: GDELT 2.0 (fichiers de 15 minutes)
+    kind: gdelt_files
+    language: en
+    categories:
+    - world
+    reliability: F
+    schedule: '*/15 * * * *'
+    max_items: 60
+    license: GDELT - tout usage avec citation et lien
+    commercial_use: true
+    params:
+      countries:
+      - DZ
+      - MA
+      - TN
+      - LY
+      - ML
+      - BF
+      - NE
+      - TD
+      - MR
+  retire:
+  - gdelt-maghreb-sahel

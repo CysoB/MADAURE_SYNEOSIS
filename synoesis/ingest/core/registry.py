@@ -27,6 +27,7 @@ BUILTIN = {
     "ioda": "synoesis.ingest.connectors.signals:IODAConnector",
     "portwatch": "synoesis.ingest.connectors.signals:PortWatchConnector",
     "views": "synoesis.ingest.connectors.signals:ViewsConnector",
+    "gdelt_files": "synoesis.ingest.connectors.api.gdelt_files:GDELTFilesConnector",
     "gdelt_volume": "synoesis.ingest.connectors.signals:GDELTVolumeConnector",
 }
 

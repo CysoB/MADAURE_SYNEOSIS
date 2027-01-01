@@ -82,14 +82,14 @@ export function Shell({ children }: { children: ReactNode }) {
           {!collapsed && (
             <span className="leading-tight">
               <span className="block text-xs font-semibold tracking-[0.2em]">SYNOESIS</span>
-              <span className="block font-mono text-[10px] text-faint">MADAURE · v0.8</span>
+              <span className="block font-mono text-[10px] text-faint">MADAURE · v0.9</span>
             </span>
           )}
         </div>
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
         {NAV.map(({ href, label, icon: Icon, key }) => {
           const text = locale === "en" ? NAV_EN[href] : label;
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+          const active = href === "/" || href === "/admin" ? pathname === href : pathname.startsWith(href);
           return (
             <Link
               key={href}

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from synoesis.alerts.defaults import DEFAULT_WATCHLISTS
@@ -16,6 +17,7 @@ from synoesis.core.config import Settings
 from synoesis.core.db import session_scope
 from synoesis.core.geo import centroid
 from synoesis.core.models import (
+    CONFIRMATION_CHANGED,
     Alert,
     Contradiction,
     Event,
@@ -26,6 +28,8 @@ from synoesis.core.models import (
 )
 
 log = logging.getLogger(__name__)
+EVENTS_MAX = 5000
+CONFIRMATIONS_MAX = 20  # of one watchlist and one day: the most recent ones
 _window = RateWindow(30)
 
 
@@ -81,7 +85,15 @@ def _emit(
 
 def collect_candidates(session: Session, watchlist: Watchlist, since: datetime) -> list[Candidate]:
     out: list[Candidate] = []
-    events = list(session.scalars(select(Event).where(Event.created_at >= since).limit(400)))
+    # The newest first: if a day ever goes over the limit, what is left out is the oldest.
+    events = list(
+        session.scalars(
+            select(Event)
+            .where(Event.created_at >= since)
+            .order_by(Event.created_at.desc())
+            .limit(EVENTS_MAX)
+        )
+    )
     for event in events:
         lon, lat = _event_point(event)
         if not matches_watchlist(
@@ -130,9 +142,15 @@ def collect_candidates(session: Session, watchlist: Watchlist, since: datetime) 
     updates = session.execute(
         select(EventUpdate, Event)
         .join(Event, Event.id == EventUpdate.event_id)
-        .where(EventUpdate.at >= since, EventUpdate.kind == "confirmation")
+        .where(EventUpdate.at >= since, EventUpdate.kind == CONFIRMATION_CHANGED)
+        .order_by(EventUpdate.at.desc())
     ).all()
+    told: set[uuid.UUID] = set()
     for _update, event in updates:
+        if event.id in told:  # several changes of one event: its level now says it all
+            continue
+        if len(told) >= CONFIRMATIONS_MAX:
+            break
         lon, lat = _event_point(event)
         if not matches_watchlist(
             watchlist,
@@ -143,6 +161,7 @@ def collect_candidates(session: Session, watchlist: Watchlist, since: datetime) 
             lat=lat,
         ):
             continue
+        told.add(event.id)
         out.append(
             Candidate(
                 rule="confirmation_change",
@@ -281,15 +300,22 @@ def run_cycle(settings: Settings, notify: bool = True) -> dict[str, int]:
                 if alert is not None:
                     stats["created"] += 1
                     pending.append(alert)
-        if notify:
-            _window.limit = settings.ntfy_max_per_hour
-            for alert in pending:
-                if alert.severity != "critical":
-                    continue
-                click = f"{settings.app_public_url.rstrip('/')}/alerts?alert={alert.id}"
-                if send(settings, alert.title, alert.body, alert.severity, click, window=_window):
-                    alert.notified_at = datetime.now(UTC)
-                    stats["notified"] += 1
+        critical = [
+            (a.id, a.title, a.body, a.severity) for a in pending if a.severity == "critical"
+        ]
+    # Written first, sent next: a notification never speaks of an alert that does not exist.
+    sent = []
+    _window.limit = settings.ntfy_max_per_hour
+    for alert_id, title, body, severity in critical if notify else []:
+        click = f"{settings.app_public_url.rstrip('/')}/alerts?alert={alert_id}"
+        if send(settings, title, body, severity, click, window=_window):
+            sent.append(alert_id)
+    if sent:
+        with session_scope() as session:
+            session.execute(
+                update(Alert).where(Alert.id.in_(sent)).values(notified_at=datetime.now(UTC))
+            )
+    stats["notified"] = len(sent)
     return stats
 
 

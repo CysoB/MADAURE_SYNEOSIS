@@ -265,6 +265,10 @@ def reconcile(session: Session, index: VectorIndex) -> dict[str, int]:
     for document_id in missing_docs:
         enqueue(session, "document", document_id, DOCUMENT_INDEXED, {"reason": "reconcile"})
     if extra:
+        # Read again: a document indexed while the two lists were read is not in excess.
+        session.expire_all()
+        now = all_indexable_chunk_ids(session)
+        extra = [c for c in extra if c not in now]
         index.delete_ids(extra)
     return {
         "expected": len(expected),
@@ -282,11 +286,11 @@ def drain_outbox(settings: Settings) -> int:
     client = connect_weaviate(settings)
     try:
         index = WeaviateChunkIndex(client, settings.weaviate_collection)
-        total = 0
+        total, seen = 0, set[int]()
         while True:
             with session_scope() as session:
                 done = ProjectionConsumer(
-                    SqlOutboxStore(session), SqlChunkReader(session), index
+                    SqlOutboxStore(session, seen=seen), SqlChunkReader(session), index
                 ).run_once()
             total += done
             if done == 0:

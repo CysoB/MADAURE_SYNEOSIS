@@ -40,6 +40,7 @@ from synoesis.analysis.admiralty import grade_claims
 from synoesis.analysis.classifier import active_classifier, features
 from synoesis.core.config import Settings
 from synoesis.core.models import (
+    CONFIRMATION_CHANGED,
     Chunk,
     Claim,
     Document,
@@ -128,7 +129,7 @@ def independence(session: Session, event: Event) -> None:
         session.add(
             EventUpdate(
                 event_id=event.id,
-                kind="confirmation_changed",
+                kind=CONFIRMATION_CHANGED,
                 detail={"from": event.confirmation_level, "to": level, "origins": origins},
             )
         )

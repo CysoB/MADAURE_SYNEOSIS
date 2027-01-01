@@ -1,10 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { Fragment, useState } from "react";
 import { toast } from "sonner";
 
+import { AddSource } from "@/components/sources/AddSource";
+import { ControlTable } from "@/components/sources/ControlTable";
+import { OffersPanel } from "@/components/sources/OffersPanel";
 import { SheetEditor } from "@/components/sources/SheetEditor";
 import { PausePanel } from "@/components/sources/PausePanel";
 import { ExitsPanel, ProbationPanel } from "@/components/sources/ProbationPanel";
@@ -16,96 +18,6 @@ import { useSources } from "@/lib/queries";
 
 const STATUS_TONE = { active: "green", probation: "cyan", degraded: "amber", retired: "muted", disabled_missing_credentials: "amber" } as const;
 const STATUS_LABEL: Record<string, string> = { disabled_missing_credentials: "désactivé, clé absente", paused: "en pause" };
-
-type TestResult = { ok: boolean; error?: string | null; items: { title: string; url: string }[] };
-
-function AddSource({ onDone }: { onDone: () => void }) {
-  const [form, setForm] = useState({ id: "", name: "", kind: "rss", url: "", language: "fr", country: "", reliability: "C", license: "" });
-  const [result, setResult] = useState<TestResult | null>(null);
-  const add = useMutation({
-    mutationFn: async () => {
-      const entry = {
-        ...form,
-        country: form.country || undefined,
-        categories: [],
-        schedule: "*/30 * * * *",
-        fulltext: "metadata_only",
-      };
-      const added = await unwrap(api.POST("/sources", { body: entry }));
-      const test = await unwrap(
-        api.POST("/sources/{source_id}/test", { params: { path: { source_id: added.source_id } } }),
-      );
-      return { added, test: test as unknown as TestResult };
-    },
-    onSuccess: ({ added, test }) => {
-      setResult(test);
-      toast.success(`${added.source_id} ajoutée en probation`, {
-        description: added.health_ok ? "Healthcheck OK" : `Healthcheck en échec : ${added.health_detail}`,
-      });
-      onDone();
-    },
-    onError: (e) => toast.error((e as Error).message),
-  });
-  const field = (key: keyof typeof form, label: string, width = "w-full") => (
-    <label className="space-y-0.5">
-      <span className="text-[10px] text-faint uppercase">{label}</span>
-      <input
-        value={form[key]}
-        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-        className={`${width} rounded-md border border-line bg-raised px-2 py-1 text-xs focus:border-line-strong focus:outline-none`}
-      />
-    </label>
-  );
-  return (
-    <Panel title="Ajouter une source (validation → healthcheck → probation → test)">
-      <form
-        className="grid grid-cols-2 gap-2 p-3 md:grid-cols-7"
-        onSubmit={(e) => {
-          e.preventDefault();
-          add.mutate();
-        }}
-      >
-        {field("id", "Identifiant")}
-        {field("name", "Nom")}
-        <label className="space-y-0.5">
-          <span className="text-[10px] text-faint uppercase">Canal</span>
-          <select
-            value={form.kind}
-            onChange={(e) => setForm({ ...form, kind: e.target.value })}
-            className="w-full rounded-md border border-line bg-raised px-2 py-1 text-xs"
-          >
-            {["rss", "sitemap", "scrape", "google_news"].map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
-        </label>
-        <div className="col-span-2">{field("url", "URL du flux")}</div>
-        {field("language", "Langue")}
-        {field("reliability", "Fiabilité A–F")}
-        <div className="col-span-2">{field("license", "Licence ou conditions d'usage")}</div>
-        <div className="col-span-2 flex items-end md:col-span-7">
-          <Button tone="primary" disabled={add.isPending || !form.id || !form.url || !form.license}>
-            <Plus className="size-3.5" /> {add.isPending ? "Ajout et test…" : "Ajouter puis tester"}
-          </Button>
-        </div>
-      </form>
-      {result && (
-        <div className="border-t border-line px-3 py-2 text-xs">
-          <p className={result.ok ? "text-green" : "text-red"}>
-            Collecte à blanc : {result.ok ? `${result.items.length} élément(s)` : result.error}
-          </p>
-          <ul className="mt-1 space-y-0.5">
-            {result.items.map((i) => (
-              <li key={i.url}>
-                <ExternalLink href={i.url}>{i.title}</ExternalLink>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </Panel>
-  );
-}
 
 function StatusToggle({ source }: { source: SourceOut }) {
   const client = useQueryClient();
@@ -139,10 +51,12 @@ export default function Page() {
   });
   return (
     <div className="h-full space-y-3 overflow-y-auto p-3">
-      <AddSource onDone={() => void client.invalidateQueries({ queryKey: ["sources"] })} />
+      <AddSource onDone={() => { for (const key of ["sources", "source-controls"]) void client.invalidateQueries({ queryKey: [key] }); }} />
+      <ControlTable />
+      <OffersPanel />
       <ExitsPanel />
       <ProbationPanel />
-        <PausePanel />
+      <PausePanel />
       <Panel title="Newsletters">
         <ul className="space-y-1 p-3 text-xs">
           <li className="text-[11px] text-faint">
@@ -154,10 +68,6 @@ export default function Page() {
               <Badge>{n.status}</Badge>
             </li>
           ))}
-          <li className="flex items-center justify-between gap-2">
-            <span>ReliefWeb</span>
-            <Badge tone="cyan">voir le registre</Badge>
-          </li>
         </ul>
       </Panel>
       <Panel

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { ChartPanel } from "@/components/charts/Chart";
 import { timeOption } from "@/components/charts/options";
+import { FlowPanel } from "@/components/health/FlowPanel";
 import { FreshnessPanel, RoutesPanel } from "@/components/health/FreshnessPanels";
 import { KpiTile } from "@/components/ui/kpi";
 import { Badge, Button, Empty, Panel, type Tone } from "@/components/ui/primitives";
@@ -28,6 +29,8 @@ type Sample = { at: string } & Record<string, number | null>;
 
 const CURVES = [
   { key: "memory_mb", title: "Mémoire de Synoesis (Mo)", unit: "Mo" },
+  { key: "reserved_mb", title: "Mémoire réservée (Mo)", unit: "Mo" },
+  { key: "backlog", title: "Articles en file d’analyse", unit: "articles" },
   { key: "search_ms", title: "Durée d’une recherche (ms)", unit: "ms" },
   { key: "llm_queue", title: "Tâches en attente d’un modèle", unit: "tâches" },
   { key: "failed_runs", title: "Collectes en échec par relevé", unit: "collectes" },
@@ -88,9 +91,10 @@ export default function Page() {
         <KpiTile label="Tâches en attente" value={s ? waiting : null} unit="tâches" definition="Tâches de fond qui attendent un modèle ou leur tour." />
         <KpiTile label="Sauvegardes gardées" value={s?.backups.count ?? null} unit="fichiers" definition="Sauvegardes de la base dans var/backups." />
       </div>
+      <FlowPanel />
       <div className="grid gap-3 lg:grid-cols-3">
         <Panel title="Services">
-          <Rows rows={Object.entries(s?.services ?? {}).map(([n, v]) => [n, v === "ok" ? "en marche" : "arrêté", v === "ok" ? "green" : "red"])} />
+          <Rows rows={Object.entries(s?.services ?? {}).map(([n, v]) => [n, v === "ok" ? "en marche" : v === "arrêté à la demande" ? v : "arrêté", v === "ok" ? "green" : v === "arrêté à la demande" ? "muted" : "red"])} />
         </Panel>
         <Panel title="Mémoire (Mo)">
           <Rows rows={[...Object.entries(s?.memory.programs ?? {}), ...Object.entries(s?.memory.containers ?? {})].sort((a, b) => b[1] - a[1]).map(([n, v]) => [n, formatNumber(v)])} />
@@ -127,7 +131,7 @@ export default function Page() {
         <span className="text-muted">Période :</span>
         {[6, 24, 72, 168].map((h) => <Button key={h} tone={h === hours ? "primary" : "ghost"} aria-pressed={h === hours} onClick={() => setHours(h)}>{h < 48 ? `${h} h` : `${h / 24} j`}</Button>)}
       </div>
-      {journal.isSuccess && !samples.length ? <Empty>Aucun relevé sur la période. Le worker en écrit un toutes les cinq minutes.</Empty> : (
+      {journal.isSuccess && !samples.length ? <Empty>Aucun relevé sur la période. Le gardien en écrit un toutes les cinq minutes.</Empty> : (
         <div className="grid gap-3 lg:grid-cols-2">{CURVES.map((c) => <Curve key={c.key} samples={samples} curve={c} />)}</div>
       )}
     </div>
