@@ -30,6 +30,7 @@ PROGRAMS = {
     "synoesis.models.server": "modèles",
     "synoesis.api.main": "api",
     "synoesis.worker": "worker",
+    "synoesis.keeper": "gardien",
     "next": "interface",
     "synoesis.cli mcp": "mcp",
     "synoesis.enrich.cli translate": "traduction",
@@ -134,6 +135,25 @@ def _try(call: Callable[[], object]) -> str:
     return "ok"
 
 
+STOPPED = "arrêté à la demande"
+
+
+def _worker(call: Callable[[], object]) -> str:
+    """Stopped by the user is a state, not a fault: nobody must be alarmed by it."""
+    from synoesis.supervisor import wanted
+
+    found = _try(call)
+    return STOPPED if found != "ok" and "worker" not in wanted() else found
+
+
+def _keeper() -> None:
+    from synoesis.core import heartbeat
+
+    silent = heartbeat.silent_for("keeper")
+    if silent is None or silent > heartbeat.LATE:
+        raise TimeoutError
+
+
 def services(settings: Settings, api: bool = True) -> dict[str, str]:
     from synoesis.core.jobs import get_redis
 
@@ -152,7 +172,8 @@ def services(settings: Settings, api: bool = True) -> dict[str, str]:
         "weaviate": _try(http(f"{weaviate}/v1/.well-known/ready")),
         "minio": _try(http(f"{scheme}://{settings.minio_endpoint}/minio/health/live")),
         "modèles": _try(http(f"{settings.model_service_url}/state")),
-        "worker": _try(http(f"http://127.0.0.1:{settings.worker_metrics_port}/metrics")),
+        "worker": _worker(http(f"http://127.0.0.1:{settings.worker_metrics_port}/metrics")),
+        "gardien": _try(_keeper),
     }
     if api:
         found["api"] = _try(
@@ -312,7 +333,7 @@ def problems(line: dict[str, Any], now: datetime | None = None) -> list[tuple[st
     out = [
         ("service", name, f"service arrêté : {name}")
         for name, found in line.get("services", {}).items()
-        if found != "ok"
+        if found not in ("ok", STOPPED)
     ]
     out += [
         ("connector", c["id"], f"source en panne : {c['id']} ({c['failures']} échecs de suite)")

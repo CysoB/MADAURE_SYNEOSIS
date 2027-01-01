@@ -17,6 +17,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import psutil
+from filelock import FileLock, Timeout
 
 from synoesis.core import heartbeat
 from synoesis.core.config import Settings
@@ -95,11 +96,22 @@ def fault(name: str, started: psutil.Process | None, settings: Settings) -> str:
     return ""
 
 
-def supervise(settings: Settings) -> list[tuple[str, str]]:
+def supervise(settings: Settings, but: str = "") -> list[tuple[str, str]]:
+    """One look at a time: the keeper and the scheduled task of Windows both come here. `but`:
+    the program that asks, which does not judge itself."""
+    heartbeat.RUN.mkdir(parents=True, exist_ok=True)
+    try:
+        with FileLock(heartbeat.RUN / "supervise.lock", timeout=0):
+            return _supervise(settings, but)
+    except Timeout:
+        return []
+
+
+def _supervise(settings: Settings, but: str) -> list[tuple[str, str]]:
     from synoesis.ops import _commands, _start, _started, _stop
 
     known = _commands()
-    names = [n for n in known if n in wanted()]
+    names = [n for n in known if n in wanted() and n != but]
     if not names:
         return []
     faults = {n: why for n in names if (why := fault(n, _started(n), settings))}

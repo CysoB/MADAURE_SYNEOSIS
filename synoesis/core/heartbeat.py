@@ -21,7 +21,7 @@ RUN = Path("var/run")
 PERIODS, RESTARTS = "uptime.jsonl", "restarts.jsonl"
 BEAT_S = 30.0
 LATE = timedelta(seconds=150)
-BEATING = ("worker", "models", "api")
+BEATING = ("keeper", "worker", "models", "api")
 
 
 def _file(name: str, run: Path) -> Path:

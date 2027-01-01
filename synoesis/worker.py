@@ -6,7 +6,6 @@ from __future__ import annotations
 import logging
 import signal
 import threading
-import time
 from collections.abc import Callable
 from functools import partial
 from typing import Any
@@ -14,8 +13,6 @@ from typing import Any
 import redis
 from prometheus_client import start_http_server
 
-from synoesis.alerts.runner import run_cycle as run_alerts
-from synoesis.alerts.runner import send_digest
 from synoesis.analysis.admiralty import recompute as recompute_ratings
 from synoesis.core import heartbeat
 from synoesis.core.config import Settings, get_settings
@@ -41,11 +38,9 @@ from synoesis.ingest.core.scheduler import (
     recent_yield,
     tightened,
 )
-from synoesis.maintenance import apply_caps
 from synoesis.models.client import ensure_service
 from synoesis.projections.weaviate_sync import drain_outbox, reconcile_projection
 from synoesis.signals.runner import run_cycle as run_signals
-from synoesis.system import journal
 
 log = logging.getLogger("synoesis.worker")
 _ingest_lock = threading.Lock()
@@ -226,25 +221,6 @@ def monthly_forecast(settings: Settings) -> dict[str, Any]:
     return run_monthly(MinioObjectStore(settings), settings.user_agent)
 
 
-def scheduled_backup(settings: Settings) -> str:
-    from synoesis.alerts.system import raise_alert
-    from synoesis.maintenance import dump_database, newest_automatic
-
-    # Each start of the worker comes here: a few restarts must not push out a week of backups.
-    last = newest_automatic()
-    if last and time.time() - last.stat().st_mtime < settings.backup_interval_s * 0.8:
-        return f"{last.name} (récente)"
-    try:
-        return dump_database(settings).name
-    except Exception as exc:
-        with session_scope() as session:
-            raise_alert(
-                session, settings, "backup", "la sauvegarde a échoué", type(exc).__name__,
-                "critical", "failed",
-            )  # fmt: skip
-        raise
-
-
 def check_llm(settings: Settings) -> dict[str, bool]:
     from synoesis.llm.provider import check_models
 
@@ -343,33 +319,8 @@ def main(settings: Settings | None = None) -> None:
     scheduler.schedule_interval(
         "llm-models", 24 * 3600, lambda: log.info("models served: %s", check_llm(settings))
     )
-    if settings.backup_interval_s > 0:
-        scheduler.schedule_interval(
-            "backup",
-            settings.backup_interval_s,
-            heavy("backup", partial(scheduled_backup, settings)),
-        )
-    scheduler.schedule_interval(
-        "journal", 300, lambda: journal(settings), immediate=False, pool="light"
-    )
-    scheduler.schedule_interval(
-        "clean", 24 * 3600, lambda: log.info("disk limits: %s", apply_caps(settings))
-    )
     if settings.graph_backend == "neo4j":
         scheduler.schedule_interval("graph-outbox", 30, partial(sync_graph, settings))
-    if settings.alert_interval_s > 0:
-        scheduler.schedule_interval(
-            "alerts",
-            settings.alert_interval_s,
-            lambda: log.info("alerts: %s", run_alerts(settings)),
-            pool="light",
-        )
-        scheduler.schedule_interval(
-            "alert-digest",
-            24 * 3600,
-            lambda: log.info("alert digest: %s", send_digest(settings)),
-            immediate=False,  # a restart must not send the digest again
-        )
     scheduler.schedule_interval(
         "forecast",
         24 * 3600,

@@ -99,6 +99,7 @@ def _commands() -> dict[str, tuple[list[str], Path]]:
             [_python(), "-m", "uvicorn", "synoesis.api.main:app", "--host", "127.0.0.1",
              "--port", str(s.api_port), "--no-access-log"], here,
         ),
+        "keeper": ([_python(), "-m", "synoesis.keeper"], here),
         "worker": ([_python(), "-m", "synoesis.worker"], here),
         "front": (
             [shutil.which("node") or "node", str(front.resolve()), "start", "--hostname",
@@ -183,7 +184,7 @@ def _docker_answers() -> bool:
 
 @app.command()
 def up(
-    only: str = typer.Option("", help="models, api, worker, front, mcp (all by default)"),
+    only: str = typer.Option("", help="models, api, keeper, worker, front, mcp (all by default)"),
 ) -> None:
     """Start the data containers, then the programs that are not running yet."""
     if not _docker_answers():
@@ -203,7 +204,7 @@ def up(
 
 @app.command()
 def down(
-    only: str = typer.Option("", help="models, api, worker, front, mcp (all by default)"),
+    only: str = typer.Option("", help="models, api, keeper, worker, front, mcp (all by default)"),
     data: bool = typer.Option(False, help="Also stop the data containers of this project"),
 ) -> None:
     """Stop the programs started by `up`. The other containers of the machine are not touched."""
@@ -235,6 +236,13 @@ def status() -> None:
     console.print(table)
     for _, _, sentence in problems(found):
         console.print(f"[yellow]- {sentence}[/]")
+
+
+@app.command("alert-test")
+def alert_test() -> None:
+    """Leave a test for the keeper: an alert must appear in the minute, collection or not."""
+    (RUN / "alert-test").touch()
+    console.print("demande déposée : l'alerte « essai » arrive dans la minute")
 
 
 @app.command("supervise")
