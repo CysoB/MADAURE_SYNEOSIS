@@ -2,7 +2,7 @@
 restart, kept with their history.
 
 The values in force are the last row of `flow_settings`. Every program reads them again after a
-few seconds. A profile only fills the values the user did not set by hand."""
+few seconds. A profile replaces the values that depend on the machine and keeps the rest."""
 
 from __future__ import annotations
 

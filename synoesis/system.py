@@ -38,8 +38,7 @@ PROGRAMS = {
     "synoesis.": "tâche",
 }
 BOXES = [f"synoesis-{n}-1" for n in ("postgres", "redis", "minio", "weaviate")]
-MEMORY_BUDGET_MB = 4096
-RESERVED_BUDGET_MB = 5120
+MEMORY_BUDGET_MB = 4096  # lines of the journal older than the settings
 MIN_AVAILABLE_MB = 500
 MAX_RESERVED_MB = 3000  # of one program: above, it leaks
 MIN_DISK_GB = 10
@@ -93,6 +92,8 @@ def containers() -> dict[str, int]:
 
 
 def memory() -> dict[str, Any]:
+    from synoesis.flow import settings as flow
+
     (ours, reserved), boxes = programs(), containers()
     return {
         "programs": ours,
@@ -100,8 +101,7 @@ def memory() -> dict[str, Any]:
         "containers": boxes,
         "total_mb": sum(ours.values()) + sum(boxes.values()),
         "reserved_mb": sum(reserved.values()) + sum(boxes.values()),
-        "budget_mb": MEMORY_BUDGET_MB,
-        "reserved_budget_mb": RESERVED_BUDGET_MB,
+        "budget_mb": flow.current().memory_mb,  # each profile has its own
         "available_mb": psutil.virtual_memory().available // 2**20,
     }
 
@@ -397,7 +397,7 @@ def problems(line: dict[str, Any], now: datetime | None = None) -> list[tuple[st
         if line.get("flow", {}).get("collect", True)  # paused by the user: late on purpose
     ]  # fmt: skip
     used = line.get("memory", {})
-    if used.get("total_mb", 0) > MEMORY_BUDGET_MB:
+    if used.get("total_mb", 0) > used.get("budget_mb", MEMORY_BUDGET_MB):
         out.append(("memory", "budget", f"mémoire : {used['total_mb']} Mo, budget dépassé"))
     out += [
         ("memory", name, f"mémoire : {name} réserve {mb} Mo, à redémarrer")

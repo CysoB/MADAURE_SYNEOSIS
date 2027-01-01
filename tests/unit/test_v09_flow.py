@@ -446,3 +446,14 @@ def test_a_busy_machine_delays_a_stage_and_never_bars_it(
     monkeypatch.setattr(r, "available_mb", lambda: 200)  # the floor holds, whatever the wait
     places.leave(row, 0)
     assert places.ask(row, r.Budget(mb=5000), 0) == r.MACHINE
+
+
+def test_the_memory_budget_is_the_one_of_the_profile(monkeypatch: pytest.MonkeyPatch) -> None:
+    from synoesis import system
+    from synoesis.flow import settings as flow
+
+    monkeypatch.setattr(system, "programs", lambda: ({"worker": 900}, {"worker": 1400}))
+    monkeypatch.setattr(system, "containers", lambda: {"redis": 10})
+    monkeypatch.setattr(flow, "current", lambda: flow.FlowSettings(memory_mb=3072))
+    found = system.memory()
+    assert (found["budget_mb"], found["total_mb"], found["reserved_mb"]) == (3072, 910, 1410)

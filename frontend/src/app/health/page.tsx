@@ -20,7 +20,7 @@ type State = {
   connectors: { states?: Record<string, number>; failing?: { id: string; failures: number; error: string }[] };
   queues: { llm?: Record<string, number>; index?: number; heavy?: string | null };
   quota: Record<string, Quota>;
-  memory: { programs?: Record<string, number>; containers?: Record<string, number>; total_mb?: number; budget_mb?: number; available_mb?: number };
+  memory: { programs?: Record<string, number>; containers?: Record<string, number>; total_mb?: number; reserved_mb?: number; budget_mb?: number; available_mb?: number };
   disk: { free_gb?: number; folders_mb?: Record<string, number> };
   backups: { count?: number; last?: string | null; last_at?: string | null; last_mb?: number | null; restore_test?: { ok: boolean; at: string; tables: number; rows: number } | null };
 };
@@ -86,7 +86,7 @@ export default function Page() {
         {!!s?.problems.length && <ul className="space-y-1 p-3 text-xs">{s.problems.map((p) => <li key={p}><Badge tone="amber">à voir</Badge> {p}</li>)}</ul>}
       </Panel>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        <KpiTile label="Mémoire de Synoesis" value={s?.memory.total_mb ?? null} unit="Mo" definition={`Programmes et conteneurs du projet. Budget : ${s?.memory.budget_mb ?? 4096} Mo.`} />
+        <KpiTile label="Mémoire de Synoesis" value={s?.memory.total_mb ?? null} unit="Mo" definition={`Programmes et conteneurs du projet. Accordée : ${formatNumber(s?.memory.budget_mb)} Mo. Réservée auprès de Windows : ${formatNumber(s?.memory.reserved_mb)} Mo, dont une partie ne sert pas.`} />
         <KpiTile label="Disque libre" value={s?.disk.free_gb ?? null} unit="Go" definition="Place libre sur le disque du projet. Alerte sous 10 Go." />
         <KpiTile label="Tâches en attente" value={s ? waiting : null} unit="tâches" definition="Tâches de fond qui attendent un modèle ou leur tour." />
         <KpiTile label="Sauvegardes gardées" value={s?.backups.count ?? null} unit="fichiers" definition="Sauvegardes de la base dans var/backups." />

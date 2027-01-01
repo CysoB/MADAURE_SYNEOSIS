@@ -291,9 +291,9 @@ def test_settings_travel_in_a_file_and_never_start_a_collection(
 ) -> None:
     from fastapi.testclient import TestClient
 
-    from synoesis.api.main import create_app
+    from synoesis.api.main import app
 
-    client = TestClient(create_app())
+    client = TestClient(app)
     flow.forget()
     assert client.patch("/flow", json={"intensity": 55}).json()["changes"]
     file = client.get("/flow/export").json()
