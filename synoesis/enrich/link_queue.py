@@ -28,7 +28,7 @@ TRIED = "link_tried"
 BATCH = 300
 
 
-def to_link() -> Select[tuple[uuid.UUID]]:
+def to_link() -> Select[uuid.UUID]:
     """Actors never looked for."""
     return select(Entity.id).where(
         Entity.entity_type.in_(ACTORS), Entity.wikidata_qid.is_(None),
