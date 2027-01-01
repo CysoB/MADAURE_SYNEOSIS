@@ -548,6 +548,8 @@ Format : **contexte** / **choix** / **conséquence**.
 ## D118 — Un budget de mémoire au lieu d'une place unique
 - Contexte : une seule tâche lourde à la fois, et la collecte passait devant l'analyse.
 - Choix : chaque tâche réserve sa mémoire mesurée ; plusieurs travaillent ensemble tant que la somme tient dans le budget du profil et que la machine a de la mémoire libre. Ordre : priorité, part de temps due, attente. L'analyse peut toujours réclamer sa part minimale.
+- Mesure du 01/01/2027, poste saturé par d'autres programmes (300 Mo libres) : trois étapes côte à côte relisaient leurs modèles sur le disque à chaque lot, et les entités attendaient sans fin 1,4 Go libres.
+- Suite : sous 2,5 Go libres, une seule grosse étape à la fois ; la mémoire demandée diminue pendant l'attente (deux minutes), seul un plancher de 300 Mo reste ; la traduction respecte alors sa part d'elle-même. Un serveur de modèles sans mémoire fait attendre l'étape, il ne rend pas l'article fautif.
 
 ## D119 — Étapes séparées, files dans PostgreSQL
 - Choix : `processing_steps` note chaque étape finie, sans nouveau système de files. Un article « métadonnées seulement » porte sa raison et reste récupérable.
@@ -556,8 +558,8 @@ Format : **contexte** / **choix** / **conséquence**.
 ## D120 — Calibrer sur des textes inventés
 - Choix : les vraies étapes, sur 16 textes écrits pour cela, dans une transaction annulée. Rien de collecté n'entre dans le dépôt, rien d'inventé n'entre dans la base. Les vitesses observées en travail réel corrigent ensuite l'estimation.
 
-## D121 — Un profil ne remplace pas un choix
-- Choix : changer de profil ne touche que les valeurs restées à celles du profil précédent. Chaque changement est une ligne datée et signée. Un réglage au-dessus de la capacité est accepté ; l'écran annonce le retard par heure.
+## D121 — Un profil ne touche que ce qui dépend de la machine
+- Choix : changer de profil ne touche que la machine, le débit, les lots, les parts et la traduction. Horaires, fraîcheur, sources et suivis sont gardés. Chaque changement est une ligne datée et signée. Un réglage au-dessus de la capacité est accepté ; l'écran annonce le retard par heure.
 
 ## D122 — Une source se propose, elle ne s'ajoute pas seule
 - Choix : les 13 candidates, le flux officiel de ReliefWeb et les fichiers de GDELT sont des propositions. `robots.txt` est lu d'abord ; un refus (401, 403, 429, 451) arrête la recherche, sans essayer une autre adresse. Une panne n'est pas notée comme un refus. Une source ajoutée commence en probation, fiabilité F.

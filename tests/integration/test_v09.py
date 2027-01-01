@@ -286,6 +286,28 @@ def test_an_index_message_is_tried_once_in_a_pass(integration_settings: Settings
         session.rollback()
 
 
+def test_settings_travel_in_a_file_and_never_start_a_collection(
+    integration_settings: Settings,
+) -> None:
+    from fastapi.testclient import TestClient
+
+    from synoesis.api.main import create_app
+
+    client = TestClient(create_app())
+    flow.forget()
+    assert client.patch("/flow", json={"intensity": 55}).json()["changes"]
+    file = client.get("/flow/export").json()
+    assert file["settings"]["intensity"] == 55 and "key" not in str(file).lower()
+    file["settings"] |= {"collect": True, "analyse": True, "intensity": 100}
+    read = client.post("/flow/import", json=file)
+    assert read.status_code == 200
+    assert (read.json()["collect"], read.json()["intensity"]) == (False, 100)
+    assert client.get("/flow").json()["settings"]["intensity"] == 55  # looked at, not applied
+    file["settings"]["unknown"] = 1
+    assert client.post("/flow/import", json=file).status_code == 422
+    assert client.post("/flow/import", json={**file, "format": "other"}).status_code == 422
+
+
 def test_default_values_are_restored_for_the_next_tests() -> None:
     flow.forget()
     with session_scope() as session:

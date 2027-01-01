@@ -29,7 +29,7 @@ Une à dix minutes. Chaque étape est essayée sur 16 textes inventés, puis tou
 | Traduction | titres | titre et début | texte entier |
 | Carte graphique | non | non | si elle est utilisable |
 
-Le profil conseillé porte une étiquette verte. Changer de profil garde les valeurs que vous avez réglées à la main. Le budget couvre les modèles d'analyse ; la base, Weaviate et l'interface s'y ajoutent (environ 2,5 Go).
+Le profil conseillé porte une étiquette verte. Changer de profil remplace les valeurs de ce tableau, la taille des lots et les parts de calcul. Les horaires, la fraîcheur, les sources, les pays suivis et le quota des modèles de langue ne bougent pas. Le budget couvre les modèles d'analyse ; la base, Weaviate et l'interface s'y ajoutent (environ 2,5 Go).
 
 La carte graphique demande `onnxruntime-gpu` et un pilote compatible CUDA. Sans eux, l'écran dit pourquoi elle n'est pas utilisée, et le calcul reste sur le processeur.
 

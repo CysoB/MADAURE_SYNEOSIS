@@ -26,7 +26,7 @@ L'effet vient en quelques secondes ; l'article en cours est fini. Ne pas arrête
 
 ## Changer de profil
 
-`python -m synoesis.ops flow --profile léger` (ou `standard`, `puissant`), ou le même écran. Les valeurs réglées à la main sont gardées. L'historique de l'écran dit qui a changé quoi, et l'ancienne valeur.
+`python -m synoesis.ops flow --profile léger` (ou `standard`, `puissant`), ou le même écran. Le profil remplace la mémoire, les cœurs, le curseur, les lots, les parts et la portée de la traduction ; le reste est gardé. L'historique de l'écran dit qui a changé quoi, et l'ancienne valeur.
 
 ## Arrêter
 
@@ -100,7 +100,7 @@ Mettre la même valeur dans `POSTGRES_PASSWORD` **et** `DATABASE_URL` (`SYNOESIS
 | Ce qu'on voit | Ce que c'est | Que faire |
 |---|---|---|
 | une tâche garde sa place des heures | un programme lourd est bloqué | `make status` donne son numéro ; l'arrêter libère la mémoire réservée aussitôt |
-| « budget mémoire du profil » ou « mémoire de la machine » dans Santé, Attentes | une tâche attend de la mémoire | budget : monter la mémoire du profil ; machine : fermer un autre programme. Elle part seule |
+| « jetons de mémoire pris » ou « mémoire disponible insuffisante » dans Santé, Attentes | une tâche attend de la mémoire | jetons : monter la mémoire du profil ; mémoire disponible : fermer un autre programme. Elle part seule. « Une étape à la fois » est normal sur un poste chargé |
 | `llm` : beaucoup de `claims` ou `retitle` en attente | quota gratuit du jour épuisé | attendre ; il se recharge au fil des 24 h. `python -m synoesis.cli llm status` montre ce qui reste |
 | `translate` élevé | traductions locales en retard | `python -m synoesis.cli translate-missing --minutes 60` |
 | beaucoup de documents sans entités | lecture en retard | « Résorber un retard », plus bas |
@@ -114,7 +114,7 @@ Santé, « Ingestion, étape par étape » : la file, ce qui entre, ce qui sort,
 
 1. Appliquer le réglage conseillé sous le tableau, si le poste peut le supporter. Rien n'est changé sans vous.
 2. Suspendre la seule collecte : `python -m synoesis.ops flow --collect off`. L'analyse prend tout le temps de calcul.
-3. Dans **Sources**, passer les sources secondaires en « métadonnées seulement » ou en priorité basse. Leurs articles restent comptés et consultables ; « Envoyer à l'analyse » les reprend.
+3. Dans **Sources**, passer les sources secondaires en « métadonnées seulement » ou en priorité basse. Leurs articles restent comptés et consultables ; « analyser les … gardés » les reprend.
 4. La nuit : activer les plages horaires avec rattrapage de nuit.
 
 Au-delà du seuil de file, la collecte espace seule les sources secondaires. Aucun article n'est jeté.
