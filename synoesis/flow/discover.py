@@ -36,12 +36,16 @@ class Refused(Exception):
     """The site says no. The message is shown as it is."""
 
 
+class PathRefused(Refused):
+    """robots.txt closes this address only: another one the site announces may be open."""
+
+
 def _get(ctx: IngestContext, url: str) -> httpx.Response:
     refuse_private_url(url)
     try:
         response = ctx.get(url, check_robots=True, retries=0)
     except RobotsDisallowed as exc:
-        raise Refused("robots.txt du site interdit cette adresse aux robots.") from exc
+        raise PathRefused("robots.txt du site interdit cette adresse aux robots.") from exc
     except RobotsUnreachable as exc:
         raise ValueError(
             "Site injoignable : robots.txt ne répond pas. Ce n'est pas un refus : réessayer."
@@ -139,7 +143,7 @@ def _discover(
     for candidate in list(dict.fromkeys(candidates))[:MAX_TRIES]:
         try:
             answer = _get(ctx, candidate)
-        except Refused as exc:
+        except PathRefused as exc:
             steps.append({"url": candidate, "status": None, "note": str(exc)})
             continue
         steps.append({"url": candidate, "status": answer.status_code})

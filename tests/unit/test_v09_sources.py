@@ -66,6 +66,16 @@ def test_a_refusal_ends_the_search(web: FakeWeb, settings: Settings, status: int
     assert "/feed/" not in web.requested_paths()  # no other door is tried
 
 
+def test_a_refused_feed_ends_the_search_too(web: FakeWeb, settings: Settings) -> None:
+    page = '<html lang="fr"><link rel="alternate" type="application/rss+xml" href="/flux.xml">'
+    web.add(f"{SITE}/", page)
+    web.add(SITE, page)
+    web.add(f"{SITE}/flux.xml", "", status=403)
+    web.add(f"{SITE}/feed/", FEED)
+    found = look(web, settings, SITE)
+    assert (found["ok"], found["refused"]) == (False, True)
+
+
 def test_robots_txt_is_read_first_and_obeyed(web: FakeWeb, settings: Settings) -> None:
     web.add(f"{SITE}/robots.txt", "User-agent: *\nDisallow: /")
     web.add(SITE, "<html>")

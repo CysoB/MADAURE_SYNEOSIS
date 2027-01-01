@@ -18,7 +18,7 @@ Commits de cette reprise, du plus ancien au plus récent :
 
 ## Graphify
 
-Installé pour limiter les tokens. CLI : `graphify` dans `C:\Users\samyr\.local\bin` (à préfixer dans le PATH PowerShell). Paquet `graphifyy`. Règle Cursor : `.cursor/rules/graphify.mdc`. Skill Claude : `C:\Users\samyr\.claude\skills\graphify\SKILL.md`.
+Installé pour limiter les tokens. CLI : `graphify` dans `%USERPROFILE%\.local\bin` (à préfixer dans le PATH PowerShell). Paquet `graphifyy`. Règle Cursor : `.cursor/rules/graphify.mdc`. Skill Claude : `C:\Users\samyr\.claude\skills\graphify\SKILL.md`.
 
 Le graphe est dans `graphify-out/` (gitignoré) : environ 225 fichiers, 2573 nœuds, 7623 arêtes. Benchmark mesuré : corpus naïf ~171 533 tokens, requête moyenne ~1 396 tokens.
 

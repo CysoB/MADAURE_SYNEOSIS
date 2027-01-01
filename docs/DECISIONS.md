@@ -550,6 +550,7 @@ Format : **contexte** / **choix** / **conséquence**.
 - Choix : chaque tâche réserve sa mémoire mesurée ; plusieurs travaillent ensemble tant que la somme tient dans le budget du profil et que la machine a de la mémoire libre. Ordre : priorité, part de temps due, attente. L'analyse peut toujours réclamer sa part minimale.
 - Mesure du 01/01/2027, poste saturé par d'autres programmes (300 Mo libres) : trois étapes côte à côte relisaient leurs modèles sur le disque à chaque lot, et les entités attendaient sans fin 1,4 Go libres.
 - Suite : sous 2,5 Go libres, une seule grosse étape à la fois ; la mémoire demandée diminue pendant l'attente (deux minutes), seul un plancher de 300 Mo reste ; la traduction respecte alors sa part d'elle-même. Un serveur de modèles sans mémoire fait attendre l'étape, il ne rend pas l'article fautif.
+- Mesure après correction, 3 heures, profil standard, même poste : file de 7 218 articles à 0, arrivées de 214 à 538 par heure, jusqu'à 3 940 analysés par heure. La traduction reste à une centaine de textes par heure. Mémoire réservée : 4,1 Go en médiane pour 5 accordés, avec deux relevés au-dessus (5,4 et 5,9 Go) pendant une traduction. Le budget ne borne donc pas encore ce pic.
 
 ## D119 — Étapes séparées, files dans PostgreSQL
 - Choix : `processing_steps` note chaque étape finie, sans nouveau système de files. Un article « métadonnées seulement » porte sa raison et reste récupérable.
@@ -562,7 +563,7 @@ Format : **contexte** / **choix** / **conséquence**.
 - Choix : changer de profil ne touche que la machine, le débit, les lots, les parts et la traduction. Horaires, fraîcheur, sources et suivis sont gardés. Chaque changement est une ligne datée et signée. Un réglage au-dessus de la capacité est accepté ; l'écran annonce le retard par heure.
 
 ## D122 — Une source se propose, elle ne s'ajoute pas seule
-- Choix : les 13 candidates, le flux officiel de ReliefWeb et les fichiers de GDELT sont des propositions. `robots.txt` est lu d'abord ; un refus (401, 403, 429, 451) arrête la recherche, sans essayer une autre adresse. Une panne n'est pas notée comme un refus. Une source ajoutée commence en probation, fiabilité F.
+- Choix : les 13 candidates, le flux officiel de ReliefWeb et les fichiers de GDELT sont des propositions. `robots.txt` est lu d'abord ; un refus (401, 403, 429, 451) arrête la recherche, sans essayer une autre adresse. Une adresse fermée par `robots.txt` est laissée ; seules celles qu'il autorise sont lues. Une panne n'est pas notée comme un refus. Une source ajoutée commence en probation, fiabilité F.
 
 ## D123 — GDELT par fichiers
 - Contexte : l'interface de GDELT ne répond plus depuis ce poste ; ses fichiers de 15 minutes répondent.
