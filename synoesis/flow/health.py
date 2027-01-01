@@ -11,7 +11,8 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from synoesis.core.models import Document, LLMTask
+from synoesis.core.config import get_settings
+from synoesis.core.models import Document, Entity, LLMTask
 from synoesis.core.resources import CORES as CORE_WAIT
 from synoesis.core.resources import MACHINE, SHARE, TOKENS, URGENT
 from synoesis.flow.capacity import last_calibration, waiting_now
@@ -129,6 +130,36 @@ def sample(session: Session) -> dict[str, Any]:
     }
 
 
+NO_CONTACT = (
+    "Wikidata demande une adresse de contact : renseigner CONTACT_EMAIL dans .env, puis relancer. "
+    "La liaison reprend seule."
+)
+
+
+def _wikidata(
+    session: Session, flow: FlowSettings, now: datetime, hour: datetime
+) -> dict[str, Any]:
+    from synoesis.enrich.link_queue import TRIED, to_link
+
+    settings = get_settings()
+    waiting = session.scalar(select(func.count()).select_from(to_link().subquery())) or 0
+    done = session.scalar(
+        select(func.count())
+        .select_from(Entity)
+        .where(Entity.meta[TRIED].astext > hour.isoformat("T", "seconds"))
+    )
+    why = (
+        "désactivée (WIKIDATA_ENABLED)" if not settings.wikidata_enabled
+        else NO_CONTACT if not settings.contact
+        else closed("entities", flow, now)
+    )  # fmt: skip
+    return {
+        "name": "wikidata", "label": "Liaison Wikidata", "waiting": waiting, "in_hour": None,
+        "out_hour": done, "failed": 0, "reason": why,
+        "state": "en pause" if why else "attend" if waiting else "à jour",
+    }  # fmt: skip
+
+
 def health(session: Session, flow: FlowSettings) -> dict[str, Any]:
     from synoesis.enrich.pipeline import waiting
     from synoesis.flow.embed import to_embed
@@ -211,6 +242,7 @@ def health(session: Session, flow: FlowSettings) -> dict[str, Any]:
         stage("translate", "Traduction", tasks.get("translate", 0), created.get("translate", 0),
               finished.get("translate", 0)),
         stage("recheck", "Revérification", due, None, None),
+        _wikidata(session, flow, now, hour),
     ]  # fmt: skip
     backlog = first + queue["entities"] + queue["rules"]
     analysed = out_of.get("claims", 0)

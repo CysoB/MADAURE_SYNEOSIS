@@ -20,7 +20,7 @@ from synoesis.flow import health
 from synoesis.flow.discover import discover
 from synoesis.flow.manage import SHIPPED
 from synoesis.flow.settings import FlowSettings, Follow
-from synoesis.ingest.connectors.api.gdelt_files import files_to_read
+from synoesis.ingest.connectors.api.gdelt_files import countries_of, files_to_read
 from synoesis.ingest.connectors.base import build_context
 from synoesis.ingest.core.registry import build_connector, parse_entry
 from synoesis.ingest.core.sheet import missing
@@ -132,9 +132,19 @@ def test_gdelt_files_keep_what_the_user_follows(
         ctx, _ = make_ctx()
         return [i.title for i in build_connector(cfg, ctx).fetch(None)]
 
+    with_cap = {"last_file": "20270101154500", "before": "20270101153000", "left": 3}
+    ctx, _ = make_ctx()
+    again = build_connector(cfg, ctx, with_cap)
+    assert [i.title for i in again.fetch(None)] == ["L'armée"]  # the rest is taken, not lost
     assert read(Follow()) == ["L'armée"]  # the countries of the sheet
     assert read(Follow(countries=["PE"])) == ["Titre", "Titre"]
     assert read(Follow(actors=["Tebboune"])) == ["Titre"]
+
+
+def test_the_country_kept_is_the_most_quoted() -> None:
+    row = [""] * 27
+    row[9] = "1#Iran#IR;4#Dakar, Dakar, Senegal#SG;1#Senegal#SG"
+    assert countries_of(row) == ["SN", "IR"]
 
 
 def test_gdelt_catches_up_an_hour_at_most_and_never_reads_twice() -> None:
@@ -241,3 +251,19 @@ def test_a_translation_without_an_end_is_stopped(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(runner.subprocess, "run", stuck)
     with pytest.raises(RuntimeError, match="without an end"):
         runner.translate_apart(240)
+
+
+def test_the_screen_says_why_wikidata_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    session: Any = type("S", (), {"scalar": lambda _, __: 12})()
+    now, on = datetime(2027, 1, 4, 12), FlowSettings(analyse=True)
+
+    def stage(contact: str) -> Any:
+        found = Settings(_env_file=None, contact_email=contact)  # type: ignore[call-arg]
+        monkeypatch.setattr(health, "get_settings", lambda: found)
+        return health._wikidata(session, on, now, now)
+
+    assert "CONTACT_EMAIL" in stage("change-me@example.org")["reason"]
+    assert stage("equipe@example.org") | {"label": ""} == {
+        "name": "wikidata", "label": "", "waiting": 12, "in_hour": None, "out_hour": 12,
+        "failed": 0, "reason": "", "state": "attend",
+    }  # fmt: skip

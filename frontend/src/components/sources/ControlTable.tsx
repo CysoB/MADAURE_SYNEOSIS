@@ -105,6 +105,7 @@ export function ControlTable() {
                   <input type="number" min={1} max={1000} aria-label={`Plafond de ${r.name}`} placeholder="fiche" defaultValue={r.max_per_run ?? ""} key={`${r.id}-${r.max_per_run}`}
                     onBlur={(e) => { const v = e.target.value ? Number(e.target.value) : null; if (v !== r.max_per_run) one(r, { max_per_run: v }); }} className={cn(INPUT, "w-20 text-right")} />
                   {r.left > 0 && <p className="text-[10px] text-muted">{r.left} laissés pour la visite suivante</p>}
+                  {r.gap && <p className="text-[10px] text-amber">des articles ont pu passer entre deux visites</p>}
                 </td>
                 <td className="px-2 py-1.5">
                   <select aria-label={`Analyse de ${r.name}`} value={r.mode} onChange={(e) => one(r, { mode: e.target.value })} className={INPUT}><option value="complet">complète</option><option value="métadonnées">métadonnées</option></select>

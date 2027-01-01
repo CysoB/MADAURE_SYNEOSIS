@@ -19,5 +19,9 @@
   },
   "extractive": {
     "precision": 0.858
+  },
+  "flow": {
+    "passed": 43,
+    "failed": 0
   }
 }

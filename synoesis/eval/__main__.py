@@ -65,9 +65,11 @@ def run(
     from synoesis.eval.annotation import save_uncertainty
     from synoesis.eval.store import save
     from synoesis.eval.suites import RUNNERS
+    from synoesis.llm.shares import bench
 
     if suite != "all" and suite not in RUNNERS:
         raise typer.BadParameter(f"unknown suite {suite!r} ({', '.join(RUNNERS)})")
+    bench.set(True)  # its calls are paid by the share of the benches, not by the analyst's
     failed = False
     for name in RUNNERS if suite == "all" else [suite]:
         try:

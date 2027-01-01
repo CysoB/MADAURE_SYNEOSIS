@@ -13,6 +13,7 @@ import io
 import logging
 import re
 import zipfile
+from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
@@ -40,10 +41,10 @@ def files_to_read(latest: str, last: str | None) -> list[str]:
 
 
 def countries_of(row: list[str]) -> list[str]:
-    """« 4#Bamako, Bamako, Mali#ML#... » -> the country, by its name."""
+    """« 4#Bamako, Bamako, Mali#ML#... » -> the country, by its name. The most quoted first."""
     names = (place.split("#")[1].rpartition(",")[2] for place in row[9].split(";") if "#" in place)
     found = (country_from_name(n.strip()) for n in names)
-    return list(dict.fromkeys(c for c in found if c))
+    return [c for c, _ in Counter(c for c in found if c).most_common()]
 
 
 class GDELTFilesConnector(Connector):
@@ -67,9 +68,15 @@ class GDELTFilesConnector(Connector):
         if found is None:
             raise ValueError("lastupdate.txt: no knowledge graph file")
         last = self.state.get("last_file")
+        if self.state.get("left"):  # over the cap last time: the same files, for the rest
+            last = self.state.get("before", last)
         stamps = files_to_read(found.group(1), last)
-        if last and stamps and stamps[0] > _after(last):
+        if last and stamps and stamps[0] > _shift(last, STEP):
             self.state["gap_from"] = last  # shown with the source: not read, not hidden
+        else:
+            self.state.pop("gap_from", None)
+        if stamps:
+            self.state["before"] = _shift(stamps[0], -STEP)
         countries, actors = self._wanted()
         for stamp in stamps:
             yield from self._file(stamp, countries, actors)
@@ -90,7 +97,7 @@ class GDELTFilesConnector(Connector):
             self.cfg.id, out.getvalue().encode(), "text/tab-separated-values", ".tsv"
         )
         seen = datetime.strptime(stamp, "%Y%m%d%H%M%S").replace(tzinfo=UTC)
-        for row, places in kept[: self.cfg.max_items]:
+        for row, places in kept:  # the cap is applied with the others, on what is new
             title = _TITLE.search(row[26])
             yield self.item(
                 url=row[4],
@@ -128,5 +135,5 @@ class GDELTFilesConnector(Connector):
                 yield row, places
 
 
-def _after(stamp: str) -> str:
-    return (datetime.strptime(stamp, "%Y%m%d%H%M%S") + STEP).strftime("%Y%m%d%H%M%S")
+def _shift(stamp: str, by: timedelta) -> str:
+    return (datetime.strptime(stamp, "%Y%m%d%H%M%S") + by).strftime("%Y%m%d%H%M%S")

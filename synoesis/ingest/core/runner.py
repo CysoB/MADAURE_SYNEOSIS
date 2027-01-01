@@ -314,8 +314,11 @@ def _run(
                     new_state.pop(validator, None)
             # Nothing known in a full feed: articles may have come and gone between two visits.
             new_state["left"] = left
+            # The files of GDELT are always new; the connector itself says what it did not read.
             new_state["gap"] = bool(
-                seen_before and stats.fetched >= 10 and stats.new == stats.fetched
+                new_state.get("gap_from")
+                if cfg.kind == "gdelt_files"
+                else seen_before and stats.fetched >= 10 and stats.new == stats.fetched
             )
             new_state.pop("failure_kind", None)
             _record_success(session, cfg.id, new_state, primary_error, stats, quarantined, started)

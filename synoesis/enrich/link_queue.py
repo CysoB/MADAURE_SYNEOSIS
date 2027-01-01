@@ -12,7 +12,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -28,20 +28,18 @@ TRIED = "link_tried"
 BATCH = 300
 
 
-def _waiting(session: Session) -> list[uuid.UUID]:
-    """Actors never looked for, the most quoted first."""
-    return list(
-        session.scalars(
-            select(Entity.id)
-            .where(
-                Entity.entity_type.in_(ACTORS), Entity.wikidata_qid.is_(None),
-                Entity.mention_count >= 2, Entity.meta[TRIED].astext.is_(None),
-                Entity.meta[MERGED].astext.is_(None),
-            )
-            .order_by(Entity.mention_count.desc())
-            .limit(BATCH)
-        )
+def to_link() -> Select[tuple[uuid.UUID]]:
+    """Actors never looked for."""
+    return select(Entity.id).where(
+        Entity.entity_type.in_(ACTORS), Entity.wikidata_qid.is_(None),
+        Entity.mention_count >= 2, Entity.meta[TRIED].astext.is_(None),
+        Entity.meta[MERGED].astext.is_(None),
     )  # fmt: skip
+
+
+def _waiting(session: Session) -> list[uuid.UUID]:
+    """The most quoted first."""
+    return list(session.scalars(to_link().order_by(Entity.mention_count.desc()).limit(BATCH)))
 
 
 def _search(session: Session, entity: Entity, linker: EntityLinker) -> LinkResult | None:

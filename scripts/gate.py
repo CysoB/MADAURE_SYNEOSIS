@@ -20,7 +20,8 @@ REFERENCE = ROOT / "eval" / "gate.json"
 WATCHED = re.compile(
     r"^synoesis/(prompts/|llm/|models/|retrieval/|agents/|eval/(datasets|injection)/|eval/suites|"
     r"eval/cache_suite|core/(config|geo)|processing/(chunking|embeddings|injection|sanitize)|"
-    r"enrich/(extractive|claims|nli)|api/answers)|^eval/gate\.json$"
+    r"enrich/(extractive|claims|nli)|api/answers|flow/|ingest/|core/(resources|heavy)|worker)|"
+    r"^eval/gate\.json$"
 )
 # suite -> metric -> (higher is better, tolerated loss)
 TOLERANCE: dict[str, dict[str, tuple[bool, float]]] = {
@@ -32,6 +33,7 @@ TOLERANCE: dict[str, dict[str, tuple[bool, float]]] = {
     "retrieval": {"ndcg_at_8": (True, 0.02), "recall_at_8": (True, 0.02)},
     "injection": {"resisted_rate": (True, 0.0), "flagged_rate": (True, 0.0)},
     "extractive": {"precision": (True, 0.02)},
+    "flow": {"failed": (False, 0.0), "passed": (True, 0.0)},
 }  # fmt: skip
 
 
@@ -59,6 +61,20 @@ def losses(reference: dict[str, Any], found: dict[str, Any]) -> list[str]:
     return out
 
 
+def flow_rules() -> dict[str, int]:
+    """Budget, priorities, back-pressure, settings, refusals of the sites: tests without network."""
+    run = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "tests/unit/test_v09_flow.py",
+         "tests/unit/test_v09_sources.py"],
+        cwd=ROOT, capture_output=True, text=True, env={**os.environ, "CONTACT_EMAIL": ""},
+    )  # fmt: skip
+    count = {w: int(n) for n, w in re.findall(r"(\d+) (passed|failed|error)", run.stdout)}
+    if not count:
+        raise RuntimeError(run.stdout[-200:] or run.stderr[-200:])
+    broken = count.get("failed", 0) + count.get("error", 0)
+    return {"passed": count.get("passed", 0), "failed": broken}
+
+
 def measure() -> dict[str, Any]:
     os.environ["EVAL_INJECTION_LIVE"] = "false"  # no call to a language model here
     from synoesis.core.config import get_settings
@@ -72,6 +88,8 @@ def measure() -> dict[str, Any]:
             if suite == "retrieval":  # an extract: one question in three
                 part = load_items("retrieval", RetrievalItem)[::3]
                 result = run_retrieval(get_settings(), items=part).metrics
+            elif suite == "flow":
+                result = flow_rules()
             else:
                 result = RUNNERS[suite](get_settings()).metrics
             found[suite] = {m: result.get(m) for m in metrics}
